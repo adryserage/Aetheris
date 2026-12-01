@@ -6,8 +6,15 @@ Thanks for helping. Aetheris is mostly review rules and checks, so a better rule
 
 - Report a bug or a crash: open a [bug report](https://github.com/adryserage/aetheris/issues/new?template=bug_report.yml).
 - Report a false positive: a check flagged code that is fine. Use the [false positive form](https://github.com/adryserage/aetheris/issues/new?template=false_positive.yml).
-- Propose a rule: something a reviewer should catch and Aetheris misses. Use the [new rule form](https://github.com/adryserage/aetheris/issues/new?template=new_rule.yml), or open a pull request directly.
+- Propose a rule: something a reviewer should catch and Aetheris misses. Use the [new rule form](https://github.com/adryserage/aetheris/issues/new?template=new_rule.yml) before you write it.
+- Ask a question or propose an idea in [Discussions](https://github.com/adryserage/aetheris/discussions).
 - Security issues go through GitHub's [private vulnerability report](https://github.com/adryserage/aetheris/security/advisories/new), never a public issue. See [SECURITY.md](SECURITY.md).
+
+## Discuss before you code
+
+Only collaborators can open pull requests in this repository. To propose a change, open an issue or a [discussion](https://github.com/adryserage/aetheris/discussions) that says what you want to change and why. If the maintainer agrees in that thread, they make the change or invite you as a collaborator so you can send the pull request. No agreed discussion or issue means no collaborator invitation and no pull request.
+
+AI tools are welcome. Say in the pull request which ones you used and for what, and make sure you understand and have run every line you submit.
 
 ## Development setup
 
@@ -25,7 +32,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
 
 ## Pull requests
 
-1. Fork the repository and create a branch from `main`.
+1. Create a branch from `main`.
 2. Make one change per pull request: one rule, one fix, one check.
 3. Run the same checks as CI:
 
@@ -38,7 +45,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
    ```
 
 4. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) when users will notice the change. The Changelog check fails when a pull request changes `aetheris/` or `pyproject.toml` without one. For a change users cannot see, such as a refactor or a test, ask the maintainer for the `no changelog` label.
-5. Open the pull request against `main`. The maintainer cuts a release only when a change matters to many users, so a merged change can wait a while under `[Unreleased]`.
+5. Open the pull request against `main` and fill in the template, including the linked issue or discussion. The maintainer cuts a release only when a change matters to many users, so a merged change can wait a while under `[Unreleased]`.
 
 ## Writing a rule
 
