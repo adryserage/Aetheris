@@ -6,8 +6,17 @@ Thanks for helping. Aetheris is mostly review rules and checks, so a better rule
 
 - Report a bug or a crash: open a [bug report](https://github.com/adryserage/aetheris/issues/new?template=bug_report.yml).
 - Report a false positive: a check flagged code that is fine. Use the [false positive form](https://github.com/adryserage/aetheris/issues/new?template=false_positive.yml).
-- Propose a rule: something a reviewer should catch and Aetheris misses. Use the [new rule form](https://github.com/adryserage/aetheris/issues/new?template=new_rule.yml), or open a pull request directly.
+- Propose a rule: something a reviewer should catch and Aetheris misses. Use the [new rule form](https://github.com/adryserage/aetheris/issues/new?template=new_rule.yml) before you write it.
+- Ask a question or propose an idea in [Discussions](https://github.com/adryserage/aetheris/discussions).
 - Security issues go through GitHub's [private vulnerability report](https://github.com/adryserage/aetheris/security/advisories/new), never a public issue. See [SECURITY.md](SECURITY.md).
+
+## Discuss before you code
+
+Open a pull request directly only for a small, obvious fix: a typo, a crash with a clear cause, a false positive in one rule.
+
+Everything else starts as an issue or a [discussion](https://github.com/adryserage/aetheris/discussions), and waits for the maintainer to agree before anyone writes code. That covers a new rule or check, a new agent or tool, a change to what a tool returns, a new dependency and any refactor. A pull request without a linked issue or discussion may be closed without review.
+
+AI tools are welcome. Say in the pull request which ones you used and for what, and make sure you understand and have run every line you submit.
 
 ## Development setup
 
@@ -38,7 +47,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
    ```
 
 4. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) when users will notice the change. The Changelog check fails when a pull request changes `aetheris/` or `pyproject.toml` without one. For a change users cannot see, such as a refactor or a test, ask the maintainer for the `no changelog` label.
-5. Open the pull request against `main`. The maintainer cuts a release only when a change matters to many users, so a merged change can wait a while under `[Unreleased]`.
+5. Open the pull request against `main` and fill in the template, including the linked issue or discussion. The maintainer cuts a release only when a change matters to many users, so a merged change can wait a while under `[Unreleased]`.
 
 ## Writing a rule
 

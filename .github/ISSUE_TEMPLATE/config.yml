@@ -3,3 +3,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/adryserage/aetheris/security/advisories/new
     about: Report a security issue privately to the maintainers, never in a public issue.
+  - name: Question or idea
+    url: https://github.com/adryserage/aetheris/discussions
+    about: Ask a question or propose a change before you write code.
