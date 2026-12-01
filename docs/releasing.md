@@ -6,7 +6,7 @@ This page is for the repository administrator, the only person who can release. 
 
 ## Who does what
 
-- Contributors open pull requests to `main`, from a fork or a branch.
+- Collaborators open pull requests to `main` from a branch. Only collaborators can open pull requests, after the maintainer agrees to the change in an issue or a discussion (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - Only repository administrators can release. The "version tags" ruleset lets only them create, move or delete a `v*` tag, so a contributor cannot start the release workflow. The administrator is also the only required reviewer of the `pypi` environment.
 - The repository is on a personal GitHub account, where the owner is the only administrator. The owner is therefore the one person who cuts releases.
 
