@@ -12,9 +12,7 @@ Thanks for helping. Aetheris is mostly review rules and checks, so a better rule
 
 ## Discuss before you code
 
-Open a pull request directly only for a small, obvious fix: a typo, a crash with a clear cause, a false positive in one rule.
-
-Everything else starts as an issue or a [discussion](https://github.com/adryserage/aetheris/discussions), and waits for the maintainer to agree before anyone writes code. That covers a new rule or check, a new agent or tool, a change to what a tool returns, a new dependency and any refactor. A pull request without a linked issue or discussion may be closed without review.
+Only collaborators can open pull requests in this repository. To propose a change, open an issue or a [discussion](https://github.com/adryserage/aetheris/discussions) that says what you want to change and why. If the maintainer agrees in that thread, they make the change or invite you as a collaborator so you can send the pull request. No agreed discussion or issue means no collaborator invitation and no pull request.
 
 AI tools are welcome. Say in the pull request which ones you used and for what, and make sure you understand and have run every line you submit.
 
@@ -34,7 +32,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
 
 ## Pull requests
 
-1. Fork the repository and create a branch from `main`.
+1. Create a branch from `main`.
 2. Make one change per pull request: one rule, one fix, one check.
 3. Run the same checks as CI:
 
