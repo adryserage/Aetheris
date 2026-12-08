@@ -7,6 +7,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-08
+
 ### 🐛 Corrections
 
 - `plan_review` propose `api_contract` aussi d'après le contenu des fichiers : un serveur Node sans framework (`createServer`, `req.method === 'GET'`) est reconnu, en local comme en mode hébergé quand le contenu est envoyé.
@@ -1412,7 +1414,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.0...HEAD
+[6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/adryserage/aetheris/compare/v5.0.3...v6.0.0
 [5.0.3]: https://github.com/adryserage/aetheris/compare/v5.0.2...v5.0.3
 [5.0.2]: https://github.com/adryserage/aetheris/compare/v5.0.1...v5.0.2
