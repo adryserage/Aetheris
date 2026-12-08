@@ -7,6 +7,12 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [6.1.1] - 2026-12-08
+
+### 📝 Documentation
+
+- Le site de documentation est publié pour cette version. Un lien relatif vers `CONTRIBUTING.md` dans `releasing.md` bloquait le build strict de MkDocs, et le site de la 6.1.0 n'avait pas été déployé.
+
 ## [6.1.0] - 2026-12-08
 
 ### 🐛 Corrections
@@ -1414,7 +1420,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.1...HEAD
+[6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
 [6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/adryserage/aetheris/compare/v5.0.3...v6.0.0
 [5.0.3]: https://github.com/adryserage/aetheris/compare/v5.0.2...v5.0.3
