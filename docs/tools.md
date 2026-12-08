@@ -53,7 +53,7 @@ Files are sorted with code files first, then dependency manifests, then other fi
 - Any code file selects `security`, `code_quality`, `metrics`, `architecture`, `data_privacy` and `performance`.
 - A manifest (`package.json`, `pubspec.yaml`, `requirements.txt` or `pyproject.toml`) adds `dependency`.
 - TypeScript, Python or Java files add `type_safety`.
-- A path containing `api`, `route`, `controller`, `endpoint` or `handler` adds `api_contract`.
+- A path containing `api`, `route`, `controller`, `endpoint` or `handler` adds `api_contract`. So does a code file that declares HTTP routes or answers requests by method, such as a Node server that checks `req.method`.
 - With no match, only `security` runs. `qa_synthesis` is always added last.
 
 Limits and errors:
@@ -105,7 +105,7 @@ The checks of each agent are listed in [Agents](agents.md).
 Returns:
 
 - `total`: findings kept after deduplication.
-- `duplicates_removed`: findings merged into another one. Two findings are the same when they share a file, a line and a rule (or, without a rule id, an agent and a message). The most severe one is kept.
+- `duplicates_removed`: findings merged into another one. Two findings are the same when they share a file, a line and a rule (or, without a rule id, an agent and a message). Without a line, findings of the same rule must also have the same message. The most severe one is kept.
 - `score`: 100 minus 15 per critical, 8 per high, 3 per medium and 1 per low finding, never below 0. Info findings cost nothing.
 - `by_severity`, `by_agent`: counts.
 - `top_findings`: the 20 most severe findings.

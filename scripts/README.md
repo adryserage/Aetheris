@@ -19,7 +19,7 @@ python scripts/extract_release_notes.py 1.0.0 > release_notes.md
 python scripts/extract_release_notes.py 4.0.0 /chemin/vers/CHANGELOG.md
 ```
 
-Le script sort avec le code 1 si le CHANGELOG ou la section de la version est introuvable. Quand la section contient « Changements incompatibles », il place en tête un avertissement en anglais et en français qui indique d'épingler `adryserage-aetheris==3.0.0` pour garder les commandes d'analyse.
+Le script sort avec le code 1 si le CHANGELOG ou la section de la version est introuvable.
 
 ### Format attendu du CHANGELOG
 

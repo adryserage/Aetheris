@@ -6,26 +6,11 @@ Usage: python extract_release_notes.py <version> [chemin/vers/CHANGELOG.md]
 Exemple: python extract_release_notes.py 4.0.0
 
 Codes de sortie : 0 si la section existe, 1 si le CHANGELOG ou la section est introuvable.
-Si la section contient « Changements incompatibles », un avertissement bilingue
-(anglais et français) est placé en tête des notes.
 """
 
 import re
 import sys
 from pathlib import Path
-
-BREAKING_HEADING = "### 💥 Changements incompatibles"
-
-BREAKING_WARNING = """\
-> **Breaking change for 3.x users.** Version 4 turns Aetheris into an MCP server. \
-The analysis commands (`aetheris analysis`, `fix`, `pr`, `issues`, `stats`, `run`) are removed \
-and exit with code 2. To keep them, pin `adryserage-aetheris==3.0.0`.
->
-> **Changement incompatible pour les utilisateurs de la 3.x.** La version 4 fait d'Aetheris \
-un serveur MCP. Les commandes d'analyse (`aetheris analysis`, `fix`, `pr`, `issues`, `stats`, \
-`run`) sont retirées et sortent avec le code 2. Pour les garder, fixez \
-`adryserage-aetheris==3.0.0`.
-"""
 
 
 def extract_release_notes(changelog_path: Path, version: str) -> str | None:
@@ -45,11 +30,7 @@ def extract_release_notes(changelog_path: Path, version: str) -> str | None:
     notes = content[match.start() : end_pos]
 
     # Retire les liens de comparaison en fin de section: [1.1.0]: https://...
-    notes = re.sub(r"^\[[^\]]+\]:.*$", "", notes, flags=re.MULTILINE).strip()
-
-    if BREAKING_HEADING in notes:
-        notes = f"{BREAKING_WARNING}\n{notes}"
-    return notes
+    return re.sub(r"^\[[^\]]+\]:.*$", "", notes, flags=re.MULTILINE).strip()
 
 
 def main() -> int:

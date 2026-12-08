@@ -68,12 +68,12 @@ The six tools keep their names, and the [review flow](review-flow.md) stays the 
 
 | Tool | Hosted arguments | Difference from stdio |
 | --- | --- | --- |
-| `plan_review` | `files` (each with a `path`), `preset`, `agents` | No `scope`, `base` or `paths`: there is no git and no disk. Agents are chosen from the file names you send. |
+| `plan_review` | `files` (each with a `path` and, optionally, its `content`), `preset`, `agents` | No `scope`, `base` or `paths`: there is no git and no disk. Agents are chosen from the file names you send, and from the contents you include. |
 | `run_checks` | `agent`, `files` (each with a `path` and its full `content`) | Checks run on the contents you send. |
 
 `list_agents`, `get_rules`, `get_playbook` and `synthesize_report` take the same arguments as in [Tools](tools.md).
 
-A path you send is only a label. It must be relative, with no `..`, no NUL byte and no drive letter. The same path twice in one call is refused.
+A path you send is only a label. It must be relative, with no `..`, no NUL byte and no drive letter. `run_checks` refuses the same path twice in one call; `plan_review` counts it once.
 
 ## Limits
 
