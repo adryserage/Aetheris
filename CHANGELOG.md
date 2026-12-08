@@ -13,6 +13,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - `sql_injection` ne signale plus une f-string Python qui n'interpole que des constantes de module, assignées une seule fois à partir de littéraux.
 - `nested_loops` ne signale plus une boucle interne qui parcourt une partie de l'élément de la boucle externe, comme des dossiers puis leurs fichiers. Une boucle sur `range(i, n)` reste signalée.
 
+### 📦 Dépendances
+
+- Aetheris demande maintenant requests 2.33.0 et pydantic 2.14.0 ou plus récents. Les versions plus anciennes qu'il acceptait encore ont des failles corrigées depuis : CVE-2024-47081 dans requests, qui pouvait envoyer les identifiants d'un fichier netrc au mauvais hôte.
+
 ## [6.0.0] - 2026-11-27
 
 ### 💥 Changements incompatibles
