@@ -6,8 +6,6 @@ Code review rules and reproducible checks for your AI coding assistant, served o
 
 [Lire en français](https://github.com/adryserage/aetheris/blob/main/README.fr.md)
 
-> Version 4.0 replaces the 3.x command-line tool, which called Gemini, OpenAI or Claude with your own API key. If you used it, read [Coming from 3.x](#coming-from-3x).
-
 ## What it does
 
 Ask Claude Code, Cursor or any MCP client to review a change, and it can call Aetheris for two kinds of help:
@@ -95,14 +93,6 @@ Releases are rare: the maintainer cuts one when a change matters to many users. 
 
 ```bash
 uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
-```
-
-## Coming from 3.x
-
-Version 4.0 removes the analysis commands, the AI provider integrations and the Railway worker. The `aetheris` command remains, to install the MCP server. Old commands such as `aetheris analysis` now print what changed and exit with code 2, so a CI job fails with a clear message. To keep using the 3.x CLI, pin the last 3.x release:
-
-```bash
-pip install "adryserage-aetheris==3.0.0"
 ```
 
 ## License

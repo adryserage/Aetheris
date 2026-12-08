@@ -2,9 +2,6 @@
 
 Aetheris is an MCP server that gives your AI coding assistant review rules and checks that need no AI. Claude Code, Cursor or any MCP client calls it to review a change, a pull request or a whole repository. Your assistant does the reasoning, so Aetheris needs no API key and costs nothing to run.
 
-!!! note "Coming from 3.x"
-    Version 4.0 replaces the 3.x command-line tool, which called Gemini, OpenAI or Claude with your own API key. If you used it, see [Migrating from 3.x](migration.md).
-
 ## What it provides
 
 - Review rules: 152 rules across 10 agents (security, architecture, code quality, metrics, dependencies, QA synthesis, type safety, performance, API contracts, data privacy). Each rule says what to look for and how severe a violation is. See the [rules reference](rules/index.md).
@@ -31,7 +28,6 @@ Aetheris never calls a language model. Your assistant chooses which tools to cal
 | [Rules](rules/index.md) | Every rule, generated from the YAML files |
 | [Playbooks](playbooks.md) | The 7 playbooks and their attribution |
 | [Security](security.md) | What the server reads and sends, and how to report a vulnerability |
-| [Migrating from 3.x](migration.md) | Removed commands and how to keep 3.0.0 |
 | [Contributing](contributing.md) | Bug reports, new rules, pull requests |
 | [Releasing](releasing.md) | Who can release, and the release steps |
 
