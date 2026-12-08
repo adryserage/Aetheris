@@ -7,6 +7,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### 📝 Documentation
+
+- Le README et le site de doc n'ont plus de note ni de page sur le passage depuis la 3.x. Ce qu'il faut savoir est dans l'entrée 4.0.0 ci-dessous.
+
 ## [6.1.1] - 2026-12-08
 
 ### 📝 Documentation
@@ -90,6 +94,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 ### 💥 Changements incompatibles
 
 - Début de la v4 : Aetheris devient un serveur MCP et n'appelle plus aucune API d'IA. Les anciennes commandes (`aetheris analysis`, `fix`, `pr`, `issues`, `stats`, `run`…) affichent ce qui a changé et sortent avec le code 2. Retrait des commandes d'analyse de la CLI, de `main.py`, du mode interactif, des fournisseurs Gemini, OpenAI et Claude, de l'orchestrateur, du mode sans interface (`aetheris run`), de l'intégration Claude Code, des commandes GitHub (issues, PR, correctifs), des statistiques, de la traduction de la CLI, du client MCP, des skills, du worker Railway et de l'analyse des user stories. Pour garder la CLI : `pip install "adryserage-aetheris==3.0.0"`.
+- Commandes retirées : `analysis`, `fix`, `pr`, `pr-gen`, `issues`, `user-story`, `stats`, `run`, `cleanup` et `validate-package`, ainsi que les options `--cli` et `-c`. La 4.0 ne garde que `aetheris install`, `uninstall` et `serve`. La doc de la 3.0.0 reste dans l'étiquette [v3.0.0](https://github.com/adryserage/aetheris/tree/v3.0.0), et la 3.x ne reçoit plus aucun correctif, même de sécurité. Pour passer à la 4 : installer le serveur avec `uvx --from adryserage-aetheris aetheris install`, demander la revue à l'assistant (« review my changes with Aetheris »), puis retirer les clés d'API qui ne servaient qu'à Aetheris.
 - Le paquet d'import `src` devient `aetheris`, publié en wheel pur Python. Fin de la compilation Cython. Le sdist contient de nouveau le code source.
 - Dépendances réduites à `mcp`, `pydantic`, `pathspec`, `requests` et `pyyaml`. Python 3.10 ou plus.
 

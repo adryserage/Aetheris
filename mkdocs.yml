@@ -77,7 +77,6 @@ nav:
       - Data privacy: rules/data_privacy.md
   - About:
     - Security: security.md
-    - Migrating from 3.x: migration.md
     - Contributing: contributing.md
     - Releasing: releasing.md
 

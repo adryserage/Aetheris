@@ -6,8 +6,6 @@ Des règles de revue de code et des vérifications reproductibles pour votre ass
 
 [Read in English](https://github.com/adryserage/aetheris/blob/main/README.md)
 
-> La version 4.0 remplace l'outil en ligne de commande de la 3.x, qui appelait Gemini, OpenAI ou Claude avec votre propre clé d'API. Si vous l'utilisiez, lisez [Venir de la 3.x](#venir-de-la-3x).
-
 ## Ce qu'il fait
 
 Demandez à Claude Code, à Cursor ou à n'importe quel client MCP de relire un changement : il peut appeler Aetheris pour deux types d'aide.
@@ -95,14 +93,6 @@ Les releases sont rares : le mainteneur en publie une quand un changement compte
 
 ```bash
 uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
-```
-
-## Venir de la 3.x
-
-La version 4.0 retire les commandes d'analyse, les intégrations des fournisseurs d'IA et le worker Railway. La commande `aetheris` reste, pour installer le serveur MCP. Les anciennes commandes comme `aetheris analysis` affichent ce qui a changé et sortent avec le code 2, pour qu'une CI échoue avec un message clair. Pour garder la CLI 3.x, fixez la dernière version 3.x :
-
-```bash
-pip install "adryserage-aetheris==3.0.0"
 ```
 
 ## Licence
