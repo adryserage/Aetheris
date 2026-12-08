@@ -32,7 +32,7 @@ LEGACY_COMMANDS = (
 
 OVERVIEW = f"""Aetheris {__version__}: code review rules and checks for your AI coding assistant.
 
-Aetheris 4 is an MCP server. Your assistant (Claude Code, Cursor, Claude Desktop) calls it
+Aetheris is an MCP server. Your assistant (Claude Code, Cursor, Claude Desktop) calls it
 for the rules of 10 review agents and for checks that need no AI: secrets, known
 vulnerabilities (OSV), metrics, circular imports and code patterns. It needs no API key.
 
@@ -46,11 +46,12 @@ Then ask your assistant: "review my changes with Aetheris".
 
 LEGACY_NOTICE = """`aetheris {command}` was removed in Aetheris 4.
 
-Aetheris 4 no longer calls Gemini, OpenAI or Claude with your API key. It is now an MCP
-server: your AI coding assistant runs the review with the rules and checks Aetheris serves.
+Since version 4, Aetheris no longer calls Gemini, OpenAI or Claude with your API key.
+It is an MCP server: your AI coding assistant runs the review with the rules and checks
+Aetheris serves.
 
-  Keep the 3.x command line:  pip install "adryserage-aetheris==3.0.0"
-  Move to Aetheris 4:         aetheris install, then ask your assistant for a review
+  Keep the 3.x command line:    pip install "adryserage-aetheris==3.0.0"
+  Move to the current version:  aetheris install, then ask your assistant for a review
 
 Details: https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md
 """
