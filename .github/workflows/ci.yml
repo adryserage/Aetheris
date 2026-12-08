@@ -145,10 +145,29 @@ jobs:
           python -c "from aetheris import registry; assert registry.PLAYBOOKS"
           timeout 5 adryserage-aetheris </dev/null
 
+  # Same build as release.yml, so a broken link fails the pull request instead of the release.
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install MkDocs and plugins
+        run: pip install mkdocs mkdocs-material mkdocs-minify-plugin
+
+      - name: Build documentation
+        run: mkdocs build --strict
+
   # The only job the main ruleset requires: matrix changes then never touch the ruleset.
   ci-ok:
     name: CI OK
-    needs: [lint, mypy, test, build, smoke]
+    needs: [lint, mypy, test, build, smoke, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:
