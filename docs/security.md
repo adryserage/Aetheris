@@ -18,4 +18,4 @@ Do not report a vulnerability in a public issue. Use GitHub's private report ins
 
 Only the maintainers see the report. It becomes a public security advisory once the fix is released.
 
-You get an acknowledgement within 48 hours and an assessment within 7 days. A fix for a verified vulnerability usually follows within 30 days. Good-faith research is covered by the safe harbor in [SECURITY.md](https://github.com/adryserage/aetheris/blob/main/SECURITY.md), which also lists the supported versions: 4.x is supported, earlier versions are not.
+You get an acknowledgement within 48 hours and an assessment within 7 days. A fix for a verified vulnerability usually follows within 30 days. Good-faith research is covered by the safe harbor in [SECURITY.md](https://github.com/adryserage/aetheris/blob/main/SECURITY.md), which also lists the supported versions: 6.x is supported, earlier versions are not.

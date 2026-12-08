@@ -57,7 +57,7 @@ The example releases 4.0.1. Pick the number from the last tag:
 
 ## What the release workflow does
 
-`release.yml` first checks that the tag matches `__version__` in `aetheris/__init__.py`. If they differ, it stops and nothing is published.
+`release.yml` first checks that the tag matches `__version__` in `aetheris/__init__.py`, and that `CHANGELOG.md` has a section for the version. If either check fails, it stops and nothing is published.
 
 It then builds the package and the documentation. The package waits for the `pypi` approval, then goes to PyPI with Trusted Publishing, without a token. Once PyPI has it:
 
@@ -66,7 +66,15 @@ It then builds the package and the documentation. The package waits for the `pyp
 
 If the approval is refused or the PyPI upload fails, neither happens. Fix the cause and run the release again (below).
 
-The GitHub release fails when `CHANGELOG.md` has no section for the version. A section with a "Changements incompatibles" (breaking changes) heading gets a warning at the top of the notes.
+## Publishing the documentation without a release
+
+A documentation change merged into `main` reaches this site at the next release. To publish it sooner, run the `Docs` workflow from the Actions tab, or:
+
+```bash
+gh workflow run docs.yml --ref main
+```
+
+It builds the site from `main` and deploys it to GitHub Pages. PyPI and the GitHub releases stay as they are.
 
 ## Running a release again
 

@@ -37,7 +37,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `api_contract` / `orphan_endpoints` | `orphan_endpoint` and `orphan_call` (API-002): a route no inspected file calls, or a call matching no route |
 | `data_privacy` / `pii_patterns` | `ssn`, `email_literal` and `credit_card` (PRIV-002), `pii_logging` (PRIV-001), `insecure_storage` (PRIV-005), `tracking_without_consent_check` (PRIV-007), `data_retention` (PRIV-008) |
 
-In a test file (a `tests/` or `__tests__/` directory, or names such as `test_*.py`, `*_test.go`, `*.spec.ts`), the findings of `security_patterns`, `type_patterns`, `performance_patterns` and `api_patterns` drop to `info` and end with `(test file)`, because fixtures hold unsafe code on purpose. Secrets and personal data keep their severity there: committed in a test, they still leak.
+In a test file (a `tests/`, `test/`, `__tests__/`, `fixtures/` or `testdata/` directory, `conftest.py`, or names such as `test_*.py`, `*_test.go`, `*_spec.rb`, `*.spec.ts`, `UserTest.java`), the findings of `security_patterns`, `type_patterns`, `performance_patterns` and `api_patterns` drop to `info` and end with `(test file)`, because fixtures hold unsafe code on purpose. Secrets and personal data keep their severity there: committed in a test, they still leak.
 
 Some checks only see the files you pass. `circular_imports` and `orphan_endpoints` need the files that import each other or call each other, so run them on a directory or the whole repository, not on one file.
 

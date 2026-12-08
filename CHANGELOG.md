@@ -10,6 +10,9 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 ### 📝 Documentation
 
 - Le README et le site de doc n'ont plus de note ni de page sur le passage depuis la 3.x. Ce qu'il faut savoir est dans l'entrée 4.0.0 ci-dessous.
+- La doc est à jour avec la 6.1.1 : versions prises en charge (6.x), exemple de revue refait sur un vrai dépôt, agents choisis aussi d'après le contenu des fichiers, fichiers reconnus comme tests, vérifications à lancer avant une pull request.
+- Le site de doc peut être publié depuis `main` sans release, avec le workflow `Docs`.
+- Les notes de release n'ajoutent plus d'avertissement sur la 3.x en tête d'une version qui a des changements incompatibles.
 
 ## [6.1.1] - 2026-12-08
 

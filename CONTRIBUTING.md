@@ -37,11 +37,13 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
 3. Run the same checks as CI:
 
    ```bash
-   black --check --line-length 100 aetheris tests
-   isort --check-only --profile black aetheris tests
-   flake8 aetheris tests --max-line-length=100 --extend-ignore=E203,W503,E501,E402,F401
-   mypy aetheris --ignore-missing-imports
+   pip install mypy types-requests types-PyYAML -r requirements-docs.txt
+   black --check --line-length 100 aetheris tests scripts
+   isort --check-only --profile black aetheris tests scripts
+   flake8 aetheris tests scripts --max-line-length=100 --extend-ignore=E203,W503,E501,E402,F401
+   mypy aetheris
    pytest tests -q
+   mkdocs build --strict
    ```
 
 4. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) when users will notice the change. The Changelog check fails when a pull request changes `aetheris/` or `pyproject.toml` without one. For a change users cannot see, such as a refactor or a test, ask the maintainer for the `no changelog` label.
@@ -72,7 +74,7 @@ Rules live in [`aetheris/rules/`](aetheris/rules), one YAML file per agent. The 
 Checks are deterministic code in [`aetheris/checks/`](aetheris/checks). They must:
 
 - build every finding with `make_finding`, and map the check name to its rule in `RULE_IDS` (`aetheris/checks/base.py`);
-- read files only through `resolve_in_root` and `read_text` in `aetheris/files.py`, never outside the project directory;
+- read files only through `CheckContext.read` (`aetheris/checks/base.py`), which reads inside the project directory or, in hosted mode, the contents the client sent;
 - make no network call, except OSV in the dependency check;
 - never print to stdout, which carries the MCP protocol;
 - come with tests that run offline.

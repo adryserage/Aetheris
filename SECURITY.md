@@ -4,10 +4,10 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 4.x     | Yes       |
-| < 4.0   | No        |
+| 6.x     | Yes       |
+| < 6.0   | No        |
 
-Version 3.x and earlier are no longer maintained. They called AI providers with your own API key; 4.x does not.
+Fixes ship in a new 6.x release. Upgrade to the latest one before you report a bug.
 
 ## Reporting a vulnerability
 

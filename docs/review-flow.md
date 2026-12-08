@@ -15,7 +15,7 @@ plan_review -> get_rules / get_playbook -> run_checks -> synthesize_report
 
 ## Example
 
-The example below uses a small git repository with one modified file, `src/app.py`, that hard-codes an AWS key example, hashes passwords with MD5 and builds an SQL query by concatenation. The results come from running the server on that repository, shortened for reading.
+The example below uses a small git repository with one modified file, `src/app.py`, that hard-codes an AWS access key, hashes passwords with MD5 and builds an SQL query by concatenation. The results come from running the server on that repository, shortened for reading.
 
 ### 1. Plan the review
 
@@ -43,8 +43,9 @@ The default scope is `diff`: the files changed against `HEAD` plus untracked fil
       ]
     },
     {"id": "architecture", "reason": "several code files may import each other", "playbooks": []},
+    "... code_quality, metrics ...",
     {"id": "type_safety", "reason": "typed languages detected: python", "playbooks": []},
-    "... code_quality, metrics, performance, data_privacy ...",
+    "... performance, data_privacy ...",
     {
       "id": "qa_synthesis",
       "reason": "merges all findings into one report",
@@ -102,7 +103,7 @@ The result has `steps` (the method), `agents`, `task`, and an `attribution` bloc
       "agent": "security", "rule_id": "SEC-005", "severity": "critical",
       "file": "src/app.py", "line": 4,
       "message": "secret_scan: possible aws access key",
-      "evidence": "AWS_KEY = \"AKIA********LE\"", "source": "check"
+      "evidence": "AWS_KEY = \"AKIA********2B\"", "source": "check"
     },
     {
       "agent": "security", "rule_id": "SEC-001", "severity": "high",
