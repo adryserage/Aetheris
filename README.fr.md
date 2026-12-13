@@ -17,6 +17,8 @@ Votre assistant choisit les outils à appeler, lit votre code et écrit la revue
 
 ![L'assistant appelle Aetheris par MCP ; Aetheris lit le projet, et son seul appel réseau va à OSV](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.fr.svg)
 
+Le [schéma d'architecture](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/architecture.fr.svg) montre comment le paquet est construit.
+
 ## Installation
 
 Aetheris tourne en local avec [`uvx`](https://docs.astral.sh/uv/). Il n'y a aucun compte à créer.

@@ -13,6 +13,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 📝 Documentation
 
+- Le site de doc a une page Architecture : un diagramme des composants, interactif et en image, avec un lien vers les lignes de code de chaque composant (#98).
 - Le README et le site de doc n'ont plus de note ni de page sur le passage depuis la 3.x. Ce qu'il faut savoir est dans l'entrée 4.0.0 ci-dessous.
 - La doc est à jour avec la 6.1.1 : versions prises en charge (6.x), exemple de revue refait sur un vrai dépôt, agents choisis aussi d'après le contenu des fichiers, fichiers reconnus comme tests, vérifications à lancer avant une pull request.
 - Le site de doc peut être publié depuis `main` sans release, avec le workflow `Docs`.

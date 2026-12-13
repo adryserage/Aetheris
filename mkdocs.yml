@@ -60,6 +60,7 @@ nav:
     - Hosted mode: hosted.md
     - Review flow: review-flow.md
   - Reference:
+    - Architecture: architecture.md
     - Tools: tools.md
     - Agents: agents.md
     - Playbooks: playbooks.md
