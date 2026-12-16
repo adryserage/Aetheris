@@ -9,6 +9,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🐛 Corrections
 
+- Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
 - La commande `aetheris` ne se présente plus comme « Aetheris 4 ». Le message des anciennes commandes dit toujours qu'elles ont été retirées dans la 4.0, et propose d'installer la version actuelle.
 
 ### 📝 Documentation
