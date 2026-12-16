@@ -5,6 +5,8 @@ import os
 import pathlib
 
 import pytest
+from starlette.applications import Starlette
+from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from aetheris import server
@@ -15,6 +17,7 @@ from aetheris.hosted import (
     SessionVerifier,
     build_app,
     read_config,
+    start_error_reporting,
 )
 from tests.conftest import FAKE_AWS_KEY
 
@@ -263,3 +266,49 @@ def test_hosted_schemas_expose_no_disk_or_git_parameter():
 def test_config_refuses_a_missing_or_bad_variable(change, variable):
     with pytest.raises(ConfigError, match=variable):
         read_config({**ENV, **change})
+
+
+def test_error_reports_start_and_carry_no_user_data(monkeypatch):
+    sentry_sdk = pytest.importorskip("sentry_sdk")
+    from sentry_sdk.transport import Transport
+
+    sent = []
+
+    class Capture(Transport):
+        def capture_envelope(self, envelope):
+            sent.extend(item.payload.json for item in envelope.items if item.type == "event")
+
+    real_init = sentry_sdk.init
+    monkeypatch.setattr(
+        sentry_sdk, "init", lambda **options: real_init(transport=Capture, **options)
+    )
+
+    async def fail(request):
+        file_content = (await request.body()).decode() + "-in-a-variable"
+        sentry_sdk.set_user({"email": "user-data@example.com"})
+        sentry_sdk.add_breadcrumb(message="user-data-breadcrumb")
+        raise RuntimeError(f"failed on {len(file_content)} characters")
+
+    config = read_config({**ENV, "SENTRY_DSN": "https://public@errors.example.com/1"})
+    try:
+        assert start_error_reporting(config) is True
+        app = Starlette(routes=[Route("/mcp", fail, methods=["POST"])])
+        TestClient(app, raise_server_exceptions=False).post(
+            "/mcp?q=user-data-query",
+            content="user-data-body",
+            headers={
+                "Authorization": "Bearer user-data-token",
+                "X-Note": "user-data-header",
+                "Cookie": "a=user-data-cookie",
+            },
+        )
+    finally:
+        real_init(dsn="")  # off again, whatever SENTRY_DSN says here
+
+    assert [event["exception"]["values"][-1]["type"] for event in sent] == ["RuntimeError"]
+    assert sent[0]["request"] == {"method": "POST", "url": "http://testserver/mcp"}
+    frames = sent[0]["exception"]["values"][-1]["stacktrace"]["frames"]
+    assert not any("vars" in frame for frame in frames)
+    frames_without_source = [{k: v for k, v in f.items() if "context" not in k} for f in frames]
+    sent[0]["exception"]["values"][-1]["stacktrace"]["frames"] = frames_without_source
+    assert "user-data" not in json.dumps(sent[0], default=str)

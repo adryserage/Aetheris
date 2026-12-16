@@ -24,7 +24,7 @@ You need Python 3.13 or later and git.
 git clone https://github.com/adryserage/aetheris
 cd aetheris
 python -m venv .venv && source .venv/bin/activate
-pip install -e . pytest pytest-cov black isort flake8 mypy types-requests types-PyYAML
+pip install -e ".[hosted]" pytest pytest-cov black isort flake8 mypy types-requests types-PyYAML
 pytest tests -q
 ```
 
