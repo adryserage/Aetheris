@@ -205,8 +205,8 @@ def test_a_decoy_in_another_case_does_not_hide_the_repository(git_repo, trap, mo
     for decoy in ("head", "Head", "Objects", "REFS", "Config"):
         if not (trap / decoy).exists():
             write(trap, decoy, "decoy\n")
-    walk = os.walk
+    folders = list(os.walk(git_repo / "docs"))
     for order in (1, -1):
-        listed = [(f, d[::order], sorted(n)[::order]) for f, d, n in walk(git_repo)]
+        listed = [(f, d[::order], sorted(n)[::order]) for f, d, n in folders]
         monkeypatch.setattr(os, "walk", lambda _root, listed=listed: iter(listed))
         assert scan(git_repo) == [("critical", "docs/pkg/config", 2)]
