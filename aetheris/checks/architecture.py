@@ -112,7 +112,7 @@ def build_import_graph(ctx: CheckContext) -> dict[str, set[str]]:
         language = language_of(rel)
         if language not in ("python", "javascript", "typescript"):
             continue
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         if language == "python":

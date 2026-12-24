@@ -225,7 +225,7 @@ def find_duplicate_blocks(content: str) -> list[tuple[int, int, int]]:
 def file_metrics(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel in ctx.code_files():
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None or not content.strip():
             continue
         m = compute_metrics(content, language_of(rel))
@@ -246,7 +246,7 @@ def file_metrics(ctx: CheckContext) -> list[Finding]:
 def metric_thresholds(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel in ctx.code_files():
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None or not content.strip():
             continue
         for fn in compute_metrics(content, language_of(rel)).functions:
@@ -287,7 +287,7 @@ def metric_thresholds(ctx: CheckContext) -> list[Finding]:
 def duplicate_blocks(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel in ctx.code_files():
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         for start, end, first in find_duplicate_blocks(content):

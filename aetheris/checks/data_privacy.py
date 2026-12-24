@@ -64,7 +64,7 @@ def _luhn(digits: str) -> bool:
 def _card_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel in ctx.code_files():
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         for number, line in enumerate(content.splitlines(), start=1):

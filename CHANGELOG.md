@@ -7,6 +7,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- Le JavaScript écrit dans les pages `.html` et `.htm` est contrôlé, avec les numéros de ligne de la page, et compté dans les langages de `plan_review`. Le balisage, les scripts chargés par `src` et les blocs de données (JSON, modèles) sont ignorés (#69).
+
 ### 🐛 Corrections
 
 - La commande `aetheris` ne se présente plus comme « Aetheris 4 ». Le message des anciennes commandes dit toujours qu'elles ont été retirées dans la 4.0, et propose d'installer la version actuelle.
