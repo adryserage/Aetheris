@@ -1,8 +1,10 @@
 import asyncio
 import json
+import subprocess
 
 import pytest
 
+from aetheris.files import PathOutsideRootError
 from aetheris.server import (
     build_server,
     get_playbook,
@@ -207,3 +209,17 @@ def test_planning_sent_files_reads_the_contents_it_is_given():
     assert "api_contract" in picked
     named_only = [a["id"] for a in plan_sent_files([NamedFile(path="srv.mjs")])["agents"]]
     assert "api_contract" not in named_only
+
+
+def test_a_worktree_is_reviewed_from_its_own_root(git_repo, tmp_path):
+    side = tmp_path / "side"
+    add = ["git", "-C", str(git_repo), "worktree", "add", "-q", "--detach", str(side)]
+    subprocess.run(add, check=True)
+    write(side, "tracked.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+    with pytest.raises(PathOutsideRootError, match="as root"):
+        run_checks("security", [str(side / "tracked.py")])
+    plan = plan_review(root=str(side))
+    assert plan["files"] == ["tracked.py"] and plan["root"] == str(side.resolve())
+    assert str(side.resolve()) in plan["next_steps"]
+    assert run_checks("security", plan["files"], root=str(side))["finding_count"] == 1
+    assert run_checks("security", plan["files"])["finding_count"] == 0
