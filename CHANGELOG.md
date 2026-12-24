@@ -9,8 +9,14 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [6.1.3] - 2026-12-24
 
+### ✨ Ajouts
+
+- L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
+- Le JavaScript écrit dans les pages `.html` et `.htm` est contrôlé, avec les numéros de ligne de la page, et compté dans les langages de `plan_review`. Le balisage, les scripts chargés par `src` et les blocs de données (JSON, modèles) sont ignorés (#69).
+
 ### 🐛 Corrections
 
+- Un fichier dont le nom n'est pas en UTF-8 ne fait plus échouer toute la réponse : ses octets illisibles deviennent « ? » (#115).
 - Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
 
 ## [6.1.2] - 2026-12-24

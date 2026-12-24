@@ -61,7 +61,7 @@ def _collect(ctx: CheckContext) -> tuple[list[Route], list[Route]]:
     calls: list[Route] = []
     seen: set[tuple[str, int, str, str]] = set()
     for rel in ctx.code_files():
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         for number, line in enumerate(content.splitlines(), start=1):

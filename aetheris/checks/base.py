@@ -9,8 +9,10 @@ from aetheris.domain import AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
     check_label,
+    code_text,
     is_test_file,
     language_of,
+    printable,
     read_text,
 )
 
@@ -48,6 +50,11 @@ class CheckContext:
             self._cache[rel] = None if self.root is None else read_text(self.root, rel)
         return self._cache[rel]
 
+    def code(self, rel: str) -> str | None:
+        """What the code checks scan: the file, or only the inline scripts of an HTML page."""
+        content = self.read(rel)
+        return None if content is None else code_text(rel, content)
+
     def code_files(self) -> list[str]:
         return [f for f in self.files if language_of(f)]
 
@@ -59,6 +66,7 @@ RULE_IDS: dict[str, str | None] = {
     "dynamic_eval": "SEC-004",
     "weak_crypto": "SEC-006",
     "insecure_random": "SEC-008",
+    "hidden_git_repository": "SEC-029",
     "ssn": "PRIV-002",
     "email_literal": "PRIV-002",
     "credit_card": "PRIV-002",
@@ -105,10 +113,10 @@ def make_finding(
         agent=agent,
         rule_id=RULE_IDS[name],
         severity=severity,
-        file=file,
+        file=printable(file) if file else file,
         line=line,
-        message=f"{name}: {message}",
-        evidence=evidence,
+        message=printable(f"{name}: {message}"),
+        evidence=printable(evidence) if evidence else evidence,
     )
 
 
@@ -166,7 +174,7 @@ def scan_patterns(
     findings: list[Finding] = []
     for rel in ctx.code_files():
         language = language_of(rel)
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         counts: dict[str, int] = {}

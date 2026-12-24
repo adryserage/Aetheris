@@ -30,8 +30,11 @@ from aetheris.files import (
     MAX_FILE_BYTES,
     MAX_FILES,
     check_label,
+    code_text,
+    is_html,
     is_manifest,
     language_of,
+    printable,
     project_root,
     read_text,
     review_root,
@@ -77,8 +80,21 @@ _CODE_REASONS: dict[AgentId, str] = {
 Reader = Callable[[str], str | None]
 
 
+def _code_languages(files: list[str], read: Reader) -> dict[str, str]:
+    """Language of each code file. An HTML page counts only when it holds inline scripts."""
+    return {
+        f: language
+        for f in files
+        if (language := language_of(f)) and (not is_html(f) or code_text(f, read(f) or "").strip())
+    }
+
+
 def _select_agents(
-    files: list[str], preset: str | None, agents: list[AgentId] | None, read: Reader
+    files: list[str],
+    preset: str | None,
+    agents: list[AgentId] | None,
+    code: dict[str, str],
+    read: Reader,
 ) -> list[dict[str, str]]:
     if agents:
         return [{"id": a, "reason": "requested explicitly"} for a in _ordered(agents)]
@@ -87,7 +103,7 @@ def _select_agents(
             raise ValueError(f"unknown preset {preset!r}; known: {sorted(registry.PRESETS)}")
         ids = _ordered(registry.PRESETS[preset].agents)
         return [{"id": a, "reason": f"preset {preset}"} for a in ids]
-    languages = {language_of(f) for f in files} - {None}
+    languages = set(code.values())
     chosen: dict[AgentId, str] = {}
     if languages:
         chosen.update(_CODE_REASONS)
@@ -99,7 +115,7 @@ def _select_agents(
     hints = ("api", "route", "controller", "endpoint", "handler")
     if any(h in f.lower() for f in files for h in hints):
         chosen["api_contract"] = "files look like API routes or handlers"
-    elif any(language_of(f) and serves_http(read(f) or "") for f in files):
+    elif any(serves_http(code_text(f, read(f) or "")) for f in code):
         chosen["api_contract"] = "files declare HTTP routes or answer requests by method"
     if not chosen:
         chosen["security"] = "secrets can sit in any text file"
@@ -158,19 +174,20 @@ def _plan(
     agents: list[AgentId] | None,
     read: Reader,
 ) -> dict[str, Any]:
+    code = _code_languages(selected, read)
     files = sorted(
         selected,
-        key=lambda f: (0 if language_of(f) else 1 if is_manifest(f) else 2, f),
+        key=lambda f: (0 if f in code else 1 if is_manifest(f) else 2, f),
     )
-    languages = Counter(lang for f in files if (lang := language_of(f)))
+    languages = Counter(code.values())
     return {
         "scope": scope,
-        "files": files,
+        "files": [printable(f) for f in files],
         "file_count": len(files),
         "languages": dict(languages.most_common()),
         "agents": [
             {**a, "playbooks": _playbooks_for(a["id"], scope, files)}
-            for a in _select_agents(files, preset, agents, read)
+            for a in _select_agents(files, preset, agents, code, read)
         ],
     }
 
@@ -312,7 +329,7 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
         except Exception as exc:  # one broken check must not hide the others
             # The exception text can quote file content: it goes to the client, not to the log.
             log.error("check %s failed: %s", name, type(exc).__name__)
-            ctx.errors.append(f"{name}: {type(exc).__name__}: {exc}"[:300])
+            ctx.errors.append(printable(f"{name}: {type(exc).__name__}: {exc}"[:300]))
     findings.sort(key=lambda f: (severity_rank(f.severity), f.file or "", f.line or 0))
     result.update(
         checked_files=len(ctx.files),

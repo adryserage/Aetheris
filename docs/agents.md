@@ -6,7 +6,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 
 | Agent | Rules | Checks | Playbooks |
 | --- | --- | --- | --- |
-| [`security`](rules/security.md) | 28 | `secret_scan`, `security_patterns` | 6 |
+| [`security`](rules/security.md) | 29 | `secret_scan`, `security_patterns`, `hidden_git_repository` | 6 |
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
@@ -25,6 +25,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | --- | --- |
 | `security` / `secret_scan` | Provider keys and tokens, private key headers and similar secrets (SEC-005). Values are masked in the evidence. High confidence matches are `critical`, the others `medium`, in every file, tests and docs included. Documented sample values, such as AWS keys ending in `EXAMPLE`, are not reported |
 | `security` / `security_patterns` | `sql_injection` (SEC-001), `xss` (SEC-003, JavaScript and TypeScript only), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
+| `security` / `hidden_git_repository` | A folder not named `.git` but laid out like one (SEC-029). git run inside it obeys its config. `critical` when it has an active hook or any setting not known to be harmless, `medium` otherwise. Looks at every folder of the project, including those `.gitignore` excludes, whatever `paths` says, and never runs git |
 | `architecture` / `circular_imports` | `circular_imports` (ARC-001) for Python, JavaScript and TypeScript |
 | `code_quality` / `metric_thresholds` | `complexity` (CQ-004, above 15), `nesting` (CQ-005, above 4), `function_length` (CQ-006, above 80 lines) |
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocks of 5 lines or more repeated in the inspected files |
@@ -74,4 +75,4 @@ A preset is a named set of agents. Pass its name as `preset` to `plan_review`.
 
 ## Languages
 
-Files are matched to a language by extension: Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, Dart, C#, PHP, Ruby, Swift, C and C++. Some checks only apply to some of them. The type checks, for example, cover TypeScript, Python and Java.
+Files are matched to a language by extension: Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, Dart, C#, PHP, Ruby, Swift, C and C++. In an HTML page, only the inline scripts are checked, as JavaScript; a page without any is not counted as code. Some checks only apply to some of them. The type checks, for example, cover TypeScript, Python and Java.
