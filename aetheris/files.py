@@ -207,6 +207,11 @@ def check_label(raw: str) -> str:
     return label
 
 
+def printable(text: str) -> str:
+    """Text that JSON can carry: a file name that is not UTF-8 would break the whole answer."""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def to_rel(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 

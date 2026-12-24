@@ -14,6 +14,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🐛 Corrections
 
+- Un fichier dont le nom n'est pas en UTF-8 ne fait plus échouer toute la réponse : ses octets illisibles deviennent « ? » (#115).
 - Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
 
 ## [6.1.2] - 2026-12-24

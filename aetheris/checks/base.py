@@ -12,6 +12,7 @@ from aetheris.files import (
     code_text,
     is_test_file,
     language_of,
+    printable,
     read_text,
 )
 
@@ -112,10 +113,10 @@ def make_finding(
         agent=agent,
         rule_id=RULE_IDS[name],
         severity=severity,
-        file=file,
+        file=printable(file) if file else file,
         line=line,
-        message=f"{name}: {message}",
-        evidence=evidence,
+        message=printable(f"{name}: {message}"),
+        evidence=printable(evidence) if evidence else evidence,
     )
 
 
