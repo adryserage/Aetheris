@@ -1,5 +1,5 @@
 # Hosted Aetheris MCP server (aetheris serve --http), published behind MCP Hub.
-FROM python:3.13-slim
+FROM python:slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
