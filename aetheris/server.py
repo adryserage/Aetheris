@@ -32,6 +32,7 @@ from aetheris.files import (
     check_label,
     is_manifest,
     language_of,
+    printable,
     project_root,
     read_text,
     review_root,
@@ -165,7 +166,7 @@ def _plan(
     languages = Counter(lang for f in files if (lang := language_of(f)))
     return {
         "scope": scope,
-        "files": files,
+        "files": [printable(f) for f in files],
         "file_count": len(files),
         "languages": dict(languages.most_common()),
         "agents": [
@@ -312,7 +313,7 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
         except Exception as exc:  # one broken check must not hide the others
             # The exception text can quote file content: it goes to the client, not to the log.
             log.error("check %s failed: %s", name, type(exc).__name__)
-            ctx.errors.append(f"{name}: {type(exc).__name__}: {exc}"[:300])
+            ctx.errors.append(printable(f"{name}: {type(exc).__name__}: {exc}"[:300]))
     findings.sort(key=lambda f: (severity_rank(f.severity), f.file or "", f.line or 0))
     result.update(
         checked_files=len(ctx.files),

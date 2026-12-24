@@ -83,6 +83,12 @@ def test_sent_files_are_checked_too():
     ]
     found = check_sent_files("security", files)["findings"]
     assert [(f["rule_id"], f["severity"]) for f in found] == [("SEC-029", "critical")]
+    files[1].content = "[core]\n\tbare = false\n"
+    files.append(SentFile(path="docs/pkg/hooks/pre-commit", content="#!/bin/sh\n"))
+    found = check_sent_files("security", files)["findings"]
+    assert [(f["file"], f["severity"]) for f in found] == [
+        ("docs/pkg/hooks/pre-commit", "critical")
+    ]
     inside = [SentFile(path=f".git/{f.path}", content=f.content) for f in files]
     assert check_sent_files("security", inside)["findings"] == []
 

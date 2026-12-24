@@ -155,9 +155,9 @@ def _risk(ctx: CheckContext, folder: str, names: dict[str, str]) -> tuple[str, i
             return path, 1, "unreadable config"
         if setting := _risky_setting(content):
             return path, *setting
-    if ctx.root is not None and "hooks" in names:
+    if "hooks" in names:
         try:
-            hooks = sorted(os.listdir(ctx.root / folder / names["hooks"]))
+            hooks = sorted(_names(ctx, f"{folder}{names['hooks']}/").values())
         except OSError:
             hooks = []
         for hook in hooks:

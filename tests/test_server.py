@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import subprocess
 
 import pytest
@@ -223,3 +224,14 @@ def test_a_worktree_is_reviewed_from_its_own_root(git_repo, tmp_path):
     assert str(side.resolve()) in plan["next_steps"]
     assert run_checks("security", plan["files"], root=str(side))["finding_count"] == 1
     assert run_checks("security", plan["files"])["finding_count"] == 0
+
+
+def test_a_file_name_that_is_not_utf8_does_not_break_the_answer(repo):
+    try:
+        (repo / os.fsdecode(b"caf\xe9.py")).write_text(f'KEY = "{FAKE_AWS_KEY}"\n')
+    except OSError:
+        pytest.skip("this disk refuses such names")
+    plan, checks = plan_review("repo"), run_checks("security")
+    assert plan["files"] == ["caf?.py"]
+    assert [f["file"] for f in checks["findings"]] == ["caf?.py"]
+    json.dumps([plan, checks], ensure_ascii=False).encode("utf-8")
