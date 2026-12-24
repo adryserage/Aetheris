@@ -36,6 +36,7 @@ from aetheris.files import (
     language_of,
     project_root,
     read_text,
+    review_root,
     select_files,
 )
 from aetheris.synthesis import synthesize
@@ -196,28 +197,34 @@ def plan_review(
     base: str = "HEAD",
     preset: str | None = None,
     agents: list[AgentId] | None = None,
+    root: str | None = None,
 ) -> dict[str, Any]:
     """Plan a review: files in priority order, languages, agents to run, next steps.
 
     scope "diff" uses git changes against base plus untracked files; "paths" uses the given
     paths; "repo" uses every source file after .gitignore and default exclusions.
+    root: top folder of a git worktree of this project, when the changes are there.
     """
-    root = project_root()
+    top = review_root(root)
     if scope == "diff":
-        selection = select_files(root, changed_files(root, base))
+        selection = select_files(top, changed_files(top, base))
     elif scope == "paths":
         if not paths:
             raise ValueError("scope 'paths' needs a non-empty paths list")
-        selection = select_files(root, paths)
+        selection = select_files(top, paths)
     else:
-        selection = select_files(root)
+        selection = select_files(top)
     return {
-        "root": str(root),
-        **_plan(selection.files, scope, preset, agents, functools.partial(read_text, root)),
+        "root": str(top),
+        **_plan(selection.files, scope, preset, agents, functools.partial(read_text, top)),
         "base": base if scope == "diff" else None,
         "truncated": selection.truncated,
         "max_files": MAX_FILES,
-        "next_steps": NEXT_STEPS,
+        "next_steps": (
+            NEXT_STEPS
+            if root is None
+            else _STEPS.format(run=f"run_checks(agent, paths, root={str(top)!r})")
+        ),
     }
 
 
@@ -333,11 +340,16 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
     return result
 
 
-def run_checks(agent: AgentId, paths: list[str] | None = None) -> dict[str, Any]:
-    """Run the deterministic checks of one agent on paths (default: the whole repo)."""
-    root = project_root()
-    selection = select_files(root, paths)
-    return _run(agent, CheckContext(root=root, files=selection.files), selection.truncated)
+def run_checks(
+    agent: AgentId, paths: list[str] | None = None, root: str | None = None
+) -> dict[str, Any]:
+    """Run the deterministic checks of one agent on paths (default: the whole repo).
+
+    root: top folder of a git worktree of this project, when the files are there.
+    """
+    top = review_root(root)
+    selection = select_files(top, paths)
+    return _run(agent, CheckContext(root=top, files=selection.files), selection.truncated)
 
 
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:

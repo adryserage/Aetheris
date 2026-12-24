@@ -45,6 +45,7 @@ The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-s
 | `base` | string | `HEAD` | Git revision for the diff. Only used when `scope` is `diff` |
 | `preset` | string | none | Name of a preset. Chooses the agents |
 | `agents` | list of agent ids | none | Chooses the agents. Takes priority over `preset` |
+| `root` | string | the project root | Top folder of a git worktree of the project. `paths` and `files` are then relative to it |
 
 Returns `root`, `scope`, `base` (null unless the scope is `diff`), `files`, `file_count`, `truncated`, `max_files`, `languages` (file count per language), `agents` and `next_steps`. Each entry of `agents` has an `id`, a `reason` and the `playbooks` that apply (each with `id`, `task` and `reason`).
 
@@ -60,7 +61,7 @@ Limits and errors:
 
 - At most 500 files (`max_files`). Past that, `truncated` is `true`.
 - Files over 1 MiB, binary files, lock files, minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
-- A path outside the project root is refused.
+- A path outside the project root is refused. So is a `root` that is not the top folder of a git worktree of the project.
 - An unknown `preset`, `scope` `paths` without `paths`, a revision git rejects or a directory that is not a git repository raises an error.
 
 ## get_rules
@@ -86,6 +87,7 @@ Returns `id`, `task`, `agents`, `steps` and `attribution` (`title`, `author`, `s
 | --- | --- | --- | --- |
 | `agent` | agent id | required | |
 | `paths` | list of strings | the whole repository | Files or directories inside the project root |
+| `root` | string | the project root | Top folder of a git worktree of the project |
 
 Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`, `errors` and `truncated`. For `qa_synthesis`, which has no checks, it also returns a `note`.
 

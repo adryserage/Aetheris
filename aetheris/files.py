@@ -127,6 +127,53 @@ def project_root() -> Path:
     return Path(os.environ.get("AETHERIS_ROOT") or os.getcwd()).resolve()
 
 
+def _shared_git_dir(top: Path) -> Path | None:
+    """The git folder a checkout shares with its worktrees, or None when top is not a checkout."""
+    dot = top / ".git"
+    try:
+        if dot.is_dir():
+            return dot.resolve()
+        prefix, _, target = dot.read_text(encoding="utf-8").strip().partition(": ")
+        if prefix != "gitdir":
+            return None
+        own = (top / target).resolve()
+        shared = (own / (own / "commondir").read_text(encoding="utf-8").strip()).resolve()
+        # The repository must know this worktree too: a .git file alone proves nothing.
+        listed = (own / (own / "gitdir").read_text(encoding="utf-8").strip()).resolve()
+        registered = own.parent == shared / "worktrees" and listed == dot.resolve()
+    except (OSError, ValueError):
+        return None
+    return shared if registered else None
+
+
+def review_root(requested: str | None = None) -> Path:
+    """The project root, or the top of a checkout it holds or shares its repository with.
+
+    A root narrowed to a subfolder keeps its limit. A plain folder is refused even inside the
+    root: git could take committed files laid out as a repository for one, and run its config.
+    """
+    root = project_root()
+    if requested is None:
+        return root
+    if "\0" in requested:
+        raise PathOutsideRootError("root contains a NUL byte")
+    wanted = (root / requested).resolve()
+    if not wanted.is_dir():
+        raise PathOutsideRootError(f"root is not a directory: {requested}")
+    if wanted == root:
+        return root
+    shared = _shared_git_dir(wanted)
+    if shared and (
+        wanted.is_relative_to(root)
+        or shared.is_relative_to(root)
+        or shared == _shared_git_dir(root)
+    ):
+        return wanted
+    raise PathOutsideRootError(
+        f"root is not the top folder of a git worktree of this project: {requested}"
+    )
+
+
 def resolve_in_root(root: Path, rel: str) -> Path:
     """Resolve rel against root and reject anything that escapes it."""
     if "\0" in rel:
@@ -135,7 +182,10 @@ def resolve_in_root(root: Path, rel: str) -> Path:
     try:
         candidate.relative_to(root)
     except ValueError:
-        raise PathOutsideRootError(f"path escapes the project root: {rel}") from None
+        raise PathOutsideRootError(
+            f"path escapes the project root: {rel} "
+            "(for a git worktree of this project, pass its top folder as root)"
+        ) from None
     return candidate
 
 
