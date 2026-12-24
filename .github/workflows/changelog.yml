@@ -1,4 +1,5 @@
 # A pull request that changes the package adds its line under [Unreleased] in CHANGELOG.md.
+# tests/test_docs.py checks that CHANGELOG.fr.md follows.
 # The "no changelog" label skips the check for changes users cannot see, and Dependabot
 # pull requests skip it too.
 

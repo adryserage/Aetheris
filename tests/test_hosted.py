@@ -24,9 +24,9 @@ from tests.conftest import FAKE_AWS_KEY
 KEY = "k" * 40
 BASE = "https://mcp.example.com/aetheris"
 ENV = {
-    "AETHERIS_BASE_PUBLIQUE": BASE,
-    "OAUTH_EMETTEUR": "https://mcp.example.com",
-    "AETHERIS_HOTES_AUTORISES": "mcp.example.com,testserver",
+    "AETHERIS_PUBLIC_URL": BASE,
+    "OAUTH_ISSUER": "https://mcp.example.com",
+    "AETHERIS_ALLOWED_HOSTS": "mcp.example.com,testserver",
     "MCP_TOKEN": KEY,
 }
 LEAKED_KEY = FAKE_AWS_KEY
@@ -139,6 +139,7 @@ def test_verdict_is_kept_60_seconds():
 @pytest.mark.parametrize("prefix", ["", "/aetheris"])
 def test_routes_answer_with_or_without_the_prefix(prefix):
     with client_for() as client:
+        assert client.get(f"{prefix}/health").json() == {"status": "ok"}
         assert client.get(f"{prefix}/sante").json() == {"statut": "ok"}
         metadata = client.get(f"{prefix}/.well-known/oauth-protected-resource/mcp").json()
         assert rpc(client, "initialize", INITIALIZE, path=f"{prefix}/mcp").status_code == 200
@@ -148,9 +149,9 @@ def test_routes_answer_with_or_without_the_prefix(prefix):
 
 def test_host_and_origin_outside_the_list_are_refused():
     with client_for() as client:
-        assert client.get("/sante", headers={"Host": "evil.example"}).status_code == 421
-        assert client.get("/sante", headers={"Host": "mcp.example.com:443"}).status_code == 200
-        assert client.get("/sante", headers={"Origin": "https://evil.example"}).status_code == 403
+        assert client.get("/health", headers={"Host": "evil.example"}).status_code == 421
+        assert client.get("/health", headers={"Host": "mcp.example.com:443"}).status_code == 200
+        assert client.get("/health", headers={"Origin": "https://evil.example"}).status_code == 403
 
 
 def test_body_over_4_mb_is_refused_with_413():
@@ -258,14 +259,26 @@ def test_hosted_schemas_expose_no_disk_or_git_parameter():
     [
         ({"MCP_TOKEN": ""}, "MCP_TOKEN"),
         ({"MCP_TOKEN": "short"}, "MCP_TOKEN"),
-        ({"OAUTH_EMETTEUR": "http://mcp.example.com"}, "OAUTH_EMETTEUR"),
-        ({"AETHERIS_HOTES_AUTORISES": " , "}, "AETHERIS_HOTES_AUTORISES"),
-        ({"AETHERIS_BASE_PUBLIQUE": ""}, "AETHERIS_BASE_PUBLIQUE"),
+        ({"OAUTH_ISSUER": "http://mcp.example.com"}, "OAUTH_ISSUER"),
+        ({"AETHERIS_ALLOWED_HOSTS": " , "}, "AETHERIS_ALLOWED_HOSTS"),
+        ({"AETHERIS_PUBLIC_URL": ""}, "AETHERIS_PUBLIC_URL"),
     ],
 )
 def test_config_refuses_a_missing_or_bad_variable(change, variable):
     with pytest.raises(ConfigError, match=variable):
         read_config({**ENV, **change})
+
+
+def test_config_still_accepts_the_names_used_before_6_1_3():
+    former = {
+        "AETHERIS_BASE_PUBLIQUE": BASE,
+        "OAUTH_EMETTEUR": "https://mcp.example.com",
+        "AETHERIS_HOTES_AUTORISES": "mcp.example.com,testserver",
+        "MCP_TOKEN": KEY,
+    }
+    assert read_config(former) == read_config(ENV)
+    other = {name: "https://old.example.com" for name in former if name != "MCP_TOKEN"}
+    assert read_config({**ENV, **other}) == read_config(ENV)
 
 
 @pytest.fixture

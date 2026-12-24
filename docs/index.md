@@ -5,7 +5,7 @@ Aetheris is an MCP server that gives your AI coding assistant review rules and c
 ## What it provides
 
 - Review rules: 153 rules across 10 agents (security, architecture, code quality, metrics, dependencies, QA synthesis, type safety, performance, API contracts, data privacy). Each rule says what to look for and how severe a violation is. See the [rules reference](rules/index.md).
-- Deterministic checks: secret scanning, known vulnerabilities in your dependencies from the [OSV](https://osv.dev) database, code metrics, circular imports and code patterns. They return the same result for the same input. See [Agents](agents.md).
+- Deterministic checks: secret scanning, known vulnerabilities in your dependencies from the [OSV](https://osv.dev) database, hidden git repositories, code metrics, circular imports and code patterns. They return the same result for the same input. See [Agents](agents.md).
 - Playbooks: review methods adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills), such as a differential review of a diff. See [Playbooks](playbooks.md).
 
 Aetheris never calls a language model. Your assistant chooses which tools to call, reads your code and writes the review.

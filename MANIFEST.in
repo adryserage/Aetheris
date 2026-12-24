@@ -3,6 +3,7 @@ include README.fr.md
 include LICENSE
 include NOTICE
 include CHANGELOG.md
+include CHANGELOG.fr.md
 recursive-include aetheris/rules *.yaml
 recursive-include aetheris/playbooks *.md LICENSE
 

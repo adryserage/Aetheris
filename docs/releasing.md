@@ -2,7 +2,7 @@
 
 This page is for the repository administrator, the only person who can release. Releases are rare: one is cut only when a change matters to many users. Until then, merged changes wait under `[Unreleased]` in `CHANGELOG.md`.
 
-`main` changes only through a pull request. A GitHub ruleset enforces this: the CI must pass, the pull request is merged with a merge commit or squashed, and `main` cannot be force-pushed or deleted. Work happens on short-lived branches such as `fix/...` or `release/X.Y.Z`, deleted once merged. Pushing a `vX.Y.Z` tag on `main` starts the release workflow.
+`main` changes only through a pull request. A GitHub ruleset enforces this: the CI and the Changelog check must pass, the pull request is merged with a merge commit or squashed, and `main` cannot be force-pushed or deleted. Work happens on short-lived branches such as `fix/...` or `release/X.Y.Z`, deleted once merged. Pushing a `vX.Y.Z` tag on `main` starts the release workflow.
 
 ## Who does what
 
@@ -23,8 +23,8 @@ The example releases 4.0.1. Pick the number from the last tag:
 1. On a `release/4.0.1` branch from `main`, prepare the version:
 
     - set `__version__ = "4.0.1"` in `aetheris/__init__.py`, the only place that holds the version (`pyproject.toml` reads it from there);
-    - in `CHANGELOG.md`, rename `## [Unreleased]` to `## [4.0.1] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it;
-    - at the bottom of `CHANGELOG.md`, update the comparison links:
+    - in `CHANGELOG.md` and `CHANGELOG.fr.md`, rename `## [Unreleased]` to `## [4.0.1] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it;
+    - at the bottom of both files, update the comparison links:
 
     ```text
     [Unreleased]: https://github.com/adryserage/aetheris/compare/v4.0.1...HEAD
@@ -61,8 +61,8 @@ The example releases 4.0.1. Pick the number from the last tag:
 
 It then builds the package and the documentation. The package waits for the `pypi` approval, then goes to PyPI with Trusted Publishing, without a token. Once PyPI has it:
 
-- the GitHub release is created, with the notes taken from the version's section in `CHANGELOG.md`;
-- this documentation is deployed to GitHub Pages.
+- the GitHub release is created, with the notes taken from the version's section in `CHANGELOG.md`, in English;
+- this documentation is deployed to GitHub Pages, in English and in French.
 
 If the approval is refused or the PyPI upload fails, neither happens. Fix the cause and run the release again (below).
 

@@ -21,4 +21,5 @@
 
 - [ ] I read [CONTRIBUTING.md](https://github.com/adryserage/aetheris/blob/main/CONTRIBUTING.md).
 - [ ] The CI checks from CONTRIBUTING.md pass on my machine.
-- [ ] CHANGELOG.md has a line under `[Unreleased]` if users will notice the change.
+- [ ] CHANGELOG.md and CHANGELOG.fr.md have a line under `[Unreleased]` if users will notice the change.
+- [ ] Each changed document is changed in English and in French (`.fr.md`).
