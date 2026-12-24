@@ -62,7 +62,7 @@ To run a shared instance over HTTP instead, see [Hosted mode](hosted.md).
 
 ## Choosing the project directory
 
-The server reads files under one directory, the project root. By default that is the directory the client starts it in. Set `AETHERIS_ROOT` to use another one. Every path an assistant passes to a tool is resolved inside this root, and a path that escapes it is refused.
+The server reads files under one directory, the project root. By default that is the directory the client starts it in. Set `AETHERIS_ROOT` to use another one. Every path an assistant passes to a tool is resolved inside this root, and a path that escapes it is refused. To review a git worktree of the project kept elsewhere, the assistant passes its top folder as `root`.
 
 In a JSON client, add an `env` table to the entry:
 
