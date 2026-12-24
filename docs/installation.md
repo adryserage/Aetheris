@@ -1,6 +1,6 @@
 # Installation
 
-Aetheris runs locally through [`uvx`](https://docs.astral.sh/uv/), which comes with uv. There is no account to create and no API key to set.
+Aetheris runs locally through [`uvx`](https://docs.astral.sh/uv/), which comes with uv. There is no account to create and no API key to set. The package needs Python 3.13 or later, which `uvx` downloads if your machine does not have it.
 
 ## Automatic setup
 
@@ -56,7 +56,7 @@ Add this to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json`:
 
 ### Other MCP clients
 
-Run `uvx adryserage-aetheris` as a stdio server. The same command is available as `aetheris serve` when the package is installed.
+Run `uvx adryserage-aetheris` as a stdio server. When the package is installed, `aetheris serve` and `python -m aetheris` start the same server.
 
 To run a shared instance over HTTP instead, see [Hosted mode](hosted.md).
 

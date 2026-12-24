@@ -4,7 +4,7 @@ Code review rules and reproducible checks for your AI coding assistant, served o
 
 [![PyPI](https://img.shields.io/pypi/v/adryserage-aetheris)](https://pypi.org/project/adryserage-aetheris/) [![Downloads](https://static.pepy.tech/badge/adryserage-aetheris)](https://pepy.tech/projects/adryserage-aetheris) [![Downloads per month](https://img.shields.io/pypi/dm/adryserage-aetheris)](https://pypistats.org/packages/adryserage-aetheris)
 
-[Lire en français](https://github.com/adryserage/aetheris/blob/main/README.fr.md)
+[Français](https://github.com/adryserage/aetheris/blob/main/README.fr.md)
 
 ## What it does
 
@@ -73,7 +73,7 @@ Aetheris exposes six tools. Together they form the review flow your assistant fo
 | `list_agents` | The 10 agents (security, architecture, code quality, metrics, dependency, QA synthesis, type safety, performance, API contract, data privacy) and the preset agent sets, such as a security audit |
 | `plan_review` | The files to review in priority order (your git diff, given paths, or the whole repository), the languages found, and the agents to run, each with its reason |
 | `get_rules` | One agent's review rules, optionally for one language, and the schema of a finding |
-| `run_checks` | Findings from one agent's checks: secrets, known vulnerabilities (OSV), metrics, circular imports, and security, typing, performance, API or personal data patterns |
+| `run_checks` | Findings from one agent's checks: secrets, hidden git repositories, known vulnerabilities (OSV), metrics, circular imports, and security, typing, performance, API or personal data patterns |
 | `get_playbook` | A review method to follow, such as a differential review of a diff or a false-positive check, adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills). `plan_review` and `get_rules` say which ones apply |
 | `synthesize_report` | One report from all findings: duplicates merged, sorted by severity, counted, and scored from 0 to 100 |
 
@@ -81,11 +81,11 @@ The 10 agents hold 153 rules, stored as YAML files in [`aetheris/rules/`](https:
 
 ## What leaves your machine
 
-In local mode, Aetheris reads files under your project directory and sends nothing to any AI provider. The only network call is the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`), which sends package names and versions to the OSV API. Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
+In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network call is the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`), which sends package names and versions to the OSV API. Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
 
 ## Contributing
 
-Bug reports go to [GitHub Issues](https://github.com/adryserage/aetheris/issues), questions and ideas to [Discussions](https://github.com/adryserage/aetheris/discussions). Only collaborators can open pull requests, so start with an issue or a discussion. [CONTRIBUTING.md](CONTRIBUTING.md) explains why and how. Improvements to the review rules are as welcome as code.
+Bug reports go to [GitHub Issues](https://github.com/adryserage/aetheris/issues), questions and ideas to [Discussions](https://github.com/adryserage/aetheris/discussions). Only collaborators can open pull requests, so start with an issue or a discussion. [CONTRIBUTING.md](https://github.com/adryserage/aetheris/blob/main/CONTRIBUTING.md) explains why and how. Improvements to the review rules are as welcome as code.
 
 ## Versions
 

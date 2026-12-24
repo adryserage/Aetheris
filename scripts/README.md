@@ -1,66 +1,49 @@
-# Scripts utilitaires
+# Scripts
 
-Ce dossier contient des scripts utilitaires pour Aetheris by Adryan.
+Français : [README.fr.md](README.fr.md)
+
+Maintenance scripts of Aetheris.
 
 ## extract_release_notes.py
 
-Script pour extraire les notes de release du CHANGELOG.md pour une version donnée. Utilisé par le workflow GitHub Actions pour créer automatiquement des releases GitHub avec les notes du changelog.
-
-### Utilisation
+Prints the release notes of one version, taken from `CHANGELOG.md`. The release workflow uses them for the GitHub release.
 
 ```bash
-# Extraire les notes pour une version spécifique
-python scripts/extract_release_notes.py 1.1.0
+# Notes of one version, printed to stdout in UTF-8
+python scripts/extract_release_notes.py 6.1.2
 
-# Les notes sont affichées sur stdout en UTF-8
-python scripts/extract_release_notes.py 1.0.0 > release_notes.md
-
-# Lire un autre fichier que le CHANGELOG.md du dépôt
-python scripts/extract_release_notes.py 4.0.0 /chemin/vers/CHANGELOG.md
+# Read another file than the CHANGELOG.md of the repository
+python scripts/extract_release_notes.py 6.1.2 CHANGELOG.fr.md
 ```
 
-Le script sort avec le code 1 si le CHANGELOG ou la section de la version est introuvable.
+The script exits with code 1 when the changelog or the section of the version is missing. It expects the [Keep a Changelog](https://keepachangelog.com/) format, with one `## [X.Y.Z] - YYYY-MM-DD` heading per version.
 
-### Format attendu du CHANGELOG
+`.github/workflows/release.yml` runs it twice: to check that the version has a section before anything is built, then to write the GitHub release.
 
-Le script attend un format de CHANGELOG conforme à [Keep a Changelog](https://keepachangelog.com/):
+## gen_rules_docs.py
 
-```markdown
-## [1.1.0] - 2025-01-15
+Writes the rule reference pages, `docs/rules/`, from `aetheris/rules/*.yaml`. Run it again after a rule changes.
 
-### ✨ Nouvelles fonctionnalités
-
-- ...
-
-### 🔧 Modifications
-
-- ...
+```bash
+python scripts/gen_rules_docs.py
 ```
-
-### Intégration avec GitHub Actions
-
-Ce script est utilisé automatiquement par le workflow `.github/workflows/release.yml` qui se déclenche lors de la création d'un tag de version (ex: `v1.1.0`). Le workflow:
-
-1. Extrait la version du tag et vérifie qu'elle correspond à `__version__` dans `aetheris/__init__.py`
-2. Utilise ce script pour extraire les notes du CHANGELOG
-3. Crée une release GitHub avec ces notes
 
 ## gen_diagrams.py
 
-Dessine les deux schémas du README (fonctionnement et déroulé de revue) dans `docs/assets/diagrams/`, en anglais et en français. Les noms des agents et le nombre de règles et de playbooks viennent du registre : relance le script quand ils changent.
+Draws two diagrams, how Aetheris works and the review flow, in `docs/assets/diagrams/`, in English and in French. The agent names and the numbers of rules and playbooks come from the registry. Run it again when they change.
 
 ```bash
 python scripts/gen_diagrams.py
 ```
 
-`README.md` et `README.fr.md` chargent les SVG depuis la branche `main` sur GitHub, ce qui marche aussi sur PyPI.
+`README.md` and `README.fr.md` load the SVG files from the `main` branch on GitHub, which also works on PyPI. The architecture diagram is not drawn by this script: it was made with Archify.
 
 ## download_chart.py
 
-Dessine le graphique des téléchargements PyPI par semaine, en anglais et en français (`downloads.en.svg`, `downloads.fr.svg`), à partir de pypistats.org (environ six mois de données quotidiennes, sans les miroirs). La semaine en cours est en couleur plus claire.
+Draws the chart of PyPI downloads per week, in English and in French (`downloads.en.svg`, `downloads.fr.svg`), from pypistats.org (about six months of daily data, without mirrors). The current week has a lighter color.
 
 ```bash
 python scripts/download_chart.py stats
 ```
 
-Le workflow `download-chart.yml` le lance chaque jour et publie les deux fichiers sur la branche `stats`, que `README.md` et `README.fr.md` chargent. Si pypistats ne répond pas, le script sort avec le code 1 sans rien écrire, et le dernier graphique publié reste en place.
+The `download-chart.yml` workflow runs it every day and publishes both files on the `stats` branch, which `README.md` and `README.fr.md` load. When pypistats does not answer, the script exits with code 1 and writes nothing, so the last published chart stays in place.

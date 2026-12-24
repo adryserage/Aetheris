@@ -1,1450 +1,1458 @@
 # Changelog
 
-Tous les changements notables de ce projet seront documentés dans ce fichier.
+Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
-Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
-et la numérotation augmente le dernier chiffre pour un petit changement, celui du milieu pour un correctif de sécurité et le premier pour un changement majeur, en remettant à zéro ceux qui suivent.
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and a small change raises the last number of the version, a security fix the middle one and a major change the first one, resetting the numbers after it.
 
 ## [Unreleased]
 
-### ✨ Ajouts
+### ✨ Added
 
-- L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
-- Le JavaScript écrit dans les pages `.html` et `.htm` est contrôlé, avec les numéros de ligne de la page, et compté dans les langages de `plan_review`. Le balisage, les scripts chargés par `src` et les blocs de données (JSON, modèles) sont ignorés (#69).
+- The `security` agent reports a git repository hidden among ordinary files (check `hidden_git_repository`, rule SEC-029): `critical` if its settings or a hook can launch a program, `medium` otherwise (#108).
+- JavaScript written in `.html` and `.htm` pages is checked, with the page's line numbers, and counted in the languages of `plan_review`. Markup, scripts loaded through `src` and data blocks (JSON, templates) are ignored (#69).
+- Hosted mode has English names: `AETHERIS_PUBLIC_URL`, `AETHERIS_ALLOWED_HOSTS`, `OAUTH_ISSUER` and the `GET /health` route. The French ones (`AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES`, `OAUTH_EMETTEUR`, `GET /sante`) still work (#119).
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- Un fichier dont le nom n'est pas en UTF-8 ne fait plus échouer toute la réponse : ses octets illisibles deviennent « ? » (#115).
-- Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
-
-## [6.1.2] - 2026-12-24
-
-### 🐛 Corrections
-
-- `plan_review` et `run_checks` acceptent un paramètre `root` pour relire un worktree git du projet, même rangé hors de son dossier. Tout autre dossier extérieur reste refusé (#106).
-- La commande `aetheris` ne se présente plus comme « Aetheris 4 ». Le message des anciennes commandes dit toujours qu'elles ont été retirées dans la 4.0, et propose d'installer la version actuelle.
+- A file whose name is not UTF-8 no longer makes the whole response fail: its unreadable bytes become "?" (#115).
+- Hosted mode starts again when `SENTRY_DSN` is set. `sentry-sdk` 3 rejects the settings that kept personal data out of error reports: they move to the new `data_collection` setting, and the `hosted` extra now requires `sentry-sdk` 3.1 or later.
 
 ### 📝 Documentation
 
-- Le site de doc a une page Architecture : un diagramme des composants, interactif et en image, avec un lien vers les lignes de code de chaque composant (#98).
-- Le README et le site de doc n'ont plus de note ni de page sur le passage depuis la 3.x. Ce qu'il faut savoir est dans l'entrée 4.0.0 ci-dessous.
-- La doc est à jour avec la 6.1.1 : versions prises en charge (6.x), exemple de revue refait sur un vrai dépôt, agents choisis aussi d'après le contenu des fichiers, fichiers reconnus comme tests, vérifications à lancer avant une pull request.
-- Le site de doc peut être publié depuis `main` sans release, avec le workflow `Docs`.
-- Les notes de release n'ajoutent plus d'avertissement sur la 3.x en tête d'une version qui a des changements incompatibles.
+- English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the changelog, the contribution guide, the security policy and the guides of the documentation site, which has a language menu. The rule texts stay in English, as your assistant receives them (#119).
+- The documentation matches the code again: number of checks and rules in the diagrams, source links of the architecture diagram, what each check skips, how version ranges are looked up in OSV (#119).
+
+## [6.1.2] - 2026-12-24
+
+### 🐛 Fixed
+
+- `plan_review` and `run_checks` accept a `root` parameter to review a git worktree of the project, even one stored outside its folder. Any other outside folder is still refused (#106).
+- The `aetheris` command no longer presents itself as "Aetheris 4". The message for the old commands still says that they were removed in 4.0, and suggests installing the current version.
+
+### 📝 Documentation
+
+- The doc site has an Architecture page: a diagram of the components, both interactive and as an image, with a link to the lines of code for each component (#98).
+- The README and the doc site no longer have a note or a page about moving from 3.x. What you need to know is in the 4.0.0 entry below.
+- The docs are up to date with 6.1.1: supported versions (6.x), review example redone on a real repository, agents also chosen based on file contents, files recognized as tests, checks to run before a pull request.
+- The doc site can be published from `main` without a release, with the `Docs` workflow.
+- Release notes no longer add a warning about 3.x at the top of a version that has breaking changes.
 
 ## [6.1.1] - 2026-12-08
 
 ### 📝 Documentation
 
-- Le site de documentation est publié pour cette version. Un lien relatif vers `CONTRIBUTING.md` dans `releasing.md` bloquait le build strict de MkDocs, et le site de la 6.1.0 n'avait pas été déployé.
+- The documentation site is published for this version. A relative link to `CONTRIBUTING.md` in `releasing.md` was blocking the MkDocs strict build, and the 6.1.0 site had not been deployed.
 
 ## [6.1.0] - 2026-12-08
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- `plan_review` propose `api_contract` aussi d'après le contenu des fichiers : un serveur Node sans framework (`createServer`, `req.method === 'GET'`) est reconnu, en local comme en mode hébergé quand le contenu est envoyé.
-- `sql_injection` ne signale plus une f-string Python qui n'interpole que des constantes de module, assignées une seule fois à partir de littéraux.
-- `nested_loops` ne signale plus une boucle interne qui parcourt une partie de l'élément de la boucle externe, comme des dossiers puis leurs fichiers. Une boucle sur `range(i, n)` reste signalée.
+- `plan_review` also suggests `api_contract` based on file contents: a Node server with no framework (`createServer`, `req.method === 'GET'`) is recognized, both locally and in hosted mode when the contents are sent.
+- `sql_injection` no longer reports a Python f-string that only interpolates module constants, each assigned a single time from literals.
+- `nested_loops` no longer reports an inner loop that goes through a part of the outer loop's item, such as folders and then their files. A loop over `range(i, n)` is still reported.
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- Aetheris demande maintenant requests 2.33.0 et pydantic 2.14.0 ou plus récents. Les versions plus anciennes qu'il acceptait encore ont des failles corrigées depuis : CVE-2024-47081 dans requests, qui pouvait envoyer les identifiants d'un fichier netrc au mauvais hôte.
+- Aetheris now requires requests 2.33.0 and pydantic 2.14.0 or later. The older versions it still accepted have flaws that have since been fixed: CVE-2024-47081 in requests, which could send the credentials from a netrc file to the wrong host.
 
 ## [6.0.0] - 2026-11-27
 
-### 💥 Changements incompatibles
+### 💥 Breaking changes
 
-- Aetheris demande maintenant Python 3.13 ou plus récent, et la CI teste 3.13, 3.14 et 3.15. Sous Python 3.10, 3.11 ou 3.12, pip et uv installent encore la 5.0.3, qui reste disponible.
+- Aetheris now requires Python 3.13 or later, and CI tests 3.13, 3.14 and 3.15. On Python 3.10, 3.11 or 3.12, pip and uv still install 5.0.3, which remains available.
 
 ## [5.0.3] - 2026-11-27
 
-### 🔄 Compatibilité
+### 🔄 Compatibility
 
-- Python 3.14 et 3.15 sont pris en charge et testés par la CI. Aetheris demande maintenant PyYAML 6.0.4 ou plus récent, la première version qui a des wheels pour Python 3.15 : avec PyYAML 6.0.3, l'installation sous 3.15 échouait.
+- Python 3.14 and 3.15 are supported and tested by CI. Aetheris now requires PyYAML 6.0.4 or later, the first version that has wheels for Python 3.15: with PyYAML 6.0.3, installation on 3.15 failed.
 
 ## [5.0.2] - 2026-11-17
 
 ### 📝 Documentation
 
-- Le mode hébergé (`aetheris serve --http`) a sa page sur le site de doc : variables, image Docker, authentification, outils qui reçoivent le contenu des fichiers, limites et journaux. Le README le présente aussi.
-- Les liens canoniques et le plan du site de doc pointent vers l'adresse servie par GitHub Pages (`/Aetheris/`), au lieu d'une adresse en minuscules qui répondait 404.
+- Hosted mode (`aetheris serve --http`) has its own page on the doc site: variables, Docker image, authentication, tools that receive file contents, limits and logs. The README also presents it.
+- The doc site's canonical links and sitemap point to the address served by GitHub Pages (`/Aetheris/`), instead of a lowercase address that returned 404.
 
 ## [5.0.1] - 2026-11-12
 
 ### 📝 Documentation
 
-- Le guide de contribution explique pourquoi Aetheris est passé sous licence Apache 2.0.
+- The contribution guide explains why Aetheris moved to the Apache 2.0 license.
 
 ## [5.0.0] - 2026-11-12
 
-### 🔄 Compatibilité
+### 🔄 Compatibility
 
-- Le serveur passe au SDK MCP 2 (`mcp>=2.3,<3`). Les six outils, leurs schémas et leurs messages d'erreur ne changent pas. `serverInfo.version` donne maintenant la version d'Aetheris au lieu de celle du SDK.
+- The server moves to MCP SDK 2 (`mcp>=2.3,<3`). The six tools, their schemas and their error messages do not change. `serverInfo.version` now gives the Aetheris version instead of the SDK version.
 
 ### 📝 Documentation
 
-- La branche `develop` disparaît : les pull requests visent `main`, depuis un fork ou une branche courte.
-- Nouvelle règle de numérotation : +0.0.1 pour un petit changement, +0.1.0 pour un correctif de sécurité, +1.0.0 pour un changement majeur.
+- The `develop` branch is gone: pull requests target `main`, from a fork or a short-lived branch.
+- New numbering rule: +0.0.1 for a small change, +0.1.0 for a security fix, +1.0.0 for a major change.
 
 ## [4.0.1] - 2026-11-12
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- Moins de faux positifs dans les vérifications. Dans un fichier de test, les motifs de code (sécurité, typage, performance, API) passent en `info`, avec la mention « (test file) ». Les secrets et les données personnelles gardent leur gravité partout, tests et doc compris.
-- `secret_scan` ignore les valeurs d'exemple documentées, comme les clés AWS finissant par `EXAMPLE`, et le paramètre d'un en-tête `WWW-Authenticate` (`Bearer resource_metadata="..."`).
-- `nested_loops` passe en gravité `low` et ne signale plus une boucle interne sur un littéral ou une constante. `any_usage` respecte la casse et ne prend plus le mot « any » d'une docstring. `xss` ne vérifie plus que le JavaScript et le TypeScript.
+- Fewer false positives in the checks. In a test file, code patterns (security, typing, performance, API) drop to `info`, with the note "(test file)". Secrets and personal data keep their severity everywhere, tests and docs included.
+- `secret_scan` ignores documented example values, such as AWS keys ending in `EXAMPLE`, and the parameter of a `WWW-Authenticate` header (`Bearer resource_metadata="..."`).
+- `nested_loops` drops to `low` severity and no longer reports an inner loop over a literal or a constant. `any_usage` is case-sensitive and no longer picks up the word "any" in a docstring. `xss` now only checks JavaScript and TypeScript.
 
 ### 📝 Documentation
 
-- Le README affiche la version PyPI, le nombre de téléchargements et, à la fin, un graphique des téléchargements par semaine, redessiné chaque jour.
+- The README shows the PyPI version, the number of downloads and, at the end, a chart of downloads per week, redrawn every day.
 
 ## [4.0.0] - 2026-11-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- Serveur MCP en stdio, lancé par `uvx adryserage-aetheris` ou `python -m aetheris`. Il expose cinq outils qui forment le déroulé de revue : `list_agents`, `plan_review`, `get_rules`, `run_checks` et `synthesize_report`.
-- 10 agents portant 152 règles de revue, rangées en fichiers YAML dans `aetheris/rules/` : sécurité, architecture, qualité du code, métriques, dépendances, synthèse QA, typage, performance, contrat d'API, données personnelles.
-- Vérifications sans IA : secrets masqués, vulnérabilités connues par OSV, métriques par fonction, imports circulaires, motifs de sécurité, de typage, de performance, d'API et de données personnelles (cartes validées par Luhn), points d'arrivée d'API orphelins.
-- Lecture limitée au dossier du projet (`AETHERIS_ROOT` ou dossier courant). Le seul appel réseau va à OSV.
-- Les règles ont été relues par un relecteur indépendant, avec les références vérifiées sur les sources officielles (MITRE CWE, OWASP, RGPD, RFC). 41 corrections : références mal appariées, affirmations techniques fausses, gravités alignées, méthode de synthèse QA cohérente avec le score. Les références OWASP Top 10 2025 sont ajoutées à côté des 2021. Ajout de 10 règles : vérification de signature ou de JWT absente, dépôt de fichier non contrôlé, opérations mémoire dangereuses (C, C++, Rust), pollution de prototype, limite d'essais sur l'authentification, comparaison de secret en temps non constant, injection d'en-tête ou de journal, entrée non fiable qui pilote un LLM avec outils, écriture destructrice sans garde-fou, action CI ou image non épinglée.
-- Chaque résultat d'une vérification porte l'identifiant de sa règle (`rule_id`, par exemple SEC-001). La requête SQL construite par concaténation, `%`, `.format()`, f-string ou gabarit JavaScript est détectée.
-- Sixième outil `get_playbook` : 7 méthodes de revue adaptées des Trail of Bits Skills (revue différentielle, défauts dangereux, API piégeuses, recherche de variantes, audit des actions CI pilotées par IA, vérification des faux positifs, tri des rapports de vulnérabilité). `plan_review` et `get_rules` disent lesquelles appliquer. Ces textes restent sous CC BY-SA 4.0, avec leur auteur et leur source.
-- Mode hébergé : `aetheris serve --http` sert les six outils en HTTP (MCP streamable sur `/mcp`), pour une instance partagée. Le client y envoie le contenu des fichiers (`files`), et les outils qui lisent le disque, git ou un diff n'existent pas dans ce mode. Authentification par jeton de service ou par session OAuth validée auprès de l'émetteur, refus 401 avec les métadonnées RFC 9728, garde sur les hôtes, corps limité à 4 Mo, rien de conservé, aucun contenu ni chemin dans les journaux. Image Docker fournie. Extra `hosted` pour le suivi d'erreurs (Sentry).
-- Commande `aetheris install` : ajoute le serveur MCP à Claude Code, Cursor et Claude Desktop, sans toucher aux autres serveurs déjà configurés. `aetheris uninstall` le retire, `aetheris serve` lance le serveur.
+- MCP server over stdio, started with `uvx adryserage-aetheris` or `python -m aetheris`. It exposes five tools that make up the review flow: `list_agents`, `plan_review`, `get_rules`, `run_checks` and `synthesize_report`.
+- 10 agents carrying 152 review rules, stored as YAML files in `aetheris/rules/`: security, architecture, code quality, metrics, dependencies, QA synthesis, typing, performance, API contract, personal data.
+- Checks without AI: masked secrets, known vulnerabilities through OSV, per-function metrics, circular imports, security, typing, performance, API and personal data patterns (cards validated with Luhn), orphan API endpoints.
+- Reading is limited to the project folder (`AETHERIS_ROOT` or current folder). The only network call goes to OSV.
+- The rules were reviewed by an independent reviewer, with references verified against official sources (MITRE CWE, OWASP, GDPR, RFC). 41 fixes: mismatched references, false technical claims, aligned severities, QA synthesis method consistent with the score. OWASP Top 10 2025 references are added alongside the 2021 ones. Added 10 rules: missing signature or JWT verification, unchecked file upload, dangerous memory operations (C, C++, Rust), prototype pollution, attempt limit on authentication, non-constant-time secret comparison, header or log injection, untrusted input driving an LLM with tools, destructive write with no safeguard, unpinned CI action or image.
+- Each check result carries the identifier of its rule (`rule_id`, for example SEC-001). SQL queries built by concatenation, `%`, `.format()`, f-string or JavaScript template are detected.
+- Sixth tool `get_playbook`: 7 review methods adapted from the Trail of Bits Skills (differential review, insecure defaults, sharp-edged APIs, variant analysis, audit of AI-driven CI actions, false positive verification, triage of vulnerability reports). `plan_review` and `get_rules` say which ones to apply. These texts remain under CC BY-SA 4.0, with their author and source.
+- Hosted mode: `aetheris serve --http` serves the six tools over HTTP (streamable MCP on `/mcp`), for a shared instance. The client sends file contents to it (`files`), and the tools that read the disk, git or a diff do not exist in this mode. Authentication by service token or by OAuth session validated with the issuer, 401 refusal with RFC 9728 metadata, host guard, body limited to 4 MB, nothing retained, no content or paths in the logs. Docker image provided. `hosted` extra for error tracking (Sentry).
+- `aetheris install` command: adds the MCP server to Claude Code, Cursor and Claude Desktop, without touching other servers already configured. `aetheris uninstall` removes it, `aetheris serve` starts the server.
 
-### 💥 Changements incompatibles
+### 💥 Breaking changes
 
-- Début de la v4 : Aetheris devient un serveur MCP et n'appelle plus aucune API d'IA. Les anciennes commandes (`aetheris analysis`, `fix`, `pr`, `issues`, `stats`, `run`…) affichent ce qui a changé et sortent avec le code 2. Retrait des commandes d'analyse de la CLI, de `main.py`, du mode interactif, des fournisseurs Gemini, OpenAI et Claude, de l'orchestrateur, du mode sans interface (`aetheris run`), de l'intégration Claude Code, des commandes GitHub (issues, PR, correctifs), des statistiques, de la traduction de la CLI, du client MCP, des skills, du worker Railway et de l'analyse des user stories. Pour garder la CLI : `pip install "adryserage-aetheris==3.0.0"`.
-- Commandes retirées : `analysis`, `fix`, `pr`, `pr-gen`, `issues`, `user-story`, `stats`, `run`, `cleanup` et `validate-package`, ainsi que les options `--cli` et `-c`. La 4.0 ne garde que `aetheris install`, `uninstall` et `serve`. La doc de la 3.0.0 reste dans l'étiquette [v3.0.0](https://github.com/adryserage/aetheris/tree/v3.0.0), et la 3.x ne reçoit plus aucun correctif, même de sécurité. Pour passer à la 4 : installer le serveur avec `uvx --from adryserage-aetheris aetheris install`, demander la revue à l'assistant (« review my changes with Aetheris »), puis retirer les clés d'API qui ne servaient qu'à Aetheris.
-- Le paquet d'import `src` devient `aetheris`, publié en wheel pur Python. Fin de la compilation Cython. Le sdist contient de nouveau le code source.
-- Dépendances réduites à `mcp`, `pydantic`, `pathspec`, `requests` et `pyyaml`. Python 3.10 ou plus.
+- Start of v4: Aetheris becomes an MCP server and no longer calls any AI API. The old commands (`aetheris analysis`, `fix`, `pr`, `issues`, `stats`, `run`…) display what has changed and exit with code 2. Removal of the CLI analysis commands, `main.py`, interactive mode, the Gemini, OpenAI and Claude providers, the orchestrator, headless mode (`aetheris run`), the Claude Code integration, the GitHub commands (issues, PRs, fixes), statistics, CLI translation, the MCP client, skills, the Railway worker and user story analysis. To keep the CLI: `pip install "adryserage-aetheris==3.0.0"`.
+- Removed commands: `analysis`, `fix`, `pr`, `pr-gen`, `issues`, `user-story`, `stats`, `run`, `cleanup` and `validate-package`, as well as the `--cli` and `-c` options. 4.0 keeps only `aetheris install`, `uninstall` and `serve`. The 3.0.0 docs remain in the [v3.0.0](https://github.com/adryserage/aetheris/tree/v3.0.0) tag, and 3.x no longer receives any fixes, not even security ones. To move to 4: install the server with `uvx --from adryserage-aetheris aetheris install`, ask the assistant for the review ("review my changes with Aetheris"), then remove the API keys that were only used by Aetheris.
+- The `src` import package becomes `aetheris`, published as a pure Python wheel. End of Cython compilation. The sdist contains the source code again.
+- Dependencies reduced to `mcp`, `pydantic`, `pathspec`, `requests` and `pyyaml`. Python 3.10 or later.
 
-### 🔒 Sécurité
+### 🔒 Security
 
-- Retrait du code malveillant injecté dans `main.py` en mars 2026, y compris de l'historique git. Le paquet PyPI 3.0.0, publié avant l'attaque, ne le contient pas.
-- Retrait des secrets `GEMINI_API_KEY` et `PYPI_API_TOKEN` du dépôt GitHub. La publication sur PyPI passe par Trusted Publishing, sans jeton.
+- Removal of the malicious code injected into `main.py` in March 2026, including from the git history. The PyPI package 3.0.0, published before the attack, does not contain it.
+- Removal of the `GEMINI_API_KEY` and `PYPI_API_TOKEN` secrets from the GitHub repository. Publishing to PyPI goes through Trusted Publishing, with no token.
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- Licence : Aetheris passe sous licence Apache 2.0, avec un fichier `NOTICE`. Elle remplace la licence propriétaire.
-- Les specs des versions 2.5 à 3.0.0 sont archivées dans `docs/archive/specs/`, hors du site de documentation.
-- Retrait de l'outillage inutilisé : `.serena/`, `.specify/` et les commandes SpecKit, `docs-dev/`, `generate_bugs_cache.py`, `scripts/analyze_changes.py` et `scripts/create_missing_releases.py`.
-- Les releases ne partent plus toutes seules. `promote.yml` ne fusionne plus `develop` dans `main`, et `release.yml` ne publie que sur une étiquette `vX.Y.Z` ou un lancement manuel, plus à chaque push sur `main`.
-- GitHub Actions remis à niveau. Un seul `ci.yml` (lint, mypy, tests de Python 3.10 à 3.13, build, test d'installation du wheel) remplace `ci.yml` et `promote.yml`. `release.yml` refuse une étiquette qui ne correspond pas à la version du paquet, et les notes de release avertissent les utilisateurs de la 3.x. Les actions sont épinglées par SHA, avec des permissions minimales, et Dependabot vise `develop`. Retrait du graphique des téléchargements, qui échouait chaque jour.
-- `scheduled.yml` ne commite plus les rapports générés, qui restent disponibles comme artefacts des exécutions. Git ignore désormais `docs/analyses/` et `docs/metrics/`.
+- License: Aetheris moves to the Apache 2.0 license, with a `NOTICE` file. It replaces the proprietary license.
+- The specs for versions 2.5 to 3.0.0 are archived in `docs/archive/specs/`, outside the documentation site.
+- Removal of unused tooling: `.serena/`, `.specify/` and the SpecKit commands, `docs-dev/`, `generate_bugs_cache.py`, `scripts/analyze_changes.py` and `scripts/create_missing_releases.py`.
+- Releases no longer go out on their own. `promote.yml` no longer merges `develop` into `main`, and `release.yml` only publishes on a `vX.Y.Z` tag or a manual run, no longer on every push to `main`.
+- GitHub Actions brought up to date. A single `ci.yml` (lint, mypy, tests on Python 3.10 to 3.13, build, wheel installation test) replaces `ci.yml` and `promote.yml`. `release.yml` refuses a tag that does not match the package version, and the release notes warn 3.x users. Actions are pinned by SHA, with minimal permissions, and Dependabot targets `develop`. Removal of the download chart, which failed every day.
+- `scheduled.yml` no longer commits the generated reports, which remain available as run artifacts. Git now ignores `docs/analyses/` and `docs/metrics/`.
 
 ### 📝 Documentation
 
-- Le site de doc est réécrit pour la v4 : installation, déroulé de revue avec un exemple réel, référence des six outils, des 10 agents et des playbooks, sécurité, migration depuis la 3.x. La référence des 152 règles est générée à partir des fichiers YAML (`scripts/gen_rules_docs.py`), et un test échoue si elle n'est plus à jour. Les pages de la 3.x sont retirées.
-- Ajout de `CONTRIBUTING.md` (proposer une règle, signaler un faux positif, écrire une vérification, PR vers `develop`) et de modèles d'issue GitHub : bogue, nouvelle règle, faux positif. `SECURITY.md` est mis à jour pour la v4 : versions prises en charge, et ce qu'Aetheris fait du code.
-- README réécrit pour la v4 (serveur MCP), en anglais, avec une traduction française dans `README.fr.md`. Retrait du sondage, des prix et des chiffres sans source. Les descriptions du paquet, du site de doc et du dépôt GitHub sont alignées sur la v4.
-- Le README retrouve ses deux schémas, redessinés pour la v4 : le fonctionnement (assistant, serveur MCP, projet, OSV) et le déroulé des six outils avec les 10 agents. `scripts/gen_diagrams.py` les produit en anglais et en français, à partir des règles.
-- `CLAUDE.md` réécrit en français, réduit à l'état actuel du dépôt.
+- The doc site is rewritten for v4: installation, review flow with a real example, reference for the six tools, the 10 agents and the playbooks, security, migration from 3.x. The reference for the 152 rules is generated from the YAML files (`scripts/gen_rules_docs.py`), and a test fails if it is out of date. The 3.x pages are removed.
+- Added `CONTRIBUTING.md` (propose a rule, report a false positive, write a check, PR to `develop`) and GitHub issue templates: bug, new rule, false positive. `SECURITY.md` is updated for v4: supported versions, and what Aetheris does with the code.
+- README rewritten for v4 (MCP server), in English, with a French translation in `README.fr.md`. Removal of the poll, the prices and the unsourced figures. The descriptions of the package, the doc site and the GitHub repository are aligned with v4.
+- The README gets its two diagrams back, redrawn for v4: how it works (assistant, MCP server, project, OSV) and the flow of the six tools with the 10 agents. `scripts/gen_diagrams.py` produces them in English and in French, from the rules.
+- `CLAUDE.md` rewritten in French, reduced to the current state of the repository.
 
 ## [3.0.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Interactive CLI Mode** : Interface REPL avec `aetheris --cli` ou `aetheris -c`
-  - Prompt interactif avec indication du provider courant `aetheris[gemini]>`
-  - Commandes intégrées : `/analysis`, `/fix`, `/pr`, `/issues`, `/stats`, `/help`, `/exit`
-  - Commandes spécifiques par provider (Claude: `/commit`, `/review` ; Gemini: `/chat`, `/code`)
-  - Historique des commandes persistant entre sessions
-  - Support Ctrl+C pour interruption gracieuse
+- **Interactive CLI Mode**: REPL interface with `aetheris --cli` or `aetheris -c`
+  - Interactive prompt showing the current provider `aetheris[gemini]>`
+  - Built-in commands: `/analysis`, `/fix`, `/pr`, `/issues`, `/stats`, `/help`, `/exit`
+  - Provider-specific commands (Claude: `/commit`, `/review`; Gemini: `/chat`, `/code`)
+  - Command history that persists across sessions
+  - Ctrl+C support for graceful interruption
 
-- **Command Autocomplete** : Autocomplétion intelligente des commandes
-  - Tab completion pour commandes et arguments
-  - Suggestions basées sur la distance de Levenshtein pour commandes inconnues
-  - Filtrage par provider courant
-  - Complétion des chemins de fichiers
+- **Command Autocomplete**: Smart command autocompletion
+  - Tab completion for commands and arguments
+  - Suggestions based on Levenshtein distance for unknown commands
+  - Filtering by current provider
+  - File path completion
 
-- **Skills System** : Système de compétences pour agents AI
-  - 4 skills built-in : `read_file`, `write_file`, `search_files`, `execute_command`
-  - Validation sandbox pour sécurité des fichiers (restriction au répertoire projet)
-  - Confirmation utilisateur pour opérations dangereuses
-  - Support async pour exécution non-bloquante
+- **Skills System**: Skills system for AI agents
+  - 4 built-in skills: `read_file`, `write_file`, `search_files`, `execute_command`
+  - Sandbox validation for file security (restricted to the project directory)
+  - User confirmation for dangerous operations
+  - Async support for non-blocking execution
 
-- **Provider Adapters** : Adaptateurs multi-providers
-  - `ClaudeAdapter` : Format Claude Tool Use (`tool_use` / `tool_result`)
-  - `GeminiAdapter` : Format Gemini Function Calling (`function_call` / `function_response`)
-  - Interface commune `SkillAdapter` pour extensibilité
+- **Provider Adapters**: Multi-provider adapters
+  - `ClaudeAdapter`: Claude Tool Use format (`tool_use` / `tool_result`)
+  - `GeminiAdapter`: Gemini Function Calling format (`function_call` / `function_response`)
+  - Common `SkillAdapter` interface for extensibility
 
-- **Conductor System** : Orchestration de tâches multi-étapes
-  - `Planner` : Création de plans d'exécution via AI
-  - `Executor` : Exécution de plans avec suivi de progression Rich
-  - `CycleDetector` : Détection de boucles infinies via hash d'état
-  - Support de dépendances entre étapes
-  - Maximum 20 étapes par plan
+- **Conductor System**: Multi-step task orchestration
+  - `Planner`: Creation of execution plans via AI
+  - `Executor`: Plan execution with Rich progress tracking
+  - `CycleDetector`: Infinite loop detection via state hash
+  - Support for dependencies between steps
+  - Maximum 20 steps per plan
 
-- **MCP Integration** : Support du Model Context Protocol
-  - `MCPClient` : Connexion JSON-RPC aux serveurs MCP
-  - `MCPDiscovery` : Découverte automatique d'outils et ressources
-  - `MCPToolBridge` : Conversion MCP tools → Aetheris Skills
-  - Reconnexion automatique avec exponential backoff
-  - Gestion des conflits avec skills built-in
+- **MCP Integration**: Model Context Protocol support
+  - `MCPClient`: JSON-RPC connection to MCP servers
+  - `MCPDiscovery`: Automatic discovery of tools and resources
+  - `MCPToolBridge`: Conversion of MCP tools → Aetheris Skills
+  - Automatic reconnection with exponential backoff
+  - Handling of conflicts with built-in skills
 
-- **Custom Skills** : Skills personnalisés via YAML
-  - Définition de skills via fichiers YAML dans `aetheris-skills/`
-  - Template de commande avec substitution de paramètres `{param}`
-  - Support des types : string, integer, number, boolean, array
-  - Validation des paramètres requis et valeurs enum
+- **Custom Skills**: Custom skills via YAML
+  - Skill definition via YAML files in `aetheris-skills/`
+  - Command template with `{param}` parameter substitution
+  - Supported types: string, integer, number, boolean, array
+  - Validation of required parameters and enum values
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- Nouvelle structure de modules :
-  - `src/cli_interactive/` : Mode interactif CLI
-  - `src/skills/` : Système de compétences
-  - `src/skills/adapters/` : Adaptateurs multi-providers
-  - `src/conductor/` : Orchestration multi-étapes
-  - `src/mcp/` : Intégration MCP
+- New module structure:
+  - `src/cli_interactive/`: Interactive CLI mode
+  - `src/skills/`: Skills system
+  - `src/skills/adapters/`: Multi-provider adapters
+  - `src/conductor/`: Multi-step orchestration
+  - `src/mcp/`: MCP integration
 
-- Nouveau fichier `src/cli_interactive/interactive.py` avec classe `InteractiveSession`
-- Nouveau fichier `src/cli_interactive/command_registry.py` avec `CommandRegistry`
-- Nouveau fichier `src/cli_interactive/autocomplete.py` avec `CommandCompleter`
-- Nouveau fichier `src/skills/base_skill.py` avec `Skill`, `SkillParameter`, `SkillResult`
-- Nouveau fichier `src/skills/file_skills.py` avec `ReadFileSkill`, `WriteFileSkill`, `SearchFilesSkill`
-- Nouveau fichier `src/skills/shell_skill.py` avec `ExecuteCommandSkill`
-- Nouveau fichier `src/skills/registry.py` avec `SkillRegistry`
-- Nouveau fichier `src/skills/adapters/claude_adapter.py` avec `ClaudeAdapter`
-- Nouveau fichier `src/skills/adapters/gemini_adapter.py` avec `GeminiAdapter`
-- Nouveau fichier `src/conductor/planner.py` avec `Planner`, `ExecutionPlan`, `PlanStep`
-- Nouveau fichier `src/conductor/executor.py` avec `Executor`, `ExecutionResult`
-- Nouveau fichier `src/conductor/cycle_detector.py` avec `CycleDetector`
-- Nouveau fichier `src/mcp/client.py` avec `MCPClient`
-- Nouveau fichier `src/mcp/discovery.py` avec `MCPDiscovery`, `MCPTool`, `MCPResource`
-- Nouveau fichier `src/mcp/skill_bridge.py` avec `MCPToolBridge`, `MCPSkill`
+- New file `src/cli_interactive/interactive.py` with class `InteractiveSession`
+- New file `src/cli_interactive/command_registry.py` with `CommandRegistry`
+- New file `src/cli_interactive/autocomplete.py` with `CommandCompleter`
+- New file `src/skills/base_skill.py` with `Skill`, `SkillParameter`, `SkillResult`
+- New file `src/skills/file_skills.py` with `ReadFileSkill`, `WriteFileSkill`, `SearchFilesSkill`
+- New file `src/skills/shell_skill.py` with `ExecuteCommandSkill`
+- New file `src/skills/registry.py` with `SkillRegistry`
+- New file `src/skills/adapters/claude_adapter.py` with `ClaudeAdapter`
+- New file `src/skills/adapters/gemini_adapter.py` with `GeminiAdapter`
+- New file `src/conductor/planner.py` with `Planner`, `ExecutionPlan`, `PlanStep`
+- New file `src/conductor/executor.py` with `Executor`, `ExecutionResult`
+- New file `src/conductor/cycle_detector.py` with `CycleDetector`
+- New file `src/mcp/client.py` with `MCPClient`
+- New file `src/mcp/discovery.py` with `MCPDiscovery`, `MCPTool`, `MCPResource`
+- New file `src/mcp/skill_bridge.py` with `MCPToolBridge`, `MCPSkill`
 
 ### 📝 Documentation
 
-- Nouveau fichier `docs/cli-interactive.md` : Guide du mode interactif
-- Nouveau fichier `docs/skills/README.md` : Vue d'ensemble du système de skills
-- Nouveau fichier `docs/skills/builtin-skills.md` : Documentation des skills intégrés
-- Nouveau fichier `docs/skills/custom-skills.md` : Guide de création de skills personnalisés
-- Nouveau fichier `docs/mcp-integration.md` : Guide d'intégration MCP
-- Mise à jour `README.md` avec fonctionnalités v3.0
+- New file `docs/cli-interactive.md`: Interactive mode guide
+- New file `docs/skills/README.md`: Overview of the skills system
+- New file `docs/skills/builtin-skills.md`: Documentation of the built-in skills
+- New file `docs/skills/custom-skills.md`: Guide to creating custom skills
+- New file `docs/mcp-integration.md`: MCP integration guide
+- Updated `README.md` with v3.0 features
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- Ajout `prompt_toolkit>=3.0.0` pour interface interactive CLI
+- Added `prompt_toolkit>=3.0.0` for the interactive CLI interface
 
 ## [2.13.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **GitHub Actions Integration** : Template workflow complet pour CI/CD
-  - Déclenchement automatique sur push vers main/develop
-  - Déclenchement sur pull requests (opened, synchronized, reopened)
-  - Déclenchement manuel avec options (mode, timeout, full_scan)
-  - Détection automatique des fichiers modifiés pour analyse efficace
-  - Commentaire automatique sur les PR avec résumé d'analyse
-  - Upload des artefacts avec rétention de 30 jours
+- **GitHub Actions Integration** : Complete workflow template for CI/CD
+  - Automatic trigger on push to main/develop
+  - Trigger on pull requests (opened, synchronized, reopened)
+  - Manual trigger with options (mode, timeout, full_scan)
+  - Automatic detection of changed files for efficient analysis
+  - Automatic comment on PRs with an analysis summary
+  - Artifact upload with 30-day retention
 
-- **Scripts de Setup Local** : Scripts multiplateforme pour installation locale
-  - `scripts/setup-local.sh` : Script Bash pour Linux/macOS
-  - `scripts/setup-local.ps1` : Script PowerShell pour Windows
-  - Vérification de Python 3.9+, installation Aetheris, check API key
-  - Détection des résultats d'analyse existants
+- **Local Setup Scripts** : Cross-platform scripts for local installation
+  - `scripts/setup-local.sh` : Bash script for Linux/macOS
+  - `scripts/setup-local.ps1` : PowerShell script for Windows
+  - Check for Python 3.9+, Aetheris installation, API key check
+  - Detection of existing analysis results
 
-- **Documentation CI/CD** : Guide complet pour l'intégration GitHub Actions
-  - Quick start en 3 étapes
-  - Configuration des triggers et concurrency
-  - Customisation des providers AI
-  - Profiles de sécurité pour CI
-  - Troubleshooting des erreurs courantes
-  - Best practices pour différentes tailles de projets
+- **CI/CD Documentation** : Complete guide to GitHub Actions integration
+  - Quick start in 3 steps
+  - Trigger and concurrency configuration
+  - Customizing AI providers
+  - Security profiles for CI
+  - Troubleshooting common errors
+  - Best practices for different project sizes
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau fichier `.github/workflows/aetheris-analysis.yml` avec workflow complet
-- Nouveau fichier `scripts/setup-local.sh` pour setup Linux/macOS
-- Nouveau fichier `scripts/setup-local.ps1` pour setup Windows
-- Mise à jour de `docs/github-actions.md` avec documentation exhaustive
-- Sécurisation des inputs workflow via variables d'environnement (anti-injection)
+- New file `.github/workflows/aetheris-analysis.yml` with a complete workflow
+- New file `scripts/setup-local.sh` for Linux/macOS setup
+- New file `scripts/setup-local.ps1` for Windows setup
+- Updated `docs/github-actions.md` with exhaustive documentation
+- Secured workflow inputs through environment variables (anti-injection)
 
 ### 📝 Documentation
 
-- Mise à jour du README.md avec section CI/CD Integration
-- Mise à jour du roadmap (v2.13 marqué comme complété)
+- Updated README.md with a CI/CD Integration section
+- Updated the roadmap (v2.13 marked as completed)
 
 ## [2.12.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Safety Profiles System** : Trois profils de sécurité pour contrôler les limites d'exécution
-  - `--profile safe` (défaut) : Réseau AI uniquement, limite de 500 lignes, 3 boucles de réparation max
-  - `--profile ci` : Mode CI/CD avec fail-fast, audit logging, pas de prompts interactifs
-  - `--profile yolo` : Accès réseau complet, limites étendues, nécessite confirmation explicite
-  - `--yes` / `-y` : Ignorer la confirmation yolo
+- **Safety Profiles System** : Three safety profiles to control execution limits
+  - `--profile safe` (default) : AI network only, limit of 500 lines, 3 repair loops max
+  - `--profile ci` : CI/CD mode with fail-fast, audit logging, no interactive prompts
+  - `--profile yolo` : Full network access, extended limits, requires explicit confirmation
+  - `--yes` / `-y` : Skip the yolo confirmation
 
-- **Command Allowlist** : Système de liste blanche pour le mode safe
-  - Patterns glob pour correspondance flexible des commandes
-  - Fichier `config/default_allowlist.json` avec commandes pré-approuvées
-  - Support pour additions utilisateur via config.json
-  - Blocage des commandes dangereuses (rm -rf, sudo, curl, etc.)
+- **Command Allowlist** : Allowlist system for safe mode
+  - Glob patterns for flexible command matching
+  - File `config/default_allowlist.json` with pre-approved commands
+  - Support for user additions through config.json
+  - Blocking of dangerous commands (rm -rf, sudo, curl, etc.)
 
-- **Network Guard** : Contrôle d'accès réseau pour le mode safe
-  - Blocage des appels réseau auxiliaires (web search, etc.)
-  - Autorisation des connexions AI providers (Gemini, OpenAI, Claude)
-  - Autorisation des services essentiels (OSV, PyPI, npm)
-  - Contexte manager pour activation/désactivation propre
+- **Network Guard** : Network access control for safe mode
+  - Blocking of auxiliary network calls (web search, etc.)
+  - AI provider connections allowed (Gemini, OpenAI, Claude)
+  - Essential services allowed (OSV, PyPI, npm)
+  - Context manager for clean activation/deactivation
 
-- **Audit Logging** : Journalisation structurée pour le mode CI
-  - Format JSON Lines (`aetheris-audit.jsonl`)
-  - Événements: analysis_started, profile_applied, file_analyzed, etc.
-  - Session ID unique pour chaque exécution
-  - Détails des contraintes appliquées
+- **Audit Logging** : Structured logging for CI mode
+  - JSON Lines format (`aetheris-audit.jsonl`)
+  - Events: analysis_started, profile_applied, file_analyzed, etc.
+  - Unique session ID for each run
+  - Details of the constraints applied
 
-- **Profile Constraints** : Limites d'exécution par profil
-  - Limite de diff (lignes changées)
-  - Limite de boucles de réparation
-  - Fail-fast en mode CI (exit code non-zero)
-  - Tests obligatoires en mode safe
+- **Profile Constraints** : Execution limits per profile
+  - Diff limit (changed lines)
+  - Repair loop limit
+  - Fail-fast in CI mode (exit code non-zero)
+  - Tests mandatory in safe mode
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/core/profiles.py` avec ProfileType, ProfileConfig, DiffBoundary
-- Nouveau module `src/core/allowlist.py` avec AllowlistConfig, AllowlistGuard
-- Nouveau module `src/core/audit_log.py` avec AuditLogger, AuditEvent
-- Nouveau module `src/services/network_guard.py` avec NetworkGuard
-- Nouveau fichier `config/default_allowlist.json` avec patterns autorisés
-- Extension de `src/core/orchestrator.py` avec intégration des profils
-- Extension de `src/cli.py` avec options --profile et --yes
-- Extension de `src/core/__init__.py` avec exports des profils
+- New module `src/core/profiles.py` with ProfileType, ProfileConfig, DiffBoundary
+- New module `src/core/allowlist.py` with AllowlistConfig, AllowlistGuard
+- New module `src/core/audit_log.py` with AuditLogger, AuditEvent
+- New module `src/services/network_guard.py` with NetworkGuard
+- New file `config/default_allowlist.json` with allowed patterns
+- Extended `src/core/orchestrator.py` with profile integration
+- Extended `src/cli.py` with --profile and --yes options
+- Extended `src/core/__init__.py` with profile exports
 
 ### 📝 Documentation
 
-- Section Safety Profiles ajoutée au README.md
-- Mise à jour du roadmap (v2.9-v2.12 marqués comme complétés)
+- Safety Profiles section added to README.md
+- Updated the roadmap (v2.9-v2.12 marked as completed)
 
 ## [2.11.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Agent Selection System** : Système complet de sélection d'agents pour analyses personnalisées
-  - `--preset <name>` : Utilisation de presets prédéfinis (full, core, security-audit, etc.)
-  - `--interactive` / `-i` : Mode interactif avec Rich UI pour sélection visuelle
-  - `--category <name>` : Filtrage par catégorie de correctifs
-  - `--list-presets` : Affichage de tous les presets disponibles
+- **Agent Selection System** : Complete agent selection system for custom analyses
+  - `--preset <name>` : Use of predefined presets (full, core, security-audit, etc.)
+  - `--interactive` / `-i` : Interactive mode with Rich UI for visual selection
+  - `--category <name>` : Filtering by fix category
+  - `--list-presets` : Display of all available presets
 
-- **Presets System** : 10 presets d'analyse prédéfinis
-  - `full` : Analyse complète avec les 10 agents
-  - `core` : 6 agents principaux uniquement
-  - `security-audit` : Focus sécurité (security, data_privacy, vulnerability)
-  - `performance-review` : Focus performance (performance, metrics, architecture)
-  - `quick-scan` : Analyse rapide (code_analysis, security)
-  - `compliance-gdpr/hipaa/pci` : Presets de conformité
-  - `type-safety` : Analyse de typage (type_safety, code_analysis)
-  - `api-review` : Revue d'API (api_contract, security)
+- **Presets System** : 10 predefined analysis presets
+  - `full` : Complete analysis with all 10 agents
+  - `core` : 6 main agents only
+  - `security-audit` : Security focus (security, data_privacy, vulnerability)
+  - `performance-review` : Performance focus (performance, metrics, architecture)
+  - `quick-scan` : Quick analysis (code_analysis, security)
+  - `compliance-gdpr/hipaa/pci` : Compliance presets
+  - `type-safety` : Typing analysis (type_safety, code_analysis)
+  - `api-review` : API review (api_contract, security)
 
-- **Interactive Agent Selection** : Interface Rich pour sélection interactive
-  - Tableau des presets disponibles avec descriptions
-  - Sélection manuelle agent par agent
-  - Sélection des frameworks de conformité
-  - Confirmation avant lancement de l'analyse
+- **Interactive Agent Selection** : Rich interface for interactive selection
+  - Table of available presets with descriptions
+  - Manual agent-by-agent selection
+  - Selection of compliance frameworks
+  - Confirmation before starting the analysis
 
-- **Fix Categories** : Catégories de correctifs pour ciblage
-  - Filtrage des issues par catégorie
-  - Suivi de progression par catégorie
-  - Mapping agents → catégories
+- **Fix Categories** : Fix categories for targeting
+  - Filtering of issues by category
+  - Progress tracking by category
+  - Mapping agents → categories
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/core/presets.py` avec AgentPreset et système de presets
-- Nouveau module `src/core/fix_categories.py` avec CategoryFilter et CategoryProgress
-- Nouveau module `src/core/agent_selector.py` avec AgentSelector et validation
-- Nouveau module `src/core/interactive_select.py` avec InteractiveAgentSelector
-- Nouveau fichier `config/presets.json` avec définitions des presets
-- Extension de `src/core/__init__.py` avec exports des nouveaux modules
-- Extension de `src/cli.py` avec options --preset, --interactive, --category, --list-presets
+- New module `src/core/presets.py` with AgentPreset and preset system
+- New module `src/core/fix_categories.py` with CategoryFilter and CategoryProgress
+- New module `src/core/agent_selector.py` with AgentSelector and validation
+- New module `src/core/interactive_select.py` with InteractiveAgentSelector
+- New file `config/presets.json` with preset definitions
+- Extended `src/core/__init__.py` with exports of the new modules
+- Extended `src/cli.py` with --preset, --interactive, --category, --list-presets options
 
 ### 📝 Documentation
 
-- Documentation des presets dans CLI help
-- Guide d'utilisation interactive intégré à l'interface Rich
+- Preset documentation in CLI help
+- Interactive usage guide built into the Rich interface
 
 ## [2.10.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Extended Agents** : 4 nouveaux agents d'analyse spécialisés
-  - **TypeSafetyAgent** : Détection de `any`, casts unsafe, `type: ignore`, null safety
-  - **PerformanceAnalysisAgent** : Détection O(n²), N+1 queries, memory leaks, blocking async
-  - **APIContractAgent** : Violations REST, breaking changes, endpoints non documentés
-  - **DataPrivacyAgent** : PII logging, chiffrement manquant, conformité GDPR/HIPAA/PCI-DSS/CCPA
+- **Extended Agents** : 4 new specialized analysis agents
+  - **TypeSafetyAgent** : Detection of `any`, unsafe casts, `type: ignore`, null safety
+  - **PerformanceAnalysisAgent** : Detection of O(n²), N+1 queries, memory leaks, blocking async
+  - **APIContractAgent** : REST violations, breaking changes, undocumented endpoints
+  - **DataPrivacyAgent** : PII logging, missing encryption, GDPR/HIPAA/PCI-DSS/CCPA compliance
 
-- **Agent Selection CLI** : Nouvelles options de sélection d'agents
-  - `--agents` : Liste des agents à exécuter (ex: `--agents security,performance`)
-  - `--skip-agents` : Liste des agents à ignorer (ex: `--skip-agents privacy`)
-  - `--compliance` : Frameworks de conformité pour analyse privacy (ex: `--compliance gdpr,hipaa`)
+- **Agent Selection CLI** : New agent selection options
+  - `--agents` : List of agents to run (e.g. `--agents security,performance`)
+  - `--skip-agents` : List of agents to skip (e.g. `--skip-agents privacy`)
+  - `--compliance` : Compliance frameworks for privacy analysis (e.g. `--compliance gdpr,hipaa`)
 
-- **Configuration Extended Agents** : Nouveaux champs dans config.json
-  - `analysis.compliance_agents` : Frameworks de conformité par défaut
-  - `analysis.enabled_agents` : Agents activés par défaut
-  - `analysis.skip_agents` : Agents désactivés par défaut
+- **Extended Agents Configuration** : New fields in config.json
+  - `analysis.compliance_agents` : Default compliance frameworks
+  - `analysis.enabled_agents` : Agents enabled by default
+  - `analysis.skip_agents` : Agents disabled by default
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/agents/type_safety_agent.py`
-- Nouveau module `src/agents/performance_analysis_agent.py`
-- Nouveau module `src/agents/api_contract_agent.py`
-- Nouveau module `src/agents/data_privacy_agent.py`
-- Extension de `src/agents/__init__.py` avec exports des nouveaux agents
-- Extension de `src/models/data_models.py` avec 4 nouveaux dataclasses:
+- New module `src/agents/type_safety_agent.py`
+- New module `src/agents/performance_analysis_agent.py`
+- New module `src/agents/api_contract_agent.py`
+- New module `src/agents/data_privacy_agent.py`
+- Extended `src/agents/__init__.py` with exports of the new agents
+- Extended `src/models/data_models.py` with 4 new dataclasses:
   - `PerformanceIssue`, `APIContractViolation`, `TypeSafetyIssue`, `PrivacyViolation`
-- Extension de `src/core/orchestrator.py` avec 4 nouvelles WorkflowStages
-- Extension de `src/core/config.py` avec options pour extended agents
-- Extension de `src/core/config_schema.py` avec `compliance_agents`
-- Extension de `src/cli.py` avec options `--agents`, `--skip-agents`, `--compliance`
+- Extended `src/core/orchestrator.py` with 4 new WorkflowStages
+- Extended `src/core/config.py` with options for extended agents
+- Extended `src/core/config_schema.py` with `compliance_agents`
+- Extended `src/cli.py` with `--agents`, `--skip-agents`, `--compliance` options
 
 ### 📝 Documentation
 
-- Nouveaux agents documentés dans `src/agents/__init__.py`
-- Options CLI documentées dans aide intégrée
+- New agents documented in `src/agents/__init__.py`
+- CLI options documented in built-in help
 
 ## [2.9.0] - 2026-01-12
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Configuration Persistante** : Système de configuration hiérarchique complet
-  - Nouveau fichier `config.json` pour configuration projet et globale
-  - Hiérarchie de priorité : CLI > local > global > env > defaults
-  - Nouvelle commande `aetheris init` pour initialiser config.json
-  - Nouvelle commande `aetheris settings` pour UI interactive de configuration
-  - Nouvelle commande `aetheris migrate-env` pour migrer .env vers config.json
-  - Support des presets d'analyse personnalisés
-  - Détection automatique des secrets dans config.json (avertissement)
-  - Avertissement sur les clés de config inconnues (typos)
+- **Persistent Configuration** : Complete hierarchical configuration system
+  - New file `config.json` for project and global configuration
+  - Priority hierarchy : CLI > local > global > env > defaults
+  - New command `aetheris init` to initialize config.json
+  - New command `aetheris settings` for an interactive configuration UI
+  - New command `aetheris migrate-env` to migrate .env to config.json
+  - Support for custom analysis presets
+  - Automatic detection of secrets in config.json (warning)
+  - Warning on unknown config keys (typos)
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/core/config_schema.py` avec schéma de configuration
-- Nouveau module `src/core/config_file.py` avec ConfigFile et ConfigHierarchy
-- Nouveau module `src/core/settings_ui.py` avec interface Rich interactive
-- Nouveau fichier `config/default.json` avec valeurs par défaut
-- Extension de `src/core/__init__.py` pour exporter les nouveaux modules
+- New module `src/core/config_schema.py` with configuration schema
+- New module `src/core/config_file.py` with ConfigFile and ConfigHierarchy
+- New module `src/core/settings_ui.py` with interactive Rich interface
+- New file `config/default.json` with default values
+- Extended `src/core/__init__.py` to export the new modules
 
 ### 📝 Documentation
 
-- Schéma de configuration documenté dans config/default.json
-- Aide CLI mise à jour avec nouvelles commandes
+- Configuration schema documented in config/default.json
+- CLI help updated with new commands
 
-### 🔒 Sécurité
+### 🔒 Security
 
-- Séparation stricte secrets (.env) vs config (config.json)
-- Validation des clés secrètes avec avertissement si trouvées dans config.json
+- Strict separation of secrets (.env) vs config (config.json)
+- Validation of secret keys with a warning if found in config.json
 
 ## [2.8.0] - 2026-01-11
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Mode Headless Déterministe** : Exécution non-interactive pour CI/CD
-  - Nouvelle commande `aetheris run <task-file>` pour exécuter des tâches depuis JSON/YAML
-  - Sortie JSON structurée avec schéma défini pour parsing automatisé
-  - Profils de sécurité : safe, ci, dev, unrestricted
-  - Support des signaux SIGINT/SIGTERM pour arrêt gracieux
-  - Mode `--dry-run` pour validation sans exécution
-  - Seed aléatoire (`--seed`) pour reproductibilité déterministe
-  - Option `--no-timestamps` pour output comparables entre runs
-  - Timeout configurable (`--timeout 30m`, `--timeout 2h`, `--timeout 0`)
+- **Deterministic Headless Mode** : Non-interactive execution for CI/CD
+  - New command `aetheris run <task-file>` to run tasks from JSON/YAML
+  - Structured JSON output with a defined schema for automated parsing
+  - Safety profiles : safe, ci, dev, unrestricted
+  - Support for SIGINT/SIGTERM signals for graceful shutdown
+  - `--dry-run` mode for validation without execution
+  - Random seed (`--seed`) for deterministic reproducibility
+  - `--no-timestamps` option for outputs comparable between runs
+  - Configurable timeout (`--timeout 30m`, `--timeout 2h`, `--timeout 0`)
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/runner/` avec TaskRunner, TaskFileParser, OutputFormatter
-- Nouveau module `src/schemas/` avec schémas JSON pour validation
-- Exemples de fichiers de tâches dans `examples/tasks/`
-- Intégration CLI avec `aetheris run` command
+- New module `src/runner/` with TaskRunner, TaskFileParser, OutputFormatter
+- New module `src/schemas/` with JSON schemas for validation
+- Sample task files in `examples/tasks/`
+- CLI integration with `aetheris run` command
 
 ### 📝 Documentation
 
-- Nouvelle documentation `docs/headless.md` avec guide complet
-- Exemples d'intégration GitHub Actions et GitLab CI
-- Schémas de fichiers de tâches et sorties documentés
+- New documentation `docs/headless.md` with a complete guide
+- GitHub Actions and GitLab CI integration examples
+- Task file and output schemas documented
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- Ajout de `jsonschema>=4.0` pour validation des fichiers de tâches
+- Added `jsonschema>=4.0` for task file validation
 
 ## [2.7.0] - 2026-01-10
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Internationalization (i18n)** : Support multilingue pour la CLI
-  - Anglais (en) comme langue par défaut
-  - Français (fr) entièrement traduit
-  - Détection automatique de la langue du système (LANG, LC_ALL, LC_MESSAGES)
-  - Variable d'environnement `AETHERIS_LANG` pour forcer la langue
-  - Flag CLI `--lang` pour sélectionner la langue (ex: `aetheris --lang fr analysis`)
-  - Flag CLI `--list-languages` pour afficher les langues disponibles
-  - Traductions stockées dans `src/locales/*.json`
-  - API développeur pour ajouter de nouvelles langues
+- **Internationalization (i18n)** : Multilingual support for the CLI
+  - English (en) as the default language
+  - French (fr) fully translated
+  - Automatic detection of the system language (LANG, LC_ALL, LC_MESSAGES)
+  - `AETHERIS_LANG` environment variable to force the language
+  - CLI flag `--lang` to select the language (e.g. `aetheris --lang fr analysis`)
+  - CLI flag `--list-languages` to show available languages
+  - Translations stored in `src/locales/*.json`
+  - Developer API to add new languages
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/i18n/` avec support de traduction
-- Fichiers de traduction JSON dans `src/locales/`
-- Messages CLI (startup, analysis, errors) traduits en français
-- Fallback automatique vers l'anglais si clé manquante
+- New module `src/i18n/` with translation support
+- JSON translation files in `src/locales/`
+- CLI messages (startup, analysis, errors) translated into French
+- Automatic fallback to English if a key is missing
 
 ### 📝 Documentation
 
-- Mise à jour README.md avec la fonctionnalité multi-langue
-- Documentation de la configuration de langue dans docs/commands/README.md
-- Ajout v2.7 dans la feuille de route
+- Updated README.md with the multi-language feature
+- Documentation of language configuration in docs/commands/README.md
+- Added v2.7 to the roadmap
 
 ## [2.6.5] - 2026-01-09
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Commande `aetheris stats`** : Tableau de bord des statistiques d'analyse
-  - Affichage des métriques agrégées (analyses, fichiers, issues)
-  - Filtrage par période : `--period week|month|all`
-  - Dashboard Rich avec tables et panneaux colorés
+- **`aetheris stats` command** : Analysis statistics dashboard
+  - Display of aggregated metrics (analyses, files, issues)
+  - Filtering by period : `--period week|month|all`
+  - Rich dashboard with tables and colored panels
 
-- **Calcul ROI automatique** : Estimation de l'impact business
-  - Heures développeur économisées basées sur la sévérité des issues
-  - Coût évité avec taux horaire configurable (défaut: $75/h)
-  - Incidents de production évités (défaut: $5,000/incident)
-  - Paramètres configurables via statistiques
+- **Automatic ROI calculation** : Business impact estimate
+  - Developer hours saved, based on issue severity
+  - Cost avoided with a configurable hourly rate (default: $75/h)
+  - Production incidents avoided (default: $5,000/incident)
+  - Parameters configurable through statistics
 
-- **Export multi-formats** : Génération de rapports
-  - JSON : Export complet avec tous les détails
-  - CSV : Données tabulaires pour spreadsheets
-  - Markdown : Rapports lisibles pour documentation
-  - Flag `--export json|csv|md` avec `--output` personnalisable
+- **Multi-format export** : Report generation
+  - JSON : Complete export with all details
+  - CSV : Tabular data for spreadsheets
+  - Markdown : Readable reports for documentation
+  - `--export json|csv|md` flag with customizable `--output`
 
-- **Statistiques par catégorie** : Breakdown détaillé
-  - Issues par sévérité (critical, high, medium, low)
-  - Issues par catégorie (security, performance, quality, debt)
-  - Indicateurs de tendance (amélioration/régression)
+- **Statistics by category** : Detailed breakdown
+  - Issues by severity (critical, high, medium, low)
+  - Issues by category (security, performance, quality, debt)
+  - Trend indicators (improvement/regression)
 
-- **Enregistrement automatique** : Suivi historique
-  - Chaque analyse est automatiquement enregistrée
-  - Stockage local JSON par projet (aetheris-stats.json)
-  - Support du stockage global (~/.aetheris/statistics.json)
+- **Automatic recording** : History tracking
+  - Each analysis is recorded automatically
+  - Local JSON storage per project (aetheris-stats.json)
+  - Support for global storage (~/.aetheris/statistics.json)
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- Nouveau module `src/models/stats_models.py` avec dataclasses de statistiques
-- Nouveau service `src/services/statistics_service.py` avec logique ROI
-- Configuration ROI dans `src/config/stats_config.py`
-- Intégration CodeAnalyzer pour enregistrement automatique après analyse
+- New module `src/models/stats_models.py` with statistics dataclasses
+- New service `src/services/statistics_service.py` with ROI logic
+- ROI configuration in `src/config/stats_config.py`
+- CodeAnalyzer integration for automatic recording after analysis
 
 ## [2.6.2] - 2025-01-09
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Commande `aetheris cleanup`** : Nettoyage des artefacts de développement avant packaging
-  - Mode `--dry-run` pour prévisualiser les fichiers à supprimer
-  - Mode `--deep` pour inclure les répertoires de build (dist/, build/, *.egg-info/)
-  - Patterns personnalisés via `--patterns`
-  - Catégories nettoyées : sécurité (.env, *.pem), OS (.DS_Store), dev tooling (mypy.ini), tests
+- **`aetheris cleanup` command** : Cleanup of development artifacts before packaging
+  - `--dry-run` mode to preview the files to be deleted
+  - `--deep` mode to include build directories (dist/, build/, *.egg-info/)
+  - Custom patterns via `--patterns`
+  - Categories cleaned : security (.env, *.pem), OS (.DS_Store), dev tooling (mypy.ini), tests
 
-- **Commande `aetheris validate-package`** : Validation de sécurité pré-publication
-  - Détection des fichiers exclus (secrets, configs dev, tests)
-  - Scanner de secrets avec niveaux de confiance (HIGH/MEDIUM/LOW)
-  - Validation de la taille du package
-  - Mode `--fix` pour corriger automatiquement les problèmes
-  - Support `.secretsignore` pour les faux positifs
+- **`aetheris validate-package` command** : Pre-publication security validation
+  - Detection of excluded files (secrets, dev configs, tests)
+  - Secret scanner with confidence levels (HIGH/MEDIUM/LOW)
+  - Package size validation
+  - `--fix` mode to fix problems automatically
+  - `.secretsignore` support for false positives
 
-- **Secret Scanner** : Détection multi-patterns des credentials exposés
-  - AWS Access Keys et Secret Keys
-  - GitHub Personal Access Tokens et OAuth tokens
+- **Secret Scanner** : Multi-pattern detection of exposed credentials
+  - AWS Access Keys and Secret Keys
+  - GitHub Personal Access Tokens and OAuth tokens
   - Anthropic, OpenAI API keys
   - Stripe Live/Test keys
   - GCP, Azure credentials
-  - Patterns génériques (api_key=, password=, secret=)
-  - Scan parallèle avec ThreadPoolExecutor
+  - Generic patterns (api_key=, password=, secret=)
+  - Parallel scan with ThreadPoolExecutor
 
-- **Minification Python optionnelle** : Réduction de taille des fichiers Python
-  - Suppression des commentaires
-  - Suppression des docstrings
-  - Preview de la réduction de taille
+- **Optional Python minification** : Size reduction of Python files
+  - Removal of comments
+  - Removal of docstrings
+  - Preview of the size reduction
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/config/exclusion_patterns.py` : Patterns d'exclusion par catégorie
-- `src/config/secret_patterns.py` : Patterns de détection de secrets
-- `src/models/cleanup_models.py` : Dataclasses pour les opérations de cleanup
-- `src/services/cleanup_service.py` : Service de nettoyage de fichiers
-- `src/services/secret_scanner.py` : Scanner de secrets multi-patterns
-- `src/services/package_validator.py` : Validateur de package pré-publication
-- `src/services/minifier.py` : Minification optionnelle de code Python
+- `src/config/exclusion_patterns.py` : Exclusion patterns by category
+- `src/config/secret_patterns.py` : Secret detection patterns
+- `src/models/cleanup_models.py` : Dataclasses for cleanup operations
+- `src/services/cleanup_service.py` : File cleanup service
+- `src/services/secret_scanner.py` : Multi-pattern secret scanner
+- `src/services/package_validator.py` : Pre-publication package validator
+- `src/services/minifier.py` : Optional Python code minification
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- **CLI** : Ajout des sous-commandes `cleanup` et `validate-package` (alias `validate`)
-- **MANIFEST.in** : Mise à jour avec exclusions de sécurité complètes
-- **GitHub Actions** : Correction du warning `python-version` dans dependency-submission
+- **CLI** : Added the `cleanup` and `validate-package` subcommands (alias `validate`)
+- **MANIFEST.in** : Updated with complete security exclusions
+- **GitHub Actions** : Fixed the `python-version` warning in dependency-submission
 
 ### 📝 Documentation
 
-- Documentation complète de `aetheris cleanup` dans `docs/commands/cleanup.md`
-- Documentation complète de `aetheris validate-package` dans `docs/commands/validate-package.md`
-- Mise à jour de `docs/features.md` avec la section Package Security
-- Mise à jour du README avec les nouvelles commandes et le roadmap
-- Ajout de `.secretsignore.example` comme template
+- Complete documentation of `aetheris cleanup` in `docs/commands/cleanup.md`
+- Complete documentation of `aetheris validate-package` in `docs/commands/validate-package.md`
+- Updated `docs/features.md` with the Package Security section
+- Updated the README with the new commands and the roadmap
+- Added `.secretsignore.example` as a template
 
 ## [2.6.1] - 2025-01-08
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Gestion flexible du timeout** : Contrôle de la durée maximale d'analyse
-  - Nouveau paramètre CLI `--timeout` / `-t`
-  - Formats supportés : secondes (3600), minutes (30m), heures (2h), illimité (0)
-  - Timeout par défaut : 60 minutes
-  - Gestion gracieuse avec tentative de sauvegarde du contexte
+- **Flexible timeout management** : Control of the maximum analysis duration
+  - New CLI parameter `--timeout` / `-t`
+  - Supported formats : seconds (3600), minutes (30m), hours (2h), unlimited (0)
+  - Default timeout : 60 minutes
+  - Graceful handling with an attempt to save the context
 
-- **Heartbeat Monitor** : Indicateur de progression pour analyses longues
-  - Feedback périodique toutes les 10 minutes
-  - Affiche le nombre de fichiers analysés et le temps écoulé
-  - Empêche les timeouts silencieux sur les grandes bases de code
+- **Heartbeat Monitor** : Progress indicator for long analyses
+  - Periodic feedback every 10 minutes
+  - Shows the number of files analyzed and the time elapsed
+  - Prevents silent timeouts on large codebases
 
-- **Flag `--reanalyze` / `-r`** : Analyse incrémentale des fichiers modifiés
-  - Détecte les fichiers modifiés depuis la dernière analyse
-  - Utilise git diff ou timestamps (fallback)
-  - Détection automatique des fichiers supprimés
-  - Compatible avec `--changed-files-only` et `--timeout`
+- **`--reanalyze` / `-r` flag** : Incremental analysis of changed files
+  - Detects files changed since the last analysis
+  - Uses git diff or timestamps (fallback)
+  - Automatic detection of deleted files
+  - Compatible with `--changed-files-only` and `--timeout`
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/core/heartbeat.py` : HeartbeatMonitor pour le feedback périodique
-- `src/core/change_detector.py` : ChangeDetector pour la détection des modifications
+- `src/core/heartbeat.py` : HeartbeatMonitor for periodic feedback
+- `src/core/change_detector.py` : ChangeDetector for detecting changes
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- **CLI** : Ajout des paramètres `--timeout`, `-t`, `--reanalyze`, `-r`
-- **Orchestrateur** : Application du timeout global sur l'ensemble du workflow
-- **Configuration** : Nouveau champ `timeout_seconds` dans AnalysisConfig
+- **CLI** : Added the `--timeout`, `-t`, `--reanalyze`, `-r` parameters
+- **Orchestrator** : Global timeout applied to the whole workflow
+- **Configuration** : New `timeout_seconds` field in AnalysisConfig
 
 ### 📝 Documentation
 
-- Mise à jour du README avec documentation de l'analyse incrémentale
-- Exemples d'utilisation du timeout et de la réanalyse
+- Updated the README with incremental analysis documentation
+- Usage examples for timeout and reanalysis
 
 ## [2.5.8] - 2025-01-07
 
-> **Note** : Cette version consolide plusieurs améliorations mineures (v2.5.1-v2.5.7) publiées le même jour pour réduire la "release fatigue".
+> **Note** : This version consolidates several minor improvements (v2.5.1-v2.5.7) published the same day to reduce "release fatigue".
 
-### 🔒 Sécurité
+### 🔒 Security
 
-- **CRITIQUE : Désactivation du mode `--auto` par défaut** (CVE potentiel, CWE-94)
-  - Le flag `--auto` de `aetheris fix` est maintenant désactivé par défaut
-  - **Risque identifié** : Injection de prompt permettant l'exécution de code malveillant
-  - **Vecteur d'attaque** : Code analysé contenant des instructions malveillantes pour l'agent IA
-  - **Impact** : Exécution de code arbitraire, exfiltration de données sur la machine du développeur
+- **CRITICAL : `--auto` mode disabled by default** (potential CVE, CWE-94)
+  - The `--auto` flag of `aetheris fix` is now disabled by default
+  - **Identified risk** : Prompt injection allowing the execution of malicious code
+  - **Attack vector** : Analyzed code containing malicious instructions for the AI agent
+  - **Impact** : Arbitrary code execution, data exfiltration on the developer's machine
   - **Mitigation** :
-    - Validation humaine obligatoire pour toute modification générée par l'IA
-    - Mode `--auto` requiert désormais le flag explicite `--i-accept-security-risks`
-    - Documentation des risques ajoutée dans le CHANGELOG et la documentation
-  - **Recommandation** : N'utilisez `--auto` que dans des environnements sandboxés (CI, containers éphémères)
+    - Human validation mandatory for any AI-generated change
+    - `--auto` mode now requires the explicit `--i-accept-security-risks` flag
+    - Risk documentation added to the CHANGELOG and the documentation
+  - **Recommendation** : Use `--auto` only in sandboxed environments (CI, ephemeral containers)
 
-- **Protection contre l'injection de prompt indirecte via Google Search** (BUG-7A1985E1, CWE-74)
-  - **Risque identifié** : La fonctionnalité `enable_google_search` (v2.2.0) exposait l'application à des attaques par injection de prompt indirecte
-  - **Vecteur d'attaque** : Contenu web malveillant ingéré lors des recherches Google pouvait manipuler le comportement de l'IA
-  - **Impact** : Rapports d'analyse faussés, suggestions de code vulnérable, exfiltration potentielle de données
-  - **Mitigation implémentée** :
-    - Nouvelle méthode `_sanitize_web_content()` pour assainir tout contenu web récupéré
-    - Filtrage des patterns d'injection de prompt courants ("ignore previous instructions", "system:", etc.)
-    - Délimiteurs stricts (`<<<EXTERNAL_WEB_CONTENT_START>>>` / `<<<EXTERNAL_WEB_CONTENT_END>>>`) pour isoler les données externes
-    - Instruction système de sécurité automatique dans `_build_config()` lorsque Google Search est activé
-    - Limitation de la taille du contenu externe à 50KB (protection DoS)
-  - **Fichiers modifiés** : `src/core/ai_providers.py`
+- **Protection against indirect prompt injection via Google Search** (BUG-7A1985E1, CWE-74)
+  - **Identified risk** : The `enable_google_search` feature (v2.2.0) exposed the application to indirect prompt injection attacks
+  - **Attack vector** : Malicious web content ingested during Google searches could manipulate the AI's behavior
+  - **Impact** : Skewed analysis reports, suggestions of vulnerable code, potential data exfiltration
+  - **Mitigation implemented** :
+    - New `_sanitize_web_content()` method to sanitize all retrieved web content
+    - Filtering of common prompt injection patterns ("ignore previous instructions", "system:", etc.)
+    - Strict delimiters (`<<<EXTERNAL_WEB_CONTENT_START>>>` / `<<<EXTERNAL_WEB_CONTENT_END>>>`) to isolate external data
+    - Automatic security system instruction in `_build_config()` when Google Search is enabled
+    - External content size limited to 50KB (DoS protection)
+  - **Modified files** : `src/core/ai_providers.py`
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Sondage communautaire** : Ajout d'un sondage "Should Aetheris become Open Source?"
-  - Badges SVG dynamiques dans le README avec vote en un clic
-  - Page de sondage dédiée sur adryanserage.ca/poll/aetheris
-  - Lien "Vote: Open Source?" ajouté sur la page PyPI
+- **Community poll** : Added a "Should Aetheris become Open Source?" poll
+  - Dynamic SVG badges in the README with one-click voting
+  - Dedicated poll page on adryanserage.ca/poll/aetheris
+  - "Vote: Open Source?" link added to the PyPI page
 
 ### 📦 Package
 
-- **Métadonnées PyPI améliorées** : Sidebar PyPI enrichie
-  - Ajout email auteur/mainteneur pour vérification
-  - Ajout classifiers : License OSI MIT, OS, Topics AI/Security, Framework Pydantic
-  - Ajout keywords : ai, llm, devops, ci-cd, vulnerability-scanner
-  - Support langues : Anglais, Français
+- **Improved PyPI metadata** : Richer PyPI sidebar
+  - Added author/maintainer email for verification
+  - Added classifiers : License OSI MIT, OS, Topics AI/Security, Framework Pydantic
+  - Added keywords : ai, llm, devops, ci-cd, vulnerability-scanner
+  - Language support : English, French
 
 ### 📝 Documentation
 
-- **README amélioré** : Section Commands étendue avec tous les arguments CLI
-  - Chaque commande inclut maintenant des exemples d'utilisation
-  - Tables complètes de toutes les options disponibles
-  - Liens vers la documentation détaillée de chaque commande
-- **Statistiques de téléchargements** : Ajout de badges dans le README (pepy.tech)
-- **Badges README** : Ajout de badges compatibles (PyPI status, black, mypy, platform)
-- **Configuration recommandée** : Gemini pour l'analyse, Claude Code pour la correction
-- **Correction du badge GitHub Actions** : URL corrigée vers le bon repository
+- **Improved README** : Commands section expanded with all CLI arguments
+  - Each command now includes usage examples
+  - Complete tables of all available options
+  - Links to the detailed documentation of each command
+- **Download statistics** : Added badges to the README (pepy.tech)
+- **README badges** : Added compatible badges (PyPI status, black, mypy, platform)
+- **Recommended configuration** : Gemini for analysis, Claude Code for fixing
+- **GitHub Actions badge fix** : URL corrected to the right repository
 
 ## [2.5.0] - 2025-01-06
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Commande `aetheris issues`** : Création d'issues GitHub depuis les rapports d'analyse
-  - Parse les rapports d'analyse dans `docs/analyses/`
-  - Extrait les bugs et crée des issues GitHub pour chacun
-  - Format de titre : `[BugType] in filename - description`
-  - Sections dans le body : File, Bug Description, Issue Details, Recommended Solution, Code Context
-  - Labels automatiques : `bug`, `aetheris-analysis`, niveau de sévérité
+- **`aetheris issues` command** : Creation of GitHub issues from analysis reports
+  - Parses the analysis reports in `docs/analyses/`
+  - Extracts the bugs and creates GitHub issues for each one
+  - Title format : `[BugType] in filename - description`
+  - Sections in the body : File, Bug Description, Issue Details, Recommended Solution, Code Context
+  - Automatic labels : `bug`, `aetheris-analysis`, severity level
   - Options : `--dry-run`, `--labels`, `--assignee`, `--repo`, `--from-report`
-  - Déduplication automatique par titre
+  - Automatic deduplication by title
 
-- **Commande `aetheris pr-gen`** : Génération de PRs avec corrections AI
-  - Génère des Pull Requests avec des corrections générées par AI pour chaque bug
-  - Workflow : 1 bug = 1 PR avec fix AI
-  - Création automatique de branches `fix/<file>-<bug-type>-<id>`
-  - Linking automatique aux issues GitHub (`--link-issues`)
+- **`aetheris pr-gen` command** : Generation of PRs with AI fixes
+  - Generates Pull Requests with AI-generated fixes for each bug
+  - Workflow : 1 bug = 1 PR with AI fix
+  - Automatic creation of `fix/<file>-<bug-type>-<id>` branches
+  - Automatic linking to GitHub issues (`--link-issues`)
   - Options : `--dry-run`, `--base-branch`, `--from-report`, `--bug-index`, `--issue-number`
-  - Corps de PR détaillé avec résumé, détails du bug, changements appliqués
+  - Detailed PR body with summary, bug details, changes applied
 
-> **⚠️ AVERTISSEMENT DE SÉCURITÉ - Supply Chain Risk**
+> **⚠️ SECURITY WARNING - Supply Chain Risk**
 >
-> La commande `pr-gen` génère automatiquement des Pull Requests avec du code produit par IA. **Risques identifiés** :
+> The `pr-gen` command automatically generates Pull Requests with AI-produced code. **Identified risks** :
 >
-> - **Supply Chain Attack** : Une analyse corrompue ou manipulée pourrait générer des PRs contenant du code malveillant
-> - **Spam de repository** : Sans contrôle, la commande pourrait créer un grand nombre de PRs indésirables
-> - **Injection de code vulnérable** : L'IA pourrait introduire des vulnérabilités non intentionnelles
+> - **Supply Chain Attack** : A corrupted or manipulated analysis could generate PRs containing malicious code
+> - **Repository spam** : Without control, the command could create a large number of unwanted PRs
+> - **Injection of vulnerable code** : The AI could introduce unintended vulnerabilities
 >
-> **Mitigations OBLIGATOIRES** :
+> **MANDATORY mitigations** :
 >
-> 1. **Permissions restrictives** : Le `GITHUB_TOKEN` utilisé doit avoir les permissions minimales (lecture seule par défaut)
-> 2. **Approbation humaine requise** : Les PRs générées automatiquement **DOIVENT** nécessiter une revue et approbation explicite d'un mainteneur humain avant tout merge
-> 3. **Protection de branche** : Activer les règles de protection sur les branches principales (require reviews, require status checks)
-> 4. **Mode `--dry-run`** : Toujours utiliser `--dry-run` en premier pour prévisualiser les PRs avant création
-> 5. **CI restreinte** : Ne pas exécuter de workflows CI avec permissions d'écriture sur les PRs automatiques non validées
+> 1. **Restrictive permissions** : The `GITHUB_TOKEN` used must have minimal permissions (read-only by default)
+> 2. **Human approval required** : Automatically generated PRs **MUST** require explicit review and approval by a human maintainer before any merge
+> 3. **Branch protection** : Enable protection rules on the main branches (require reviews, require status checks)
+> 4. **`--dry-run` mode** : Always use `--dry-run` first to preview PRs before creating them
+> 5. **Restricted CI** : Do not run CI workflows with write permissions on unvalidated automatic PRs
 >
 > - **CWE-94** : Improper Control of Generation of Code ('Code Injection')
 > - **OWASP** : LLM01:2023 - Prompt Injection, A08:2021 - Software and Data Integrity Failures
 
 ### 📝 Documentation
 
-- **Restructuration complète de la documentation**
-  - README condensé (~170 lignes vs ~1195) avec liens vers sous-documents
-  - Nouvelle structure `docs/commands/` avec documentation individuelle par commande
-  - `docs/installation.md` : Guide d'installation
-  - `docs/configuration.md` : Référence des variables d'environnement
-  - `docs/ai-providers.md` : Configuration des providers AI et pricing
-  - `docs/agents.md` : Vue d'ensemble des agents d'analyse
-  - `docs/features.md` : Documentation des fonctionnalités
-  - `docs/github-actions.md` : Intégration CI/CD
-  - `docs/troubleshooting.md` : Dépannage et erreurs courantes
-  - Documentation des nouvelles commandes `issues` et `pr-gen`
+- **Complete restructuring of the documentation**
+  - Condensed README (~170 lines vs ~1195) with links to sub-documents
+  - New `docs/commands/` structure with individual documentation per command
+  - `docs/installation.md` : Installation guide
+  - `docs/configuration.md` : Environment variable reference
+  - `docs/ai-providers.md` : AI provider configuration and pricing
+  - `docs/agents.md` : Overview of the analysis agents
+  - `docs/features.md` : Feature documentation
+  - `docs/github-actions.md` : CI/CD integration
+  - `docs/troubleshooting.md` : Troubleshooting and common errors
+  - Documentation of the new `issues` and `pr-gen` commands
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/services/issue_creator.py` : Service de création d'issues GitHub
-  - `IssueCreator` : Classe principale pour créer des issues
-  - `IssueOptions` : Dataclass pour les options de configuration
-  - Parsing des rapports d'analyse markdown
-  - Gestion du rate limiting GitHub
+- `src/services/issue_creator.py` : GitHub issue creation service
+  - `IssueCreator` : Main class for creating issues
+  - `IssueOptions` : Dataclass for configuration options
+  - Parsing of markdown analysis reports
+  - GitHub rate limiting handling
 
-- `src/services/pr_generator.py` : Service de génération de PRs
-  - `PRGenerator` : Classe principale pour générer des PRs avec fixes
-  - `PROptions` : Dataclass pour les options de configuration
-  - Génération de fixes AI via les providers configurés
-  - Gestion des branches et commits automatiques
+- `src/services/pr_generator.py` : PR generation service
+  - `PRGenerator` : Main class for generating PRs with fixes
+  - `PROptions` : Dataclass for configuration options
+  - Generation of AI fixes through the configured providers
+  - Automatic handling of branches and commits
 
-### 🔧 Modifications
+### 🔧 Changes
 
-- **CLI** : Ajout des sous-commandes `issues` et `pr-gen` (alias `generate-prs`)
-- **Workflow** : Intégration complète avec GitHub CLI (`gh`)
+- **CLI** : Added the `issues` and `pr-gen` subcommands (alias `generate-prs`)
+- **Workflow** : Full integration with GitHub CLI (`gh`)
 
 ## [2.4.0] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Commande `aetheris pr`** : Revue de Pull Requests GitHub avec AI
-  - Support URL (`--url https://github.com/owner/repo/pull/123`)
-  - Support repo + numéro (`--repo owner/repo --pr 123`)
-  - Intégration complète avec GitHub CLI (`gh`)
+- **`aetheris pr` command**: GitHub Pull Request review with AI
+  - URL support (`--url https://github.com/owner/repo/pull/123`)
+  - Repo + number support (`--repo owner/repo --pr 123`)
+  - Full integration with the GitHub CLI (`gh`)
 
-- **Multi-Provider avec Consensus** : Analyse avec plusieurs providers AI
-  - Support simultané de Gemini, Claude et OpenAI (`--providers gemini,claude,openai`)
-  - Mode consensus (par défaut) : ne reporte que les issues trouvées par TOUS les providers
-  - Matching intelligent des issues par fichier, type et proximité de ligne (±3 lignes)
-  - Option `--no-consensus` pour reporter toutes les issues
+- **Multi-provider with consensus**: Analysis with several AI providers
+  - Gemini, Claude and OpenAI supported at the same time (`--providers gemini,claude,openai`)
+  - Consensus mode (default): only reports issues found by ALL providers
+  - Smart matching of issues by file, type and line proximity (±3 lines)
+  - `--no-consensus` option to report all issues
 
-- **Commentaires GitHub** : Publication directe sur les PRs
-  - Commentaires inline sur les lignes spécifiques du diff
-  - Commentaire résumé avec tableau des issues, score de risque et recommandation
-  - Mode `--dry-run` pour prévisualiser sans poster
-  - Option `--no-inline` pour résumé uniquement
+- **GitHub comments**: Direct posting on PRs
+  - Inline comments on the specific lines of the diff
+  - Summary comment with a table of issues, risk score and recommendation
+  - `--dry-run` mode to preview without posting
+  - `--no-inline` option for the summary only
 
-- **Détection de propriété de PR** : Détection automatique si la PR vous appartient
-  - Comparaison de l'email git local avec l'auteur de la PR
-  - Comparaison du login GitHub authentifié
-  - Option `--auto-fix` pour corriger avec Claude Code si c'est votre PR
+- **PR ownership detection**: Automatic detection of whether the PR is yours
+  - Compares the local git email with the PR author
+  - Compares the authenticated GitHub login
+  - `--auto-fix` option to fix with Claude Code if it is your PR
 
-- **Filtrage avancé** :
-  - Filtrage par sévérité (`--severity critical|high|medium|low|info`)
-  - Export du rapport en markdown (`--output report.md`)
+- **Advanced filtering**:
+  - Filtering by severity (`--severity critical|high|medium|low|info`)
+  - Report export to markdown (`--output report.md`)
 
-- **Mode parallèle pour `aetheris fix`** : Correction de bugs en batch
-  - Option `--batch-size` / `-b` pour définir le nombre de corrections simultanées
-  - Pool de workers avec remplacement dynamique (quand un termine, le suivant démarre)
-  - Option `--timeout` pour définir le timeout par bug
-  - Gain de performance ~5x avec `--batch-size 10`
-  - Barre de progression en temps réel pour toutes les corrections
-  - **Détection de rate limit** : Arrêt automatique si limite Claude Code atteinte
-    - Détection intelligente des messages de rate limit
-    - Extraction du temps d'attente (heures/minutes)
-    - Affichage du nombre de bugs corrigés et restants
-    - Message clair pour reprendre plus tard
+- **Parallel mode for `aetheris fix`**: Batch bug fixing
+  - `--batch-size` / `-b` option to set the number of simultaneous fixes
+  - Worker pool with dynamic replacement (when one finishes, the next one starts)
+  - `--timeout` option to set the timeout per bug
+  - ~5x performance gain with `--batch-size 10`
+  - Real-time progress bar for all fixes
+  - **Rate limit detection**: Automatic stop if the Claude Code limit is reached
+    - Smart detection of rate limit messages
+    - Extraction of the waiting time (hours/minutes)
+    - Shows the number of bugs fixed and remaining
+    - Clear message to resume later
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/models/pr_models.py` : Modèles de données pour PR review
+- `src/models/pr_models.py`: Data models for PR review
   - `PRInfo`, `PRFile`, `PRIssue`, `PRComment`, `PRReviewResult`
   - Enums `PRIssueSeverity`, `PRIssueType`, `PRFileStatus`
 
-- `src/models/pr_schemas.py` : Schémas Pydantic pour Structured Outputs
+- `src/models/pr_schemas.py`: Pydantic schemas for Structured Outputs
   - `PRIssueSchema`, `PRAnalysisResultSchema`
-  - Validation automatique des réponses AI
+  - Automatic validation of AI responses
 
-- `src/services/github_service.py` : Service GitHub via `gh` CLI
-  - `parse_pr_url()` : Extraction repo/numéro depuis URL
-  - `fetch_pr_info()` : Récupération métadonnées PR
-  - `fetch_pr_diff()` : Récupération du diff
-  - `fetch_pr_files()` : Liste des fichiers modifiés
-  - `post_review_comment()` : Publication commentaire résumé
-  - `post_inline_comment()` : Publication commentaire inline
-  - `is_own_pr()` : Détection propriété PR
+- `src/services/github_service.py`: GitHub service through the `gh` CLI
+  - `parse_pr_url()`: Extracts repo/number from a URL
+  - `fetch_pr_info()`: Retrieves PR metadata
+  - `fetch_pr_diff()`: Retrieves the diff
+  - `fetch_pr_files()`: List of modified files
+  - `post_review_comment()`: Posts the summary comment
+  - `post_inline_comment()`: Posts an inline comment
+  - `is_own_pr()`: PR ownership detection
 
-- `src/agents/pr_review_agent.py` : Agent de revue de PR
-  - Support multi-provider avec analyse parallèle
-  - Algorithme de consensus pour matching d'issues
-  - Génération de commentaires inline et résumé
-  - Intégration Claude Code pour auto-fix
+- `src/agents/pr_review_agent.py`: PR review agent
+  - Multi-provider support with parallel analysis
+  - Consensus algorithm for issue matching
+  - Generation of inline comments and summary
+  - Claude Code integration for auto-fix
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Configuration** : Nouvelles options PR dans `AnalysisConfig`
-  - `pr_providers` : Liste des providers AI pour PR review
-  - `pr_consensus_mode` : Activer le mode consensus
-  - `pr_min_severity` : Sévérité minimale des issues
-  - `pr_post_inline_comments` : Poster commentaires inline
-  - `pr_auto_fix_own_pr` : Auto-fix si PR propre
-  - `pr_dry_run` : Mode dry-run
+- **Configuration**: New PR options in `AnalysisConfig`
+  - `pr_providers`: List of AI providers for PR review
+  - `pr_consensus_mode`: Enable consensus mode
+  - `pr_min_severity`: Minimum severity of issues
+  - `pr_post_inline_comments`: Post inline comments
+  - `pr_auto_fix_own_pr`: Auto-fix if the PR is your own
+  - `pr_dry_run`: Dry-run mode
 
-- **CLI** : Ajout de la sous-commande `pr` (alias `review-pr`)
-  - Arguments mutuellement exclusifs pour source PR
-  - Validation des clés API selon providers sélectionnés
+- **CLI**: Added the `pr` subcommand (alias `review-pr`)
+  - Mutually exclusive arguments for the PR source
+  - Validation of API keys according to the selected providers
 
-- **ClaudeCodeIntegration** : Nouvelles méthodes pour le mode parallèle
-  - `_fix_bug_async()` : Correction asynchrone d'un bug
-  - `run_fix_session_parallel()` : Session de correction avec pool de workers
+- **ClaudeCodeIntegration**: New methods for parallel mode
+  - `_fix_bug_async()`: Asynchronous fix of a bug
+  - `run_fix_session_parallel()`: Fix session with a worker pool
 
-- **CLI fix** : Nouveaux arguments
-  - `--batch-size` / `-b` : Nombre de corrections parallèles
-  - `--timeout` : Timeout par bug en secondes
+- **CLI fix**: New arguments
+  - `--batch-size` / `-b`: Number of parallel fixes
+  - `--timeout`: Timeout per bug in seconds
 
 ### 📝 Documentation
 
-- Mise à jour du README avec documentation complète de `aetheris pr`
-- Description PyPI améliorée avec mots-clés PR review
-- Statut de développement passé à "Production/Stable"
+- Updated the README with full documentation of `aetheris pr`
+- Improved PyPI description with PR review keywords
+- Development status moved to "Production/Stable"
 
 ## [2.3.4] - 2025-01-05
 
-### 🧹 Qualité de code
+### 🧹 Code quality
 
-- **Lint & Formatting** : Nettoyage complet du codebase
-  - Formatage Black appliqué sur tous les fichiers
-  - Imports triés avec isort
-  - Suppression des imports inutilisés (autoflake)
-  - Correction des `bare except` → `except Exception`
-  - Variables inutilisées supprimées
-  - Renommage des variables ambiguës (`l` → `line`)
+- **Lint & Formatting**: Full cleanup of the codebase
+  - Black formatting applied to all files
+  - Imports sorted with isort
+  - Removed unused imports (autoflake)
+  - Fixed `bare except` → `except Exception`
+  - Unused variables removed
+  - Renamed ambiguous variables (`l` → `line`)
 
 ## [2.3.3] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **User Story Agent** : Corrige `AttributeError: 'ProgressManager' object has no attribute 'update_current_file'`
-  - Remplace l'appel à `update_current_file` par `print` existant
+- **User Story Agent**: Fixes `AttributeError: 'ProgressManager' object has no attribute 'update_current_file'`
+  - Replaces the call to `update_current_file` with the existing `print`
 
 ## [2.3.2] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Impact Analyzer** : Les champs `fixed`, `fixed_at`, `fix_summary` sont maintenant inclus dans le cache initial
-  - Corrige l'incohérence entre le cache initial et le cache mis à jour après correction
+- **Impact Analyzer**: The `fixed`, `fixed_at`, `fix_summary` fields are now included in the initial cache
+  - Fixes the inconsistency between the initial cache and the cache updated after a fix
 
 ## [2.3.1] - 2025-01-05
 
-### ✨ Améliorations
+### ✨ Improvements
 
-- **Suivi des bugs corrigés** : Les bugs corrigés sont maintenant marqués dans le cache
-  - Nouveau champ `fixed: boolean` dans `BugIdentifier`
-  - Champ `fixed_at` avec timestamp de la correction
-  - Champ `fix_summary` avec résumé de la correction appliquée
-  - Les bugs déjà corrigés sont automatiquement ignorés lors des prochaines sessions
-  - Le cache `.bugs_cache.json` est mis à jour après chaque correction réussie
-  - Message d'info indiquant le nombre de bugs déjà corrigés
+- **Tracking of fixed bugs**: Fixed bugs are now marked in the cache
+  - New `fixed: boolean` field in `BugIdentifier`
+  - `fixed_at` field with the timestamp of the fix
+  - `fix_summary` field with a summary of the applied fix
+  - Bugs already fixed are automatically ignored in later sessions
+  - The `.bugs_cache.json` cache is updated after each successful fix
+  - Info message showing the number of bugs already fixed
 
 ## [2.3.0] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **User Story Analysis** : Nouvelle commande `aetheris user-story` pour analyser les flux utilisateur
-  - Trace les appels frontend ↔ backend bidirectionnels
-  - Détecte les endpoints orphelins (définis mais jamais appelés)
-  - Détecte les appels API sans handler correspondant
-  - Analyse les incohérences logiques et les problèmes potentiels
-  - Génère des diagrammes Mermaid et PlantUML
-  - Supporte plusieurs modes d'entrée :
-    - `--text "description"` : Depuis une description textuelle
-    - `--file user-stories.md` : Depuis un fichier markdown
-    - `--entry LoginButton.tsx` : Depuis un point d'entrée code
-    - `--auto` : Auto-détection de tous les flux
-  - Sortie en markdown, JSON ou les deux
+- **User Story Analysis**: New `aetheris user-story` command to analyze user flows
+  - Traces frontend ↔ backend calls in both directions
+  - Detects orphan endpoints (defined but never called)
+  - Detects API calls with no matching handler
+  - Analyzes logical inconsistencies and potential problems
+  - Generates Mermaid and PlantUML diagrams
+  - Supports several input modes:
+    - `--text "description"`: From a text description
+    - `--file user-stories.md`: From a markdown file
+    - `--entry LoginButton.tsx`: From a code entry point
+    - `--auto`: Auto-detection of all flows
+  - Output in markdown, JSON or both
 
-- **Nouveaux modèles et services** :
-  - `FlowTracer` : Détection agnostique des appels API (JS/TS, Dart, Python)
-  - `UserStoryParser` : Parsing de user stories depuis texte, markdown, Gherkin
-  - `UserStoryAnalysisAgent` : Agent IA pour l'analyse des flux
-  - `DiagramGenerator` : Génération de diagrammes de séquence et flowcharts
+- **New models and services**:
+  - `FlowTracer`: Language-agnostic detection of API calls (JS/TS, Dart, Python)
+  - `UserStoryParser`: Parsing of user stories from text, markdown, Gherkin
+  - `UserStoryAnalysisAgent`: AI agent for flow analysis
+  - `DiagramGenerator`: Generation of sequence diagrams and flowcharts
 
-- **Détection multi-framework** :
-  - Frontend : fetch, axios, dio, requests, httpx, aiohttp
-  - Backend : Express, Next.js, FastAPI, Flask, Django, NestJS
+- **Multi-framework detection**:
+  - Frontend: fetch, axios, dio, requests, httpx, aiohttp
+  - Backend: Express, Next.js, FastAPI, Flask, Django, NestJS
 
-- **Types de problèmes détectés** :
-  - `orphan_endpoint` : Endpoint défini mais jamais appelé
-  - `missing_handler` : Appel API sans endpoint correspondant
-  - `missing_error_handling` : Appel API sans gestion d'erreur
-  - `race_condition` : Appels concurrents sur même state
-  - `missing_auth` : Endpoint sensible sans authentification
-  - `dead_code` : Code jamais exécuté dans le flux
+- **Types of problems detected**:
+  - `orphan_endpoint`: Endpoint defined but never called
+  - `missing_handler`: API call with no matching endpoint
+  - `missing_error_handling`: API call with no error handling
+  - `race_condition`: Concurrent calls on the same state
+  - `missing_auth`: Sensitive endpoint without authentication
+  - `dead_code`: Code never executed in the flow
 
 ## [2.2.8] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Correction du mode direct Claude Code** : Ajout des flags manquants pour le mode non-interactif
-  - Ajout de `--print` pour le mode non-interactif
-  - Ajout de `--output-format text` pour la sortie texte
-  - Ajout de `--no-session-persistence` pour éviter les problèmes de session
-  - Résout le timeout de 300s qui se produisait en mode arrière-plan
+- **Fixed Claude Code direct mode**: Added the missing flags for non-interactive mode
+  - Added `--print` for non-interactive mode
+  - Added `--output-format text` for text output
+  - Added `--no-session-persistence` to avoid session problems
+  - Resolves the 300s timeout that occurred in background mode
 
-- **Nouvelle méthode `test_claude_code_execution()`** : Test complet de l'exécution
-  - Teste que Claude Code peut réellement exécuter des prompts
-  - Utilisé par `aetheris fix --test`
+- **New `test_claude_code_execution()` method**: Full execution test
+  - Tests that Claude Code can actually run prompts
+  - Used by `aetheris fix --test`
 
 ## [2.2.7] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Flag `--version`** : Affichage de la version avec `aetheris --version` ou `aetheris -v`
+- **`--version` flag**: Shows the version with `aetheris --version` or `aetheris -v`
 
-- **Mode direct pour Claude Code** : Exécution en arrière-plan (sans fenêtre terminal)
-  - Nouvelle méthode `run_claude_direct()` pour exécution directe
-  - Nouvelle méthode `test_claude_code()` pour vérifier la connexion
-  - Nouvelle méthode `fix_bug_direct()` pour correction sans fenêtre
-  - Mode direct par défaut (plus fiable que le mode terminal)
-  - **⚠️ AVERTISSEMENT SÉCURITÉ CRITIQUE** : Ce mode exécute des commandes sans supervision visuelle, amplifiant le risque d'injection de prompt lorsque combiné avec `--auto`. **Le mode `--auto` est DÉSACTIVÉ par défaut depuis v2.5.8.** Voir l'avertissement complet dans v2.1.0 et la mitigation dans v2.5.8 (CWE-94, OWASP LLM01:2023).
+- **Direct mode for Claude Code**: Runs in the background (no terminal window)
+  - New `run_claude_direct()` method for direct execution
+  - New `test_claude_code()` method to check the connection
+  - New `fix_bug_direct()` method to fix without a window
+  - Direct mode by default (more reliable than terminal mode)
+  - **⚠️ CRITICAL SECURITY WARNING**: This mode runs commands without visual supervision, which amplifies the risk of prompt injection when combined with `--auto`. **The `--auto` mode is DISABLED by default since v2.5.8.** See the full warning in v2.1.0 and the mitigation in v2.5.8 (CWE-94, OWASP LLM01:2023).
 
-- **Flag `--test` pour Claude Code** : Test de connexion avant correction
-  - `aetheris fix --test` vérifie si Claude Code fonctionne
-  - Affiche la version et effectue un test de communication
+- **`--test` flag for Claude Code**: Connection test before fixing
+  - `aetheris fix --test` checks whether Claude Code works
+  - Shows the version and runs a communication test
 
-- **Flag `--terminal` pour Claude Code** : Mode fenêtre terminal optionnel
-  - `aetheris fix --terminal` ouvre Claude Code dans une nouvelle fenêtre
-  - Utile pour le débogage interactif
+- **`--terminal` flag for Claude Code**: Optional terminal window mode
+  - `aetheris fix --terminal` opens Claude Code in a new window
+  - Useful for interactive debugging
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Correction du terminal vide sur Windows** : Le mode direct évite les problèmes d'échappement
+- **Fixed the empty terminal on Windows**: Direct mode avoids the escaping problems
 
 ## [2.2.6] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Mode direct pour Claude Code (initial)** : Première implémentation du mode arrière-plan
-- **Workflow publish avec workflow_dispatch** : Permet le déclenchement manuel de la publication
+- **Direct mode for Claude Code (initial)**: First implementation of background mode
+- **Publish workflow with workflow_dispatch**: Allows publishing to be triggered manually
 
 ## [2.2.5] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Correction severity 'info' dans impact analyzer** : Ajout de la clé 'info' manquante
-  - Résout l'erreur `KeyError: 'info'` dans l'analyse d'impact
-  - Les issues de sécurité de niveau 'info' sont maintenant correctement traitées
+- **Fixed severity 'info' in the impact analyzer**: Added the missing 'info' key
+  - Resolves the `KeyError: 'info'` error in impact analysis
+  - Security issues of level 'info' are now handled correctly
 
 ## [2.2.4] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Correction du parser .env** : Les commentaires inline sont maintenant ignorés
-  - `API_KEY=abc123  # commentaire` fonctionne correctement
-  - Résout l'erreur "API key not valid" causée par les commentaires
+- **Fixed the .env parser**: Inline comments are now ignored
+  - `API_KEY=abc123  # commentaire` works correctly
+  - Resolves the "API key not valid" error caused by comments
 
-- **Validation de la clé API au démarrage** : Test automatique de la clé
-  - Affichage de la clé masquée pour debug
-  - Message d'erreur clair si la clé est invalide
-  - Arrêt immédiat au lieu de continuer avec des erreurs
+- **API key validation at startup**: Automatic test of the key
+  - Shows the masked key for debugging
+  - Clear error message if the key is invalid
+  - Stops immediately instead of continuing with errors
 
 ## [2.2.3] - 2025-01-05
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Modèle Gemini par défaut** : Confirmation de `gemini-3-pro-preview` comme modèle par défaut
-  - Validation que le modèle est bien disponible et fonctionnel
-  - Alignement avec la documentation officielle Gemini
+- **Default Gemini model**: Confirmed `gemini-3-pro-preview` as the default model
+  - Checked that the model is indeed available and working
+  - Aligned with the official Gemini documentation
 
 ## [2.2.1] - 2025-01-05
 
-### 🐛 Corrections
+### 🐛 Fixed
 
-- **Correction du SDK google-genai** : Mise à jour des imports dans CLI et main.py
-  - Changement de `import google.generativeai` vers `from google import genai`
-  - Alignement avec le nouveau SDK google-genai>=1.0.0
+- **Fixed the google-genai SDK**: Updated imports in CLI and main.py
+  - Changed from `import google.generativeai` to `from google import genai`
+  - Aligned with the new SDK google-genai>=1.0.0
 
-- **Options de configuration v2.2.0** : Les nouvelles options Gemini sont maintenant passées à AnalysisConfig
+- **v2.2.0 configuration options**: The new Gemini options are now passed to AnalysisConfig
   - `ENABLE_STRUCTURED_OUTPUTS`, `ENABLE_THINKING`, `ENABLE_CODE_EXECUTION`, etc.
-  - Documentation des incompatibilités dans `.env.example`
+  - Incompatibilities documented in `.env.example`
 
-- **Exclusion des fichiers cachés** : Les fichiers commençant par `.` sont maintenant exclus de l'analyse
-  - Respect des règles `.gitignore`
-  - Meilleure performance et pertinence des analyses
+- **Hidden files excluded**: Files starting with `.` are now excluded from the analysis
+  - `.gitignore` rules are respected
+  - Better performance and relevance of analyses
 
 ### 📚 Documentation
 
-- Mise à jour de `.env.example` avec les incompatibilités entre fonctionnalités Gemini
-- Ajout de `ENABLE_GOOGLE_SEARCH` comme option de configuration
+- Updated `.env.example` with the incompatibilities between Gemini features
+- Added `ENABLE_GOOGLE_SEARCH` as a configuration option
 
 ## [2.2.0] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Migration vers le nouveau SDK google-genai** : Passage de `google-generativeai` à `google-genai>=1.0.0`
-  - Nouvelle architecture client-based (`genai.Client`)
-  - API plus moderne et performante
-  - Support des dernières fonctionnalités Gemini
+- **Migration to the new google-genai SDK**: Moved from `google-generativeai` to `google-genai>=1.0.0`
+  - New client-based architecture (`genai.Client`)
+  - More modern and faster API
+  - Support for the latest Gemini features
 
-- **Modèle par défaut Gemini 3 Pro Preview** : `gemini-3-pro-preview`
+- **Default model Gemini 3 Pro Preview**: `gemini-3-pro-preview`
   - Input: 1,048,576 tokens
   - Output: 65,536 tokens
-  - Support de toutes les fonctionnalités avancées
+  - Support for all advanced features
 
-- **Structured Outputs (Sorties structurées)** : Réponses JSON garanties via schémas Pydantic
-  - Nouvelle méthode `generate_structured()` dans GeminiProvider
-  - Nouvelle méthode `_call_ai_structured()` dans BaseAgent
-  - Schémas Pydantic dans `src/models/analysis_schemas.py`
-  - Validation automatique des réponses
+- **Structured Outputs (Structured outputs)**: Guaranteed JSON responses through Pydantic schemas
+  - New `generate_structured()` method in GeminiProvider
+  - New `_call_ai_structured()` method in BaseAgent
+  - Pydantic schemas in `src/models/analysis_schemas.py`
+  - Automatic validation of responses
 
-- **Code Execution (Exécution de code)** : Le modèle peut exécuter du Python en sandbox
-  - Nouvelle méthode `generate_with_code_execution()`
-  - Nouvelle méthode `_call_ai_with_code_execution()` dans BaseAgent
-  - Analyse dynamique avec parsing AST, calcul de métriques, etc.
+- **Code Execution (Code execution)**: The model can run Python in a sandbox
+  - New `generate_with_code_execution()` method
+  - New `_call_ai_with_code_execution()` method in BaseAgent
+  - Dynamic analysis with AST parsing, metrics computation, etc.
 
-> **⚠️ AVERTISSEMENT DE SÉCURITÉ — Code Execution** (BUG-4BFA242A)
+> **⚠️ SECURITY WARNING — Code Execution** (BUG-4BFA242A)
 >
-> L'exécution de code est **strictement confinée côté serveur** dans le sandbox de l'API Google Gemini.
+> Code execution is **strictly confined on the server side** in the Google Gemini API sandbox.
 >
-> **Garanties de sécurité** :
-> - ❌ **Aucune exécution locale** : Aetheris n'exécute JAMAIS de code Python généré par le modèle sur la machine locale
-> - ✅ **Sandbox distant uniquement** : Tout code est exécuté dans l'environnement isolé de Google
-> - ✅ **Résultats informatifs uniquement** : Les résultats d'exécution sont utilisés exclusivement pour enrichir les rapports d'analyse
-> - ❌ **Aucune action automatique** : Les résultats ne déclenchent aucune modification de fichier, exécution de commande ou décision logique automatisée dans l'application locale
+> **Security guarantees**:
+> - ❌ **No local execution**: Aetheris NEVER runs model-generated Python code on the local machine
+> - ✅ **Remote sandbox only**: All code runs in Google's isolated environment
+> - ✅ **Informative results only**: Execution results are used exclusively to enrich analysis reports
+> - ❌ **No automatic action**: The results do not trigger any file change, command execution or automated logical decision in the local application
 >
-> **Risques résiduels** :
-> - Si le sandbox de Google Gemini était compromis (hors de notre contrôle), des résultats malveillants pourraient être inclus dans les rapports
-> - **Mitigation** : Les rapports générés doivent être revus par un humain avant toute action basée sur leur contenu
+> **Residual risks**:
+> - If the Google Gemini sandbox were compromised (beyond our control), malicious results could be included in reports
+> - **Mitigation**: Generated reports must be reviewed by a human before any action based on their content
 >
-> **CWE-94** : Improper Control of Generation of Code ('Code Injection') — Risque mitigé par confinement serveur
+> **CWE-94**: Improper Control of Generation of Code ('Code Injection') — Risk mitigated by server confinement
 
-- **Thinking/Reasoning (Raisonnement)** : Affichage du processus de raisonnement du modèle
-  - Nouvelle méthode `generate_with_thinking()`
-  - Nouvelle méthode `_call_ai_with_thinking()` dans BaseAgent
-  - Budget de tokens configurable (`thinking_budget`)
+- **Thinking/Reasoning (Reasoning)**: Shows the model's reasoning process
+  - New `generate_with_thinking()` method
+  - New `_call_ai_with_thinking()` method in BaseAgent
+  - Configurable token budget (`thinking_budget`)
 
-- **Context Caching (Cache de contexte)** : Réduction des coûts API (~50%)
-  - Nouvelle méthode `create_cache()` pour créer des caches
-  - Nouvelle méthode `generate_with_cache()` pour utiliser les caches
-  - TTL configurable (`cache_ttl_seconds`)
+- **Context Caching (Context cache)**: Reduced API costs (~50%)
+  - New `create_cache()` method to create caches
+  - New `generate_with_cache()` method to use the caches
+  - Configurable TTL (`cache_ttl_seconds`)
 
-- **Batch API (API Batch)** : Traitement en lot à coût réduit (-50%)
-  - Nouvelle méthode `create_batch_job()` pour créer des jobs batch
-  - Mode batch activable via configuration
+- **Batch API (Batch API)**: Batch processing at reduced cost (-50%)
+  - New `create_batch_job()` method to create batch jobs
+  - Batch mode can be enabled through configuration
 
-- **Function Calling (Appel de fonction)** : Appel automatique de fonctions Python
-  - Nouvelle méthode `generate_with_tools()` avec fonctions Python
-  - Support des outils personnalisés
+- **Function Calling (Function call)**: Automatic calling of Python functions
+  - New `generate_with_tools()` method with Python functions
+  - Support for custom tools
 
-- **Google Search (Recherche web intégrée)** : Grounding avec recherche web
-  - Nouvelle méthode `generate_with_search()` pour recherche en temps réel
+- **Google Search (Built-in web search)**: Grounding with web search
+  - New `generate_with_search()` method for real-time search
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Configuration** : Nouvelles options dans `AnalysisConfig`
-  - `enable_code_execution` : Activer l'exécution de code
-  - `enable_structured_outputs` : Activer les sorties structurées (défaut: true)
-  - `enable_function_calling` : Activer l'appel de fonctions
-  - `enable_thinking` : Activer le mode thinking
-  - `thinking_budget` : Budget de tokens pour le raisonnement
-  - `enable_context_caching` : Activer le cache de contexte
-  - `cache_ttl_seconds` : Durée de vie du cache API
-  - `enable_batch_mode` : Activer le mode batch
-  - `enable_google_search` : Activer la recherche Google intégrée
+- **Configuration**: New options in `AnalysisConfig`
+  - `enable_code_execution`: Enable code execution
+  - `enable_structured_outputs`: Enable structured outputs (default: true)
+  - `enable_function_calling`: Enable function calling
+  - `enable_thinking`: Enable thinking mode
+  - `thinking_budget`: Token budget for reasoning
+  - `enable_context_caching`: Enable context caching
+  - `cache_ttl_seconds`: API cache lifetime
+  - `enable_batch_mode`: Enable batch mode
+  - `enable_google_search`: Enable built-in Google search
 
-- **BaseAgent** : Nouvelles méthodes pour les fonctionnalités avancées
-  - `_call_ai_structured()` pour les sorties structurées
-  - `_call_ai_with_thinking()` pour le raisonnement visible
-  - `_call_ai_with_code_execution()` pour l'exécution de code
+- **BaseAgent**: New methods for the advanced features
+  - `_call_ai_structured()` for structured outputs
+  - `_call_ai_with_thinking()` for visible reasoning
+  - `_call_ai_with_code_execution()` for code execution
 
-- **SecurityAnalysisAgent** : Utilisation des Structured Outputs
-  - Analyse de sécurité avec schémas Pydantic validés
-  - Champs CWE et OWASP enrichis
+- **SecurityAnalysisAgent**: Uses Structured Outputs
+  - Security analysis with validated Pydantic schemas
+  - Enriched CWE and OWASP fields
 
-- **CodeAnalysisExpert** : Nouvelles méthodes avancées
-  - `analyze_file_structured()` avec Structured Outputs
-  - `analyze_with_code_execution()` pour analyses dynamiques
+- **CodeAnalysisExpert**: New advanced methods
+  - `analyze_file_structured()` with Structured Outputs
+  - `analyze_with_code_execution()` for dynamic analyses
 
-- **SecurityIssue (data_models)** : Nouveaux champs
-  - `cwe_id` : Identifiant CWE (ex: CWE-79)
-  - `owasp_category` : Catégorie OWASP (ex: A01:2021)
+- **SecurityIssue (data_models)**: New fields
+  - `cwe_id`: CWE identifier (e.g. CWE-79)
+  - `owasp_category`: OWASP category (e.g. A01:2021)
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/core/gemini_config.py` : Configuration des fonctionnalités avancées Gemini
-  - `GeminiFeatureConfig` : Configuration par requête
-  - `CodeExecutionResult` : Résultat d'exécution de code
-  - `ThinkingResult` : Résultat avec raisonnement
-  - `CacheConfig` : Configuration du cache
-  - `BatchRequest/BatchJobInfo` : Gestion des jobs batch
-  - Helpers : `supports_code_execution()`, `supports_thinking()`, etc.
+- `src/core/gemini_config.py`: Configuration of the advanced Gemini features
+  - `GeminiFeatureConfig`: Per-request configuration
+  - `CodeExecutionResult`: Code execution result
+  - `ThinkingResult`: Result with reasoning
+  - `CacheConfig`: Cache configuration
+  - `BatchRequest/BatchJobInfo`: Batch job management
+  - Helpers: `supports_code_execution()`, `supports_thinking()`, etc.
 
-- `src/models/analysis_schemas.py` : Schémas Pydantic pour Structured Outputs
-  - `Severity`, `IssueCategory` : Enums pour les issues
-  - `SecurityIssue`, `SecurityAnalysisResult` : Analyse de sécurité
-  - `CodeMetrics`, `CodeIssue`, `Dependency` : Métriques et issues
-  - `FileAnalysisResult` : Résultat complet d'analyse
-  - `ArchitecturePattern`, `LayerAnalysis`, `ArchitectureAnalysisResult` : Architecture
-  - `QualityDimension`, `QualityAssuranceResult` : Qualité
-  - `VulnerabilityInfo`, `DependencyVulnerabilityResult` : Vulnérabilités
+- `src/models/analysis_schemas.py`: Pydantic schemas for Structured Outputs
+  - `Severity`, `IssueCategory`: Enums for issues
+  - `SecurityIssue`, `SecurityAnalysisResult`: Security analysis
+  - `CodeMetrics`, `CodeIssue`, `Dependency`: Metrics and issues
+  - `FileAnalysisResult`: Complete analysis result
+  - `ArchitecturePattern`, `LayerAnalysis`, `ArchitectureAnalysisResult`: Architecture
+  - `QualityDimension`, `QualityAssuranceResult`: Quality
+  - `VulnerabilityInfo`, `DependencyVulnerabilityResult`: Vulnerabilities
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- `google-genai>=1.0.0` remplace `google-generativeai>=0.8.5`
-- `pydantic>=2.0.0` pour les schémas structurés
+- `google-genai>=1.0.0` replaces `google-generativeai>=0.8.5`
+- `pydantic>=2.0.0` for structured schemas
 
 ### 📝 Documentation
 
-- Mise à jour du README avec les nouvelles fonctionnalités Gemini
-- Exemples d'utilisation des Structured Outputs
-- Documentation des méthodes avancées
+- Updated the README with the new Gemini features
+- Usage examples for Structured Outputs
+- Documentation of the advanced methods
 
 ## [2.1.0] - 2025-01-05
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Commande `aetheris fix`** : Nouvelle commande CLI pour corriger les bugs détectés avec Claude Code
-  - Lance Claude Code dans une fenêtre séparée pour chaque bug
-  - Correction séquentielle avec confirmation utilisateur
-  - Filtrage par sévérité (`--severity critical|high|medium|low`)
-  - ~~Mode automatique (`--auto`) sans confirmations entre les bugs~~ **⚠️ DÉSACTIVÉ (voir avertissement sécurité ci-dessous)**
-  - Détection automatique et support multi-plateforme (Windows, macOS, Linux)
+- **`aetheris fix` command**: New CLI command to fix detected bugs with Claude Code
+  - Launches Claude Code in a separate window for each bug
+  - Sequential fixing with user confirmation
+  - Filtering by severity (`--severity critical|high|medium|low`)
+  - ~~Automatic mode (`--auto`) without confirmations between bugs~~ **⚠️ DISABLED (see the security warning below)**
+  - Automatic detection and cross-platform support (Windows, macOS, Linux)
 
-> **⚠️ AVERTISSEMENT DE SÉCURITÉ CRITIQUE**
+> **⚠️ CRITICAL SECURITY WARNING**
 >
-> Le mode `--auto` est **DÉSACTIVÉ par défaut** depuis v2.5.8 en raison d'un risque de sécurité critique :
+> The `--auto` mode is **DISABLED by default** since v2.5.8 because of a critical security risk:
 >
-> - **Risque** : Injection de prompt (Prompt Injection) - Un attaquant peut insérer des instructions malveillantes dans le code analysé pour forcer l'agent IA à générer et exécuter du code destructeur ou exfiltrer des données.
-> - **Vecteur** : Combinaison du mode `--auto` avec l'exécution en arrière-plan de Claude Code (v2.2.7).
-> - **Mitigation** :
->   - Le mode `--auto` requiert maintenant le flag explicite `--i-accept-security-risks`
->   - Validation humaine obligatoire par défaut pour toute modification de fichier
->   - Utilisez `--auto` uniquement dans des environnements sandboxés/éphémères (CI, containers)
-> - **CWE-94** : Improper Control of Generation of Code ('Code Injection')
-> - **OWASP** : LLM01:2023 - Prompt Injection
+> - **Risk**: Prompt injection (Prompt Injection) - An attacker can insert malicious instructions into the analyzed code to force the AI agent to generate and run destructive code or exfiltrate data.
+> - **Vector**: Combination of the `--auto` mode with background execution of Claude Code (v2.2.7).
+> - **Mitigation**:
+>   - The `--auto` mode now requires the explicit flag `--i-accept-security-risks`
+>   - Human validation mandatory by default for any file change
+>   - Use `--auto` only in sandboxed/ephemeral environments (CI, containers)
+> - **CWE-94**: Improper Control of Generation of Code ('Code Injection')
+> - **OWASP**: LLM01:2023 - Prompt Injection
 
-- **Extraction des exports** : Analyse des exports de chaque fichier pour comprendre les relations
-  - Support TypeScript/JavaScript (export default, export {}, export function/class)
-  - Support Python (__all__, fonctions/classes publiques)
-  - Support Dart (export, classes/fonctions publiques)
+- **Export extraction**: Analyzes the exports of each file to understand relationships
+  - TypeScript/JavaScript support (export default, export {}, export function/class)
+  - Python support (__all__, public functions/classes)
+  - Dart support (export, public classes/functions)
 
-- **Graphe de dépendances inverse** : Savoir "qui dépend de ce fichier"
-  - Construction automatique du graphe inverse
-  - Méthode `get_dependents()` pour trouver les fichiers impactés
-  - Profondeur configurable
+- **Reverse dependency graph**: Know "who depends on this file"
+  - Automatic construction of the reverse graph
+  - `get_dependents()` method to find the impacted files
+  - Configurable depth
 
-- **Analyse d'impact des bugs** : Calcul automatique des fichiers impactés par chaque bug
-  - IDs de bugs uniques au format `BUG-XXXXXXXX`
-  - Extraction des bugs depuis les analyses (sécurité, risques, incohérences)
-  - Cache des bugs dans `.bugs_cache.json`
+- **Bug impact analysis**: Automatic computation of the files impacted by each bug
+  - Unique bug IDs in the `BUG-XXXXXXXX` format
+  - Extraction of bugs from the analyses (security, risks, inconsistencies)
+  - Bug cache in `.bugs_cache.json`
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Orchestrateur** : Ajout de 3 nouveaux stages de workflow
-  - `EXPORT_ANALYSIS` : Extraction des exports
-  - `REVERSE_DEPENDENCY` : Construction du graphe inverse
-  - `IMPACT_ANALYSIS` : Analyse d'impact des bugs
+- **Orchestrator**: Added 3 new workflow stages
+  - `EXPORT_ANALYSIS`: Export extraction
+  - `REVERSE_DEPENDENCY`: Construction of the reverse graph
+  - `IMPACT_ANALYSIS`: Bug impact analysis
 
-- **Configuration** : Nouvelles options
-  - `enable_export_analysis` : Activer l'extraction des exports
-  - `enable_reverse_dependency` : Activer le graphe de dépendances inverses
-  - `enable_impact_analysis` : Activer l'analyse d'impact
-  - `max_impact_depth` : Profondeur maximale pour l'analyse d'impact
-  - `enable_claude_code_fix` : Activer l'intégration Claude Code
-  - `fix_severity_threshold` : Seuil de sévérité minimale pour les corrections
+- **Configuration**: New options
+  - `enable_export_analysis`: Enable export extraction
+  - `enable_reverse_dependency`: Enable the reverse dependency graph
+  - `enable_impact_analysis`: Enable impact analysis
+  - `max_impact_depth`: Maximum depth for impact analysis
+  - `enable_claude_code_fix`: Enable the Claude Code integration
+  - `fix_severity_threshold`: Minimum severity threshold for fixes
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/services/export_analyzer.py` : Extraction des exports multi-langage
-- `src/services/impact_analyzer.py` : Analyse d'impact des bugs
-- `src/services/claude_code_integration.py` : Intégration avec Claude Code CLI
+- `src/services/export_analyzer.py`: Multi-language export extraction
+- `src/services/impact_analyzer.py`: Bug impact analysis
+- `src/services/claude_code_integration.py`: Integration with the Claude Code CLI
 
 ### 📝 Documentation
 
-- Mise à jour du README avec documentation complète de `aetheris fix`
-- Mise à jour de `docs/PLUGINS.md` avec les nouveaux hooks
-- Exemples d'utilisation des nouveaux stages
+- Updated the README with full documentation of `aetheris fix`
+- Updated `docs/PLUGINS.md` with the new hooks
+- Usage examples for the new stages
 
 ## [2.0.1] - 2025-01-04
 
-### 🔧 Corrections
+### 🔧 Fixed
 
-- **Migration de dépendance** : Remplacement de `duckduckgo-search` par `ddgs` (package renommé)
-- **Correction modèle Gemini** : Changement du modèle par défaut de `gemini-1.5-flash` vers `gemini-1.5-pro` pour compatibilité avec l'API v1beta
-- **Mise à jour dépendances** : `google-generativeai>=0.8.5` pour meilleur support des modèles récents
+- **Dependency migration**: Replaced `duckduckgo-search` with `ddgs` (renamed package)
+- **Gemini model fix**: Changed the default model from `gemini-1.5-flash` to `gemini-1.5-pro` for compatibility with the v1beta API
+- **Dependency update**: `google-generativeai>=0.8.5` for better support of recent models
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- `ddgs>=1.0.0` remplace `duckduckgo-search>=6.0.0`
-- `google-generativeai>=0.8.5` (au lieu de >=0.8.0)
+- `ddgs>=1.0.0` replaces `duckduckgo-search>=6.0.0`
+- `google-generativeai>=0.8.5` (instead of >=0.8.0)
 
 ## [2.0.0] - 2025-01-04
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Orchestrateur dédié** : Système d'orchestration séparé pour une meilleure maintenabilité et testabilité
-- **Système de cache** : Cache basé sur git SHA + timestamp pour réduire les coûts API de 60-80%
-- **Parallélisation intelligente** : Analyse des fichiers indépendants en parallèle basée sur le graphe de dépendances
-- **Système de priorités** : Priorisation automatique des fichiers modifiés dans les PR (HIGH) et leurs dépendances (MEDIUM)
-- **Métriques et monitoring** : Collecte complète de métriques de performance avec export JSON
-- **Analyse incrémentale améliorée** : Détection automatique des fichiers dépendants avec profondeur configurable
-- **Gestion d'erreurs améliorée** : Circuit breaker et backoff exponentiel pour une meilleure résilience
+- **Dedicated orchestrator**: Separate orchestration system for better maintainability and testability
+- **Cache system**: Cache based on git SHA + timestamp to reduce API costs by 60-80%
+- **Smart parallelization**: Parallel analysis of independent files based on the dependency graph
+- **Priority system**: Automatic prioritization of files modified in PRs (HIGH) and their dependencies (MEDIUM)
+- **Metrics and monitoring**: Full collection of performance metrics with JSON export
+- **Improved incremental analysis**: Automatic detection of dependent files with configurable depth
+- **Improved error handling**: Circuit breaker and exponential backoff for better resilience
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Architecture** : Refactorisation de `CodeAnalyzer` pour utiliser un orchestrateur interne
-- **Workflow** : Système de workflow avec étapes, dépendances et hooks
-- **Configuration** : Nouvelles options (`enable_cache`, `cache_ttl_days`, `analyze_dependent_files`, `max_dependency_depth`, `enable_metrics`, `enable_priority_analysis`)
-- **BaseAgent** : Intégration du circuit breaker pour éviter les appels répétés en cas d'erreur
-- **Orchestrateur** : Support des hooks pour extensibilité et collecte de métriques
+- **Architecture**: Refactored `CodeAnalyzer` to use an internal orchestrator
+- **Workflow**: Workflow system with stages, dependencies and hooks
+- **Configuration**: New options (`enable_cache`, `cache_ttl_days`, `analyze_dependent_files`, `max_dependency_depth`, `enable_metrics`, `enable_priority_analysis`)
+- **BaseAgent**: Integrated the circuit breaker to avoid repeated calls in case of error
+- **Orchestrator**: Hook support for extensibility and metrics collection
 
-### 📦 Nouveaux modules
+### 📦 New modules
 
-- `src/core/orchestrator.py` : Orchestrateur principal avec système de workflow
-- `src/core/cache.py` : Système de cache avec stockage disque
-- `src/core/error_handler.py` : Gestion d'erreurs avec circuit breaker
-- `src/core/parallel_analyzer.py` : Parallélisation intelligente basée sur dépendances
-- `src/core/priority_manager.py` : Gestionnaire de priorités pour PR reviews
-- `src/core/metrics.py` : Collecteur de métriques de performance
+- `src/core/orchestrator.py`: Main orchestrator with workflow system
+- `src/core/cache.py`: Cache system with disk storage
+- `src/core/error_handler.py`: Error handling with circuit breaker
+- `src/core/parallel_analyzer.py`: Smart parallelization based on dependencies
+- `src/core/priority_manager.py`: Priority manager for PR reviews
+- `src/core/metrics.py`: Performance metrics collector
 
 ### 📝 Documentation
 
-- Documentation complète du système de plugins/hooks dans `docs/PLUGINS.md`
-- Exemples d'utilisation et guide pour créer des plugins personnalisés
+- Full documentation of the plugin/hook system in `docs/PLUGINS.md`
+- Usage examples and a guide to creating custom plugins
 
-### 🔄 Compatibilité
+### 🔄 Compatibility
 
-- **Backward compatible** : L'API publique de `CodeAnalyzer` reste inchangée
-- Les nouvelles fonctionnalités sont activées par défaut mais peuvent être désactivées via configuration
+- **Backward compatible**: The public API of `CodeAnalyzer` remains unchanged
+- The new features are enabled by default but can be disabled through configuration
 
 ## [1.1.0] - 2025-01-03
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Affichage du reasoning** : Possibilité d'afficher le processus de raisonnement des modèles AI (si disponible)
-- **Support OpenAI o1** : Support du reasoning pour les modèles o1-preview et o1-mini d'OpenAI
-- **Panneau de reasoning** : Affichage du reasoning dans un panneau Rich dédié avec syntax highlighting
+- **Reasoning display**: Option to display the reasoning process of AI models (if available)
+- **OpenAI o1 support**: Reasoning support for OpenAI's o1-preview and o1-mini models
+- **Reasoning panel**: Reasoning displayed in a dedicated Rich panel with syntax highlighting
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **AIProvider** : Ajout de la méthode `generate_content_with_reasoning()` pour récupérer le reasoning
-- **BaseAgent** : Ajout de `_call_ai_with_reasoning()` pour utiliser le reasoning si activé
-- **Configuration** : Ajout de l'option `show_reasoning` dans `AnalysisConfig`
-- **Agents** : Passage de `progress_manager` aux agents pour afficher le reasoning
+- **AIProvider**: Added the `generate_content_with_reasoning()` method to retrieve the reasoning
+- **BaseAgent**: Added `_call_ai_with_reasoning()` to use reasoning if enabled
+- **Configuration**: Added the `show_reasoning` option in `AnalysisConfig`
+- **Agents**: Passing `progress_manager` to the agents to display the reasoning
 
 ### 📝 Documentation
 
-- Mise à jour du README avec explication du reasoning
-- Ajout de la variable d'environnement `SHOW_REASONING` dans la documentation
+- Updated the README with an explanation of reasoning
+- Added the `SHOW_REASONING` environment variable to the documentation
 
 ## [1.0.9] - 2025-01-02
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Barre de progression moderne** : Ajout d'une barre de progression interactive avec Rich pour un suivi visuel clair de l'analyse
-- **Affichage en temps réel** : Progression détaillée pour chaque étape (scan, analyse, rapports)
-- **Statistiques visuelles** : Affichage du temps écoulé, temps restant et pourcentage de progression
+- **Modern progress bar**: Added an interactive progress bar with Rich for clear visual tracking of the analysis
+- **Real-time display**: Detailed progress for each step (scan, analysis, reports)
+- **Visual statistics**: Shows elapsed time, remaining time and progress percentage
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **CodeAnalyzer** : Intégration de `ProgressManager` pour remplacer les logs simples par des barres de progression
-- **Points d'entrée** : `main.py` et `src/cli.py` créent automatiquement un `ProgressManager` si le terminal le supporte
-- **Fallback automatique** : Si Rich n'est pas disponible ou si on n'est pas dans un terminal interactif, le système utilise les logs simples
+- **CodeAnalyzer**: Integrated `ProgressManager` to replace simple logs with progress bars
+- **Entry points**: `main.py` and `src/cli.py` automatically create a `ProgressManager` if the terminal supports it
+- **Automatic fallback**: If Rich is not available or if not in an interactive terminal, the system uses simple logs
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- Ajout de `rich>=13.0.0` pour les barres de progression modernes
+- Added `rich>=13.0.0` for modern progress bars
 
 ### 📝 Documentation
 
-- Mise à jour du README avec description de la barre de progression
+- Updated the README with a description of the progress bar
 
 ## [1.0.8] - 2025-01-01
 
-### ✨ Nouvelles fonctionnalités
+### ✨ New features
 
-- **Support multi-fournisseurs AI** : Ajout du support pour OpenAI, Claude (Anthropic) et Gemini
-- **Choix du modèle** : Possibilité de choisir le modèle AI selon le fournisseur sélectionné
-- **Abstraction des providers** : Architecture modulaire permettant d'ajouter facilement de nouveaux fournisseurs AI
-- **Documentation des coûts** : Ajout d'un tableau détaillé des coûts d'analyse dans le README
-- **Modèles à jour** : Mise à jour avec les derniers modèles disponibles (Gemini 2.5 Pro, GPT-4o, Claude 3.5 Sonnet)
+- **Multi-provider AI support**: Added support for OpenAI, Claude (Anthropic) and Gemini
+- **Model choice**: Option to choose the AI model according to the selected provider
+- **Provider abstraction**: Modular architecture that makes it easy to add new AI providers
+- **Cost documentation**: Added a detailed table of analysis costs in the README
+- **Up-to-date models**: Updated with the latest available models (Gemini 2.5 Pro, GPT-4o, Claude 3.5 Sonnet)
 
-### 🔧 Modifications
+### 🔧 Changed
 
-- **Configuration** : Remplacement de `gemini_api_key` et `gemini_model` par `ai_api_key` et `ai_model` génériques
-- **Variables d'environnement** : Ajout de `AI_PROVIDER` pour choisir le fournisseur (gemini, openai, claude)
-- **BaseAgent** : Refactorisation pour utiliser l'abstraction `AIProvider` au lieu de Gemini directement
-- **CodeGenerator** : Adaptation pour utiliser l'abstraction `AIProvider`
+- **Configuration**: Replaced `gemini_api_key` and `gemini_model` with generic `ai_api_key` and `ai_model`
+- **Environment variables**: Added `AI_PROVIDER` to choose the provider (gemini, openai, claude)
+- **BaseAgent**: Refactored to use the `AIProvider` abstraction instead of Gemini directly
+- **CodeGenerator**: Adapted to use the `AIProvider` abstraction
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- Ajout de `openai>=1.0.0` pour le support OpenAI
-- Ajout de `anthropic>=0.25.0` pour le support Claude
+- Added `openai>=1.0.0` for OpenAI support
+- Added `anthropic>=0.25.0` for Claude support
 
 ### 📝 Documentation
 
-- Ajout de la section "Choix du fournisseur AI" dans le README
-- Ajout du tableau des modèles supportés par fournisseur
-- Ajout de la section "Coûts d'analyse" avec estimations pour différents scénarios
-- Mise à jour des instructions de configuration pour les différents fournisseurs
+- Added the "AI provider choice" section in the README
+- Added the table of models supported per provider
+- Added the "Analysis costs" section with estimates for different scenarios
+- Updated the configuration instructions for the different providers
 
-### 🔄 Compatibilité
+### 🔄 Compatibility
 
-- **Breaking change** : Les variables `GEMINI_API_KEY` et `GEMINI_MODEL` sont remplacées par `AI_PROVIDER`, `AI_API_KEY` (selon provider) et `AI_MODEL`
-- Pour la rétrocompatibilité, si `AI_PROVIDER` n'est pas défini, le système utilise Gemini par défaut
+- **Breaking change**: The `GEMINI_API_KEY` and `GEMINI_MODEL` variables are replaced by `AI_PROVIDER`, `AI_API_KEY` (depending on the provider) and `AI_MODEL`
+- For backward compatibility, if `AI_PROVIDER` is not set, the system uses Gemini by default
 
 ## [1.0.7] - 2024-11-21
 
-### 🔧 Corrections et améliorations
+### 🔧 Fixes and improvements
 
-- **Dépendance obligatoire** : `ddgs` (anciennement `duckduckgo-search`) est maintenant une dépendance obligatoire au lieu d'optionnelle
-- **Simplification du code** : Suppression des vérifications conditionnelles pour `ddgs` dans tout le codebase
-- **Amélioration des imports** : Simplification des imports dans `main.py` et `src/cli.py` avec gestion d'erreur unifiée
-- **Suppression des avertissements inutiles** : L'avertissement pour `ddgs` ne s'affiche plus si la recherche web est désactivée dans la configuration
+- **Required dependency**: `ddgs` (formerly `duckduckgo-search`) is now a required dependency instead of an optional one
+- **Code simplification**: Removed the conditional checks for `ddgs` across the whole codebase
+- **Import improvements**: Simplified imports in `main.py` and `src/cli.py` with unified error handling
+- **Removal of unnecessary warnings**: The warning for `ddgs` no longer appears if web search is disabled in the configuration
 
-### 📦 Dépendances
+### 📦 Dependencies
 
-- `ddgs>=1.0.0` (anciennement `duckduckgo-search>=6.0.0`) déplacé des dépendances optionnelles vers les dépendances principales dans `pyproject.toml` et `requirements.txt`
+- `ddgs>=1.0.0` (formerly `duckduckgo-search>=6.0.0`) moved from optional dependencies to main dependencies in `pyproject.toml` and `requirements.txt`
 
 ### 📝 Documentation
 
-- Mise à jour du README pour indiquer que `ddgs` est une dépendance obligatoire
+- Updated the README to state that `ddgs` is a required dependency
 
 ## [1.0.6] - 2024-11-21
 
-### 🔧 Corrections et améliorations
+### 🔧 Fixes and improvements
 
-- **Workflows manuels uniquement** : Les workflows `code-review.yml` et `run-aetheris.yml` ne s'exécutent maintenant que manuellement
-- **Installation PyPI** : Le workflow `run-aetheris.yml` utilise maintenant PyPI au lieu de GitHub Packages
-- **Documentation** : Mise à jour complète de README, CHANGELOG, .gitignore, .gitattributes et scripts
-- **Correction URLs** : Correction des URLs du repository dans pyproject.toml
-- **Amélioration .gitignore** : Ajout des fichiers de packaging Python (build/, dist/, \*.egg-info, etc.)
-- **Amélioration .gitattributes** : Ajout des règles de fin de ligne pour différents types de fichiers
+- **Manual workflows only**: The `code-review.yml` and `run-aetheris.yml` workflows now run only manually
+- **PyPI installation**: The `run-aetheris.yml` workflow now uses PyPI instead of GitHub Packages
+- **Documentation**: Full update of README, CHANGELOG, .gitignore, .gitattributes and scripts
+- **URL fix**: Fixed the repository URLs in pyproject.toml
+- **.gitignore improvement**: Added Python packaging files (build/, dist/, \*.egg-info, etc.)
+- **.gitattributes improvement**: Added line ending rules for different file types
 
 ### 📝 Documentation
 
-- Mise à jour du README avec les liens PyPI et repository GitHub
-- Documentation améliorée des scripts utilitaires
-- CHANGELOG mis à jour avec toutes les versions
+- Updated the README with the PyPI and GitHub repository links
+- Improved documentation of the utility scripts
+- CHANGELOG updated with all versions
 
 ## [1.0.5] - 2024-11-21
 
-### 🚀 Publication sur PyPI
+### 🚀 Publication on PyPI
 
-- **Publication sur PyPI** : Le package est maintenant disponible sur PyPI (Python Package Index)
-- **Installation simplifiée** : Plus besoin de `--extra-index-url`, installez simplement avec `pip install adryserage-aetheris`
-- Correction du workflow de publication (suppression de GitHub Packages avec URL incorrecte)
-- Workflow GitHub Actions mis à jour pour publier uniquement sur PyPI
+- **Publication on PyPI**: The package is now available on PyPI (Python Package Index)
+- **Simplified installation**: No more need for `--extra-index-url`, simply install with `pip install adryserage-aetheris`
+- Fixed the publication workflow (removed GitHub Packages with an incorrect URL)
+- GitHub Actions workflow updated to publish only to PyPI
 
 ### 📦 Package
 
-- Nom du package : `adryserage-aetheris`
-- Commande CLI : `aetheris` (inchangée)
-- Installation : `pip install adryserage-aetheris` (depuis PyPI)
+- Package name: `adryserage-aetheris`
+- CLI command: `aetheris` (unchanged)
+- Installation: `pip install adryserage-aetheris` (from PyPI)
 
 ## [1.0.4] - 2024-11-21
 
-### 🔧 Corrections
+### 🔧 Fixed
 
-- Ajout du support PyPI dans le workflow de publication
-- Configuration du token PyPI comme secret GitHub
-- Mise à jour des workflows avec les dernières versions des actions GitHub (checkout@v4, setup-python@v5)
+- Added PyPI support in the publication workflow
+- Configured the PyPI token as a GitHub secret
+- Updated the workflows with the latest versions of the GitHub actions (checkout@v4, setup-python@v5)
 
 ## [1.0.3] - 2024-11-21
 
 ### 🚀 Publication
 
-- Renommage du package Python en `adryserage-aetheris` pour publication
-- Configuration complète du package avec `pyproject.toml`
-- Ajout de la commande CLI `aetheris` avec sous-commandes (`aetheris analysis`)
-- Workflow GitHub Actions pour publication automatique lors des tags de version
-- Documentation mise à jour avec instructions d'installation
+- Renamed the Python package to `adryserage-aetheris` for publication
+- Full package configuration with `pyproject.toml`
+- Added the `aetheris` CLI command with subcommands (`aetheris analysis`)
+- GitHub Actions workflow for automatic publication on version tags
+- Documentation updated with installation instructions
 
 ## [1.0.2] - 2024-11-21
 
-### 🔧 Corrections
+### 🔧 Fixed
 
-- Correction de la commande `gh pr diff` qui utilisait des flags invalides (`--json` et `--jq` non supportés)
-- Remplacement par `gh pr view` avec filtrage approprié pour exclure les fichiers supprimés
-- Alignement du comportement entre les modes PR et commit pour exclure les fichiers supprimés (cohérence avec `git diff --diff-filter=ACMR`)
+- Fixed the `gh pr diff` command, which used invalid flags (`--json` and `--jq` not supported)
+- Replaced it with `gh pr view` with appropriate filtering to exclude deleted files
+- Aligned the behavior between PR and commit modes to exclude deleted files (consistent with `git diff --diff-filter=ACMR`)
 
 ## [1.0.1] - 2024-11-21
 
-### 🔧 Corrections
+### 🔧 Fixed
 
-- Correction du workflow GitHub Actions pour utiliser `gh pr view` au lieu de `gh pr diff` pour récupérer les fichiers modifiés dans les pull requests
+- Fixed the GitHub Actions workflow to use `gh pr view` instead of `gh pr diff` to retrieve the modified files in pull requests
 
 ## [1.0.0] - 2024-11-21
 
-### ✨ Fonctionnalités
+### ✨ Features
 
-- Ajout du support pour analyser uniquement les fichiers modifiés dans le Code Analyzer
-- Support des analyses ciblées pour les Pull Requests et commits
-- Mode `--changed-files-only` avec support des fichiers spécifiés via arguments ou variables d'environnement
-- Support du numéro de PR pour enrichir les rapports d'analyse
+- Added support for analyzing only modified files in the Code Analyzer
+- Support for targeted analyses for Pull Requests and commits
+- `--changed-files-only` mode with support for files specified through arguments or environment variables
+- Support for the PR number to enrich analysis reports
 
 ### 📚 Documentation
 
-- Documentation complète du système dans le README.md
-- Instructions d'installation et de configuration détaillées
-- Guide d'utilisation avec exemples
-- Documentation des agents d'analyse et de leurs fonctionnalités
+- Full documentation of the system in README.md
+- Detailed installation and configuration instructions
+- User guide with examples
+- Documentation of the analysis agents and their features
 
 ### 🏗️ Infrastructure
 
-- Workflow GitHub Actions pour l'analyse automatique de code
-- Support des analyses complètes et ciblées
-- Génération automatique de rapports en tant qu'artifacts GitHub
+- GitHub Actions workflow for automatic code analysis
+- Support for full and targeted analyses
+- Automatic generation of reports as GitHub artifacts
 
-### 🎉 Version initiale
+### 🎉 Initial release
 
-- Système d'analyse de code multi-agents avec 6 agents spécialisés :
+- Multi-agent code analysis system with 6 specialized agents:
   - Code Analysis Expert (CAE)
   - Architect Analysis Agent (AAA)
   - Security Analysis Agent (SSA)
   - Code Metrics Agent (CMA)
   - Dependency Vulnerability Agent (DVA)
   - Quality Assurance Agent (QAA)
-- Support de multiples langages de programmation
-- Analyse des vulnérabilités via l'API OSV
-- Génération de rapports détaillés en Markdown
-- Configuration flexible via variables d'environnement
+- Support for multiple programming languages
+- Vulnerability analysis through the OSV API
+- Generation of detailed Markdown reports
+- Flexible configuration through environment variables
 
 [Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.2...HEAD
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2

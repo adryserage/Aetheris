@@ -1,0 +1,97 @@
+# Installation
+
+Aetheris tourne en local avec [`uvx`](https://docs.astral.sh/uv/), fourni avec uv. Il n'y a aucun compte à créer ni aucune clé d'API à régler. Le paquet demande Python 3.13 ou plus récent, que `uvx` télécharge si votre machine ne l'a pas.
+
+## Installation automatique
+
+```bash
+uvx --from adryserage-aetheris aetheris install
+```
+
+La commande ajoute le serveur à chaque client pris en charge qu'elle trouve : Claude Code, Cursor et Claude Desktop. Redémarrez ensuite le client, puis demandez-lui : « relis mes changements avec Aetheris ».
+
+| Option | Effet |
+| --- | --- |
+| `--client <id>` | Installe dans un seul client : `claude-code`, `cursor` ou `claude-desktop`. La valeur par défaut est `all`, soit tous les clients trouvés sur la machine. |
+| `--project` | Écrit la configuration du dossier courant au lieu de votre configuration personnelle. Claude Code utilise sa portée projet et Cursor `.cursor/mcp.json`. Claude Desktop n'a pas de fichier par projet : il est ignoré. |
+
+Retirez le serveur avec les mêmes options :
+
+```bash
+uvx --from adryserage-aetheris aetheris uninstall
+```
+
+Ce que reçoit chaque client :
+
+- Claude Code : l'installateur lance `claude mcp add` (portée `user`, ou `project` avec `--project`). Si la commande `claude` n'est pas dans votre chemin, il affiche la commande à lancer vous-même.
+- Cursor : une entrée `aetheris` dans `~/.cursor/mcp.json`, ou dans `.cursor/mcp.json` avec `--project`.
+- Claude Desktop : une entrée `aetheris` dans `claude_desktop_config.json` (`~/Library/Application Support/Claude/` sur macOS, `%APPDATA%\Claude\` sur Windows, `~/.config/Claude/` sur Linux).
+
+L'installateur ajoute ou retire seulement l'entrée `aetheris`. Il laisse le reste du fichier tel quel et ne réécrit jamais un fichier qu'il ne peut pas lire comme du JSON. Il enregistre le chemin absolu de `uvx` quand il le trouve, car les applications de bureau démarrent souvent sans le chemin de votre terminal.
+
+## Installation à la main
+
+### Claude Code
+
+```bash
+claude mcp add aetheris -- uvx adryserage-aetheris
+```
+
+Ajoutez `--scope project` pour partager le serveur avec le projet, ou `--scope user` pour l'avoir dans tous vos projets.
+
+### Cursor
+
+Ajoutez ceci à `.cursor/mcp.json` dans votre projet, ou à `~/.cursor/mcp.json` :
+
+```json
+{
+  "mcpServers": {
+    "aetheris": {
+      "command": "uvx",
+      "args": ["adryserage-aetheris"]
+    }
+  }
+}
+```
+
+### Autres clients MCP
+
+Lancez `uvx adryserage-aetheris` comme serveur stdio. Quand le paquet est installé, `aetheris serve` et `python -m aetheris` lancent le même serveur.
+
+Pour une instance partagée en HTTP, voir [Mode hébergé](hosted.md).
+
+## Choisir le dossier du projet
+
+Le serveur lit les fichiers d'un seul dossier, la racine du projet. Par défaut, c'est le dossier où le client le lance. Réglez `AETHERIS_ROOT` pour en choisir un autre. Chaque chemin que l'assistant passe à un outil est cherché dans cette racine, et un chemin qui en sort est refusé. Pour relire un worktree git du projet rangé ailleurs, l'assistant passe son dossier principal dans `root`.
+
+Dans un client configuré en JSON, ajoutez une table `env` à l'entrée :
+
+```json
+{
+  "mcpServers": {
+    "aetheris": {
+      "command": "uvx",
+      "args": ["adryserage-aetheris"],
+      "env": { "AETHERIS_ROOT": "/path/to/project" }
+    }
+  }
+}
+```
+
+## Lancer un clone local
+
+Pour essayer un clone du dépôt, donnez son dossier à `uvx` avec `--from` :
+
+```bash
+uvx --from /path/to/aetheris aetheris install
+```
+
+L'entrée que `install` enregistre nomme toujours le paquet publié. Pour qu'un client lance votre clone, configurez-le à la main avec la commande `uvx --from /path/to/aetheris adryserage-aetheris` :
+
+```bash
+claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
+```
+
+## Vérifier que tout marche
+
+Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose six outils, décrits dans [Outils](tools.md).

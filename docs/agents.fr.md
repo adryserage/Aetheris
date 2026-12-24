@@ -1,0 +1,80 @@
+# Agents
+
+Un agent est un groupe de règles de revue, avec les contrôles déterministes qui vont avec. Il y en a 10. `get_rules` rend les règles d'un agent, `run_checks` lance ses contrôles, et `plan_review` choisit les agents à lancer. Le texte complet des règles est dans la [référence des règles](rules/index.md) (en anglais).
+
+Un contrôle parcourt du texte et rend des résultats avec l'identifiant de la règle concernée. Les contrôles sont des heuristiques : votre assistant confirme chaque résultat en lisant le code. Une règle sans contrôle, et un agent sans contrôle, sont relus par l'assistant qui lit les fichiers.
+
+| Agent | Règles | Contrôles | Playbooks |
+| --- | --- | --- | --- |
+| [`security`](rules/security.md) | 29 | `secret_scan`, `security_patterns`, `hidden_git_repository` | 6 |
+| [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
+| [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
+| [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
+| [`dependency`](rules/dependency.md) | 12 | `manifest_parse`, `osv_lookup` | 1 |
+| [`qa_synthesis`](rules/qa_synthesis.md) | 14 | aucun | 2 |
+| [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
+| [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
+| [`api_contract`](rules/api_contract.md) | 15 | `api_patterns`, `orphan_endpoints` | 1 |
+| [`data_privacy`](rules/data_privacy.md) | 15 | `pii_patterns` | 1 |
+
+## Ce que signale chaque contrôle
+
+Le message de chaque résultat commence par un nom. Quand une règle est indiquée, le résultat porte son identifiant.
+
+| Agent et contrôle | Noms des résultats (règle) |
+| --- | --- |
+| `security` / `secret_scan` | Clés et jetons de fournisseurs, en-têtes de clé privée et secrets semblables (SEC-005). Les valeurs sont masquées. Les correspondances sûres sont `critical`, les autres `medium`, dans tous les fichiers, tests et doc compris. Les valeurs d'exemple documentées, comme les clés AWS qui finissent par `EXAMPLE`, ne sont pas signalées |
+| `security` / `security_patterns` | `sql_injection` (SEC-001, pas signalé pour une f-string Python qui n'insère que des constantes de module), `xss` (SEC-003, JavaScript et TypeScript seulement), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
+| `security` / `hidden_git_repository` | Un dossier qui ne s'appelle pas `.git` mais qui en a la forme (SEC-029). git lancé dedans obéit à sa configuration. `critical` quand il a un hook actif ou un réglage qui n'est pas connu comme sans danger, `medium` sinon. Regarde tous les dossiers du projet, même ceux que `.gitignore` exclut, quel que soit `paths`, et ne lance jamais git. En mode hébergé, il ne voit que les fichiers envoyés |
+| `architecture` / `circular_imports` | `circular_imports` (ARC-001) pour Python, JavaScript et TypeScript |
+| `code_quality` / `metric_thresholds` | `complexity` (CQ-004, au-dessus de 15), `nesting` (CQ-005, au-dessus de 4), `function_length` (CQ-006, au-dessus de 80 lignes) |
+| `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocs de 5 lignes ou plus répétés dans un même fichier |
+| `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
+| `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste illisible |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev) |
+| `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
+| `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
+| `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
+| `api_contract` / `orphan_endpoints` | `orphan_endpoint` et `orphan_call` (API-002) : une route qu'aucun fichier contrôlé n'appelle, ou un appel qui ne correspond à aucune route |
+| `data_privacy` / `pii_patterns` | `ssn`, `email_literal` et `credit_card` (PRIV-002), `pii_logging` (PRIV-001), `insecure_storage` (PRIV-005), `tracking_without_consent_check` (PRIV-007), `data_retention` (PRIV-008) |
+
+Dans un fichier de test (un dossier `tests/`, `test/`, `__tests__/`, `fixtures/` ou `testdata/`, `conftest.py`, ou un nom comme `test_*.py`, `*_test.go`, `*_spec.rb`, `*.spec.ts`, `UserTest.java`), les résultats de `security_patterns`, `type_patterns`, `performance_patterns` et `api_patterns` passent en `info` et finissent par `(test file)`, car les données de test contiennent exprès du code dangereux. Les secrets et les données personnelles y gardent leur gravité : commités dans un test, ils fuient quand même.
+
+`secret_scan`, `security_patterns`, `type_patterns` et `pii_patterns` ignorent les lignes de plus de 2 000 caractères. Les trois derniers ignorent aussi les lignes de commentaire et signalent chaque motif 20 fois au plus par fichier. La recherche `credit_card` n'a aucune de ces limites.
+
+Certains contrôles ne voient que les fichiers que vous donnez. `circular_imports` et `orphan_endpoints` ont besoin des fichiers qui s'importent ou s'appellent entre eux : lancez-les sur un dossier ou sur le dépôt entier, pas sur un seul fichier.
+
+`osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, pas les fichiers de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Toute autre plage est ignorée.
+
+## Quels playbooks s'appliquent
+
+Un playbook est une méthode de revue qu'un agent peut suivre. `get_rules` liste les playbooks d'un agent. `plan_review` va plus loin et dit lesquels conviennent à la revue en cours.
+
+| Agent | Playbooks |
+| --- | --- |
+| `security` | `agentic-actions-auditor`, `differential-review`, `fp-check`, `insecure-defaults`, `sharp-edges`, `variant-analysis` |
+| `qa_synthesis` | `fp-check`, `vulnerability-triage-brocards` |
+| `dependency` | `vulnerability-triage-brocards` |
+| `api_contract` | `sharp-edges` |
+| `data_privacy` | `insecure-defaults` |
+
+`plan_review` envoie l'agent `security` vers `differential-review` quand la revue porte sur un diff, et vers `agentic-actions-auditor` quand des fichiers de `.github/workflows/` sont à relire. Il envoie `qa_synthesis` vers `fp-check` et `vulnerability-triage-brocards`. Voir [Playbooks](playbooks.md).
+
+## Préréglages
+
+Un préréglage est un ensemble d'agents qui a un nom. Donnez ce nom à `plan_review` dans `preset`.
+
+| Préréglage | Agents |
+| --- | --- |
+| `full` | Les 10 |
+| `core` | `code_quality`, `architecture`, `security`, `metrics`, `dependency`, `qa_synthesis` |
+| `security-audit` | `security`, `data_privacy`, `dependency`, `qa_synthesis` |
+| `performance-review` | `performance`, `metrics`, `architecture`, `qa_synthesis` |
+| `quick-scan` | `code_quality`, `security`, `qa_synthesis` |
+| `compliance-gdpr`, `compliance-hipaa`, `compliance-pci` | `data_privacy`, `qa_synthesis` |
+| `type-safety` | `type_safety`, `code_quality`, `qa_synthesis` |
+| `api-review` | `api_contract`, `security`, `qa_synthesis` |
+
+## Langages
+
+Le langage d'un fichier vient de son extension : Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, Dart, C#, PHP, Ruby, Swift, C et C++. Dans une page HTML, seuls les scripts écrits dans la page sont contrôlés, comme du JavaScript ; une page qui n'en a pas ne compte pas comme du code. Certains contrôles ne valent que pour quelques langages. Ceux du typage, par exemple, couvrent TypeScript, Python et Java.
