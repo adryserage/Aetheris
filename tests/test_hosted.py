@@ -268,7 +268,9 @@ def test_config_refuses_a_missing_or_bad_variable(change, variable):
         read_config({**ENV, **change})
 
 
-def test_error_reports_start_and_carry_no_user_data(monkeypatch):
+@pytest.fixture
+def error_reports(monkeypatch):
+    """Error reporting switched on; yields every item it would have sent."""
     sentry_sdk = pytest.importorskip("sentry_sdk")
     from sentry_sdk.transport import Transport
 
@@ -276,12 +278,32 @@ def test_error_reports_start_and_carry_no_user_data(monkeypatch):
 
     class Capture(Transport):
         def capture_envelope(self, envelope):
-            sent.extend(item.payload.json for item in envelope.items if item.type == "event")
+            sent.extend((item.type, item.payload.json) for item in envelope.items)
 
     real_init = sentry_sdk.init
     monkeypatch.setattr(
         sentry_sdk, "init", lambda **options: real_init(transport=Capture, **options)
     )
+    config = read_config({**ENV, "SENTRY_DSN": "https://public@errors.example.com/1"})
+    assert start_error_reporting(config) is True
+    yield sent
+    real_init(dsn="")  # off again, whatever SENTRY_DSN says here
+
+
+def events(sent):
+    """The error events, without the lines of source code around each frame."""
+    found = [payload for kind, payload in sent if kind == "event"]
+    for event in found:
+        for error in event.get("exception", {}).get("values", []):
+            for frame in error["stacktrace"]["frames"]:
+                assert "vars" not in frame
+                for key in ("pre_context", "context_line", "post_context"):
+                    frame.pop(key, None)
+    return found
+
+
+def test_error_reports_carry_no_user_data(error_reports):
+    import sentry_sdk
 
     async def fail(request):
         file_content = (await request.body()).decode() + "-in-a-variable"
@@ -289,26 +311,36 @@ def test_error_reports_start_and_carry_no_user_data(monkeypatch):
         sentry_sdk.add_breadcrumb(message="user-data-breadcrumb")
         raise RuntimeError(f"failed on {len(file_content)} characters")
 
-    config = read_config({**ENV, "SENTRY_DSN": "https://public@errors.example.com/1"})
-    try:
-        assert start_error_reporting(config) is True
-        app = Starlette(routes=[Route("/mcp", fail, methods=["POST"])])
-        TestClient(app, raise_server_exceptions=False).post(
-            "/mcp?q=user-data-query",
-            content="user-data-body",
-            headers={
-                "Authorization": "Bearer user-data-token",
-                "X-Note": "user-data-header",
-                "Cookie": "a=user-data-cookie",
-            },
-        )
-    finally:
-        real_init(dsn="")  # off again, whatever SENTRY_DSN says here
+    app = Starlette(routes=[Route("/mcp", fail, methods=["POST"])])
+    TestClient(app, raise_server_exceptions=False).post(
+        "/mcp?q=user-data-query",
+        content="user-data-body",
+        headers={
+            "Authorization": "Bearer user-data-token",
+            "X-Note": "user-data-header",
+            "Cookie": "a=user-data-cookie",
+        },
+    )
+    [event] = events(error_reports)
+    assert event["exception"]["values"][-1]["type"] == "RuntimeError"
+    assert event["request"] == {"method": "POST", "url": "http://testserver/mcp"}
+    assert "user-data" not in json.dumps(error_reports, default=str)
 
-    assert [event["exception"]["values"][-1]["type"] for event in sent] == ["RuntimeError"]
-    assert sent[0]["request"] == {"method": "POST", "url": "http://testserver/mcp"}
-    frames = sent[0]["exception"]["values"][-1]["stacktrace"]["frames"]
-    assert not any("vars" in frame for frame in frames)
-    frames_without_source = [{k: v for k, v in f.items() if "context" not in k} for f in frames]
-    sent[0]["exception"]["values"][-1]["stacktrace"]["frames"] = frames_without_source
-    assert "user-data" not in json.dumps(sent[0], default=str)
+
+def test_a_crash_in_a_check_or_a_tool_is_reported(error_reports, monkeypatch):
+    """The server answers these itself, so only the log tells the error reports."""
+
+    def crash(*_args):
+        raise RuntimeError("broken")
+
+    files = [{"path": "user-data.py", "content": "x = 'user-data-content'\n"}]
+    monkeypatch.setitem(server.CHECKS, "security", {"secret_scan": crash})
+    with client_for() as client:
+        call_tool(client, "run_checks", {"agent": "security", "files": files})
+        assert [e["logentry"]["params"] for e in events(error_reports)] == [
+            ["secret_scan", "RuntimeError"]
+        ]
+        monkeypatch.setattr(server, "_plan", crash)
+        call_tool(client, "plan_review", {"files": files})
+    assert any("exception" in event for event in events(error_reports)[1:])
+    assert "user-data" not in json.dumps(error_reports, default=str)
