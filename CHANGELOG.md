@@ -11,6 +11,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 - L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
 
+### 🐛 Corrections
+
+- Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
+
 ## [6.1.2] - 2026-12-24
 
 ### 🐛 Corrections
