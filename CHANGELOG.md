@@ -7,6 +7,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [6.1.2] - 2026-12-24
+
 ### 🐛 Corrections
 
 - `plan_review` et `run_checks` acceptent un paramètre `root` pour relire un worktree git du projet, même rangé hors de son dossier. Tout autre dossier extérieur reste refusé (#106).
@@ -1434,7 +1436,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.1...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.2...HEAD
+[6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
 [6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
 [6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/adryserage/aetheris/compare/v5.0.3...v6.0.0
