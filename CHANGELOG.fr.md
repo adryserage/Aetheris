@@ -9,6 +9,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [6.1.3] - 2026-12-24
+
 ### ✨ Ajouts
 
 - L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
@@ -1454,7 +1456,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.2...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.3...HEAD
+[6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
 [6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
 [6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0

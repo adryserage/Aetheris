@@ -9,6 +9,8 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+## [6.1.3] - 2026-12-24
+
 ### ✨ Added
 
 - The `security` agent reports a git repository hidden among ordinary files (check `hidden_git_repository`, rule SEC-029): `critical` if its settings or a hook can launch a program, `medium` otherwise (#108).
@@ -1454,7 +1456,8 @@ and a small change raises the last number of the version, a security fix the mid
 - Generation of detailed Markdown reports
 - Flexible configuration through environment variables
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.2...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.3...HEAD
+[6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
 [6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
 [6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0
