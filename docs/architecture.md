@@ -2,7 +2,7 @@
 
 Aetheris has two entry points that serve the same six tools. In local mode, the stdio server reads your project from disk. In hosted mode, an HTTP app checks a Bearer token, and your assistant sends the file contents with each call. Neither mode calls a language model.
 
-![Aetheris architecture: the stdio server and the hosted HTTP app both serve the MCP tools, which use the registry, the file selection, the deterministic checks and the synthesis](assets/diagrams/architecture.svg)
+![Aetheris architecture: the stdio server and the hosted HTTP app both serve the MCP tools, which use the registry, the file selection, the deterministic checks and the synthesis](assets/diagrams/architecture.en.svg)
 
 [Open the interactive diagram](assets/diagrams/architecture.html). Select a box to see what it does and the source lines it comes from.
 

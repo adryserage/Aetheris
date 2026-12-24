@@ -44,7 +44,7 @@ Dans un fichier de test (un dossier `tests/`, `test/`, `__tests__/`, `fixtures/`
 
 Certains contrôles ne voient que les fichiers que vous donnez. `circular_imports` et `orphan_endpoints` ont besoin des fichiers qui s'importent ou s'appellent entre eux : lancez-les sur un dossier ou sur le dépôt entier, pas sur un seul fichier.
 
-`osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, pas les fichiers de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Toute autre plage est ignorée.
+`osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, pas les fichiers de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` est ignorée, et un joker comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
 
 ## Quels playbooks s'appliquent
 
