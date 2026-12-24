@@ -9,6 +9,7 @@ from aetheris.domain import AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
     check_label,
+    code_text,
     is_test_file,
     language_of,
     printable,
@@ -48,6 +49,11 @@ class CheckContext:
         if rel not in self._cache:
             self._cache[rel] = None if self.root is None else read_text(self.root, rel)
         return self._cache[rel]
+
+    def code(self, rel: str) -> str | None:
+        """What the code checks scan: the file, or only the inline scripts of an HTML page."""
+        content = self.read(rel)
+        return None if content is None else code_text(rel, content)
 
     def code_files(self) -> list[str]:
         return [f for f in self.files if language_of(f)]
@@ -168,7 +174,7 @@ def scan_patterns(
     findings: list[Finding] = []
     for rel in ctx.code_files():
         language = language_of(rel)
-        content = ctx.read(rel)
+        content = ctx.code(rel)
         if content is None:
             continue
         counts: dict[str, int] = {}

@@ -75,4 +75,4 @@ A preset is a named set of agents. Pass its name as `preset` to `plan_review`.
 
 ## Languages
 
-Files are matched to a language by extension: Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, Dart, C#, PHP, Ruby, Swift, C and C++. Some checks only apply to some of them. The type checks, for example, cover TypeScript, Python and Java.
+Files are matched to a language by extension: Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, Dart, C#, PHP, Ruby, Swift, C and C++. In an HTML page, only the inline scripts are checked, as JavaScript; a page without any is not counted as code. Some checks only apply to some of them. The type checks, for example, cover TypeScript, Python and Java.

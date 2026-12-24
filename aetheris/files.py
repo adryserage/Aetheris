@@ -1,7 +1,9 @@
 """File selection inside the project root: sandbox, ignore rules, size and binary filters."""
 
 import os
+import re
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pathspec
@@ -20,6 +22,8 @@ LANGUAGES: dict[str, str] = {
     ".jsx": "javascript",
     ".mjs": "javascript",
     ".cjs": "javascript",
+    ".html": "javascript",  # inline scripts only, see code_text
+    ".htm": "javascript",
     ".java": "java",
     ".kt": "kotlin",
     ".go": "go",
@@ -214,6 +218,58 @@ def to_rel(root: Path, path: Path) -> str:
 
 def language_of(rel: str) -> str | None:
     return LANGUAGES.get(Path(rel).suffix.lower())
+
+
+_SCRIPT_TYPES = frozenset(
+    {"", "module", "text/javascript", "application/javascript", "text/ecmascript"}
+    | {"application/ecmascript", "application/x-javascript", "text/jsx", "text/babel"}
+)
+
+
+class _InlineScripts(HTMLParser):
+    """Collects the (start, end) positions of the JavaScript written inside a page."""
+
+    def __init__(self, content: str) -> None:
+        super().__init__(convert_charrefs=False)
+        self._line_starts = [0] + [m.end() for m in re.finditer("\n", content)]
+        self._inside = False
+        self.spans: list[tuple[int, int]] = []
+        self.feed(content)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        kind = (values.get("type") or "").split(";")[0].strip().lower()
+        # A browser ignores the content of a script that has a src.
+        self._inside = tag == "script" and "src" not in values and kind in _SCRIPT_TYPES
+
+    def handle_endtag(self, tag: str) -> None:
+        self._inside = False
+
+    def handle_data(self, data: str) -> None:
+        if self._inside:
+            line, column = self.getpos()
+            start = self._line_starts[line - 1] + column
+            self.spans.append((start, start + len(data)))
+
+
+def is_html(rel: str) -> bool:
+    return Path(rel).suffix.lower() in (".html", ".htm")
+
+
+def code_text(rel: str, content: str) -> str:
+    """The code of a file: all of it, or only the inline scripts of an HTML page.
+
+    The markup becomes spaces, so line numbers stay those of the page.
+    """
+    if not is_html(rel):
+        return content
+    parts: list[str] = []
+    done = 0
+    for start, end in _InlineScripts(content).spans:
+        parts += [re.sub(r"\S", " ", content[done:start]), content[start:end]]
+        done = end
+    return "".join(parts) + re.sub(r"\S", " ", content[done:])
 
 
 TEST_DIRS = frozenset({"tests", "test", "__tests__", "fixtures", "testdata"})

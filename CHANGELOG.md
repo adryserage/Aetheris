@@ -10,6 +10,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 ### ✨ Ajouts
 
 - L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
+- Le JavaScript écrit dans les pages `.html` et `.htm` est contrôlé, avec les numéros de ligne de la page, et compté dans les langages de `plan_review`. Le balisage, les scripts chargés par `src` et les blocs de données (JSON, modèles) sont ignorés (#69).
 
 ### 🐛 Corrections
 
