@@ -28,39 +28,42 @@ The server reads its configuration from environment variables when it starts. A 
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `AETHERIS_BASE_PUBLIQUE` | yes | Public URL of the server as clients see it, such as `https://mcp.example.com/aetheris`. It must use `https`, except on `localhost` or `127.0.0.1`, and have no query or fragment. |
-| `AETHERIS_HOTES_AUTORISES` | yes | Comma-separated host names accepted in the `Host` and `Origin` headers, such as `mcp.example.com,localhost`. |
+| `AETHERIS_PUBLIC_URL` | yes | Public URL of the server as clients see it, such as `https://mcp.example.com/aetheris`. It must use `https`, except on `localhost` or `127.0.0.1`, and have no query or fragment. |
+| `AETHERIS_ALLOWED_HOSTS` | yes | Comma-separated host names accepted in the `Host` and `Origin` headers, such as `mcp.example.com,localhost`. |
 | `MCP_TOKEN` | yes | Service key, at least 32 characters. A request that sends it as its bearer token is accepted. |
-| `OAUTH_EMETTEUR` | yes | Origin of the OAuth authorization server, such as `https://mcp.example.com`. Same URL rules as `AETHERIS_BASE_PUBLIQUE`. |
+| `OAUTH_ISSUER` | yes | Origin of the OAuth authorization server, such as `https://mcp.example.com`. Same URL rules as `AETHERIS_PUBLIC_URL`. |
 | `PORT` | no | Port to listen on. Default: `8080`. |
 | `SENTRY_DSN` | no | Turns on error reporting to Sentry or a compatible service. Off when unset. |
 | `SENTRY_ENVIRONMENT` | no | Environment name sent with errors. Default: `production`. |
+| `SOURCE_COMMIT` | no | Release name sent with errors, such as the deployed commit. |
 
-The path of `AETHERIS_BASE_PUBLIQUE` (`/aetheris` in the example) is removed from incoming requests. The server answers the same routes whether your proxy keeps that prefix or strips it.
+Three of these variables had French names before 6.1.3: `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` and `OAUTH_EMETTEUR`. The server still reads them when the English name is not set.
+
+The path of `AETHERIS_PUBLIC_URL` (`/aetheris` in the example) is removed from incoming requests. The server answers the same routes whether your proxy keeps that prefix or strips it.
 
 ## Routes
 
 | Route | Authentication | Response |
 | --- | --- | --- |
-| `GET /sante` | none | `{"statut": "ok"}`, for health checks |
+| `GET /health` | none | `{"status": "ok"}`, for health checks. The former `GET /sante` still answers `{"statut": "ok"}` |
 | `GET /.well-known/oauth-protected-resource` | none | Protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)) |
 | `GET /.well-known/oauth-protected-resource/mcp` | none | The same metadata |
 | `/mcp` | bearer token | The MCP endpoint, stateless, with JSON responses |
 
-The metadata names `<base>/mcp` as the resource and `OAUTH_EMETTEUR` as the only authorization server.
+The metadata names `<base>/mcp` as the resource and `OAUTH_ISSUER` as the only authorization server.
 
 ## Authentication
 
 Every request to `/mcp` needs an `Authorization: Bearer <token>` header. The server accepts the token in two cases:
 
 - It equals `MCP_TOKEN`. The comparison takes constant time.
-- The authorization server confirms an active session for it. The server calls `GET <OAUTH_EMETTEUR>/api/auth/mcp/get-session` with the token and accepts a JSON answer that has a `userId` and no `accessTokenExpiresAt` in the past.
+- The authorization server confirms an active session for it. The server calls `GET <OAUTH_ISSUER>/api/auth/mcp/get-session` with the token and accepts a JSON answer that has a `userId` and no `accessTokenExpiresAt` in the past.
 
 The answer is cached for 60 seconds under the SHA-256 hash of the token, so a revoked token can still pass for up to one minute. When the authorization server times out after 10 seconds or answers with a 5xx status, the request is refused and nothing is cached.
 
 The session check does not say which account the token belongs to: any active session on the authorization server opens the hosted instance. Keep that server limited to the people who should use Aetheris.
 
-A request without a valid token gets a 401 response with `WWW-Authenticate: Bearer resource_metadata="<base>/.well-known/oauth-protected-resource"`, so an MCP client can discover where to sign in.
+A request without a valid token gets a 401 response with `WWW-Authenticate: Bearer resource_metadata="<base>/.well-known/oauth-protected-resource"` (plus `error="invalid_token"` when a token was sent), so an MCP client can discover where to sign in.
 
 ## Tools in hosted mode
 
@@ -85,7 +88,7 @@ Split a larger review into several `run_checks` calls.
 
 ## Request checks
 
-- A `Host` header that is not in `AETHERIS_HOTES_AUTORISES` gets a 421 response, which blocks DNS rebinding.
+- A `Host` header that is not in `AETHERIS_ALLOWED_HOSTS` gets a 421 response, which blocks DNS rebinding.
 - A browser `Origin` header that is not in the list gets a 403 response.
 
 ## What the server keeps and logs

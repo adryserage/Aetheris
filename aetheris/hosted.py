@@ -1,6 +1,6 @@
 """Hosted mode: the MCP server over streamable HTTP, published behind MCP Hub.
 
-This app is an OAuth resource server only (RFC 9728). Executor (OAUTH_EMETTEUR) registers the
+This app is an OAuth resource server only (RFC 9728). Executor (OAUTH_ISSUER) registers the
 clients, runs the consent and issues the tokens. A token passes when it equals the service key
 (MCP_TOKEN) or when Executor's get-session returns an active session for it. The verdict is kept
 60 s under the token's SHA-256: a revoked token stays accepted for at most one minute. An
@@ -80,14 +80,26 @@ def _url(name: str, value: str | None) -> str:
     return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
 
 
+# Names used before 6.1.3. Running servers still set them; the English name wins when both are set.
+_FORMER_NAMES = {
+    "AETHERIS_PUBLIC_URL": "AETHERIS_BASE_PUBLIQUE",
+    "AETHERIS_ALLOWED_HOSTS": "AETHERIS_HOTES_AUTORISES",
+    "OAUTH_ISSUER": "OAUTH_EMETTEUR",
+}
+
+
 def read_config(env: Mapping[str, str]) -> HostedConfig:
-    """The only place that reads the environment. Refuses to start rather than guess."""
-    base = _url("AETHERIS_BASE_PUBLIQUE", env.get("AETHERIS_BASE_PUBLIQUE"))
+    """Checks the configuration variables. Refuses to start rather than guess."""
+
+    def renamed(name: str) -> str:
+        return env.get(name, "").strip() or env.get(_FORMER_NAMES[name], "")
+
+    base = _url("AETHERIS_PUBLIC_URL", renamed("AETHERIS_PUBLIC_URL"))
     hosts = frozenset(
-        h.strip().lower() for h in env.get("AETHERIS_HOTES_AUTORISES", "").split(",") if h.strip()
+        h.strip().lower() for h in renamed("AETHERIS_ALLOWED_HOSTS").split(",") if h.strip()
     )
     if not hosts:
-        raise ConfigError("AETHERIS_HOTES_AUTORISES is required (e.g. mcp.allowebs.app,localhost)")
+        raise ConfigError("AETHERIS_ALLOWED_HOSTS is required (e.g. mcp.example.com,localhost)")
     key = env.get("MCP_TOKEN", "").strip()
     if not key:
         raise ConfigError("MCP_TOKEN is required")
@@ -102,7 +114,7 @@ def read_config(env: Mapping[str, str]) -> HostedConfig:
     return HostedConfig(
         base=base,
         prefix=urlsplit(base).path.rstrip("/"),
-        issuer=_url("OAUTH_EMETTEUR", env.get("OAUTH_EMETTEUR")),
+        issuer=_url("OAUTH_ISSUER", renamed("OAUTH_ISSUER")),
         service_key=key,
         allowed_hosts=hosts,
         port=port,
@@ -337,6 +349,9 @@ def build_app(
     metadata = resource_metadata(config.base, config.issuer)
 
     async def health(_: Request) -> Response:
+        return JSONResponse({"status": "ok"})
+
+    async def former_health(_: Request) -> Response:
         return JSONResponse({"statut": "ok"})
 
     async def protected_resource(_: Request) -> Response:
@@ -344,7 +359,8 @@ def build_app(
 
     return Starlette(
         routes=[
-            Route("/sante", health, methods=["GET"]),
+            Route("/health", health, methods=["GET"]),
+            Route("/sante", former_health, methods=["GET"]),  # name used before 6.1.3
             Route("/.well-known/oauth-protected-resource", protected_resource, methods=["GET"]),
             Route("/.well-known/oauth-protected-resource/mcp", protected_resource, methods=["GET"]),
             Route("/mcp", endpoint),

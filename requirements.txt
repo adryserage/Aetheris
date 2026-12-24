@@ -1,10 +1,10 @@
-# Dépendances d'exécution (identiques à pyproject.toml)
+# Runtime dependencies (same as pyproject.toml)
 mcp>=2.3,<3
 pydantic>=2.14.0
 pathspec>=0.12.0
 requests>=2.33.0
 pyyaml>=6.0.4
 
-# Outils de développement
+# Development tools
 black>=26.12.0
 types-PyYAML>=6.0.12.20261217

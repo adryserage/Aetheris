@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Extrait les notes de release du CHANGELOG.md pour une version donnée.
+Extract the release notes of one version from CHANGELOG.md.
 
-Usage: python extract_release_notes.py <version> [chemin/vers/CHANGELOG.md]
-Exemple: python extract_release_notes.py 4.0.0
+Usage: python extract_release_notes.py <version> [path/to/CHANGELOG.md]
+Example: python extract_release_notes.py 4.0.0
 
-Codes de sortie : 0 si la section existe, 1 si le CHANGELOG ou la section est introuvable.
+Exit codes: 0 when the section exists, 1 when the changelog or the section is missing.
 """
 
 import re
@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 def extract_release_notes(changelog_path: Path, version: str) -> str | None:
-    """Retourne les notes de la version, ou None si le fichier ou la section manque."""
+    """The notes of the version, or None when the file or the section is missing."""
     if not changelog_path.exists():
         return None
 
@@ -29,7 +29,7 @@ def extract_release_notes(changelog_path: Path, version: str) -> str | None:
     end_pos = body_start + next_match.start() if next_match else len(content)
     notes = content[match.start() : end_pos]
 
-    # Retire les liens de comparaison en fin de section: [1.1.0]: https://...
+    # Drop the comparison links at the end of a section: [1.1.0]: https://...
     return re.sub(r"^\[[^\]]+\]:.*$", "", notes, flags=re.MULTILINE).strip()
 
 
@@ -48,10 +48,10 @@ def main() -> int:
 
     notes = extract_release_notes(changelog_path, version)
     if notes is None:
-        print(f"Aucune section [{version}] dans {changelog_path}", file=sys.stderr)
+        print(f"No section [{version}] in {changelog_path}", file=sys.stderr)
         return 1
 
-    # sys.stdout.buffer évite les problèmes d'encodage avec les emojis
+    # sys.stdout.buffer: emojis fail on a console that is not UTF-8
     sys.stdout.buffer.write(notes.encode("utf-8"))
     sys.stdout.buffer.write(b"\n")
     return 0

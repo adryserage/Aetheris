@@ -1,5 +1,7 @@
 # Security Policy
 
+Français : [SECURITY.fr.md](SECURITY.fr.md)
+
 ## Supported versions
 
 | Version | Supported |
@@ -38,6 +40,7 @@ We consider security research conducted in good faith to be authorized. We will 
 
 - Aetheris never calls an AI provider. Your assistant does the reasoning, with its own provider and its own data policy.
 - In local mode, the server reads files only under the project directory (`AETHERIS_ROOT`, or the directory it starts in), or under a git worktree registered in its repository when a tool is called with `root`. Any other path is refused.
-- The only network call is the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`), which sends package names, ecosystems and versions to the [OSV API](https://osv.dev). No source code leaves your machine.
+- In [hosted mode](https://adryserage.github.io/Aetheris/hosted/), the server reads no disk: it checks the file contents your assistant sends, and keeps nothing after answering.
+- In local mode, the only network call is the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`), which sends package names, ecosystems and versions to the [OSV API](https://osv.dev). No source code leaves your machine.
 - Secrets found by the security agent's `secret_scan` check are masked in every result.
 - `aetheris install` edits the MCP configuration of your clients (Claude Code, Cursor, Claude Desktop). It only adds or removes the `aetheris` entry, and it never rewrites a file it cannot parse.

@@ -1,5 +1,7 @@
 # Contributing to Aetheris
 
+Français : [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md)
+
 Thanks for helping. Aetheris is mostly review rules and checks, so a better rule is as useful as better code.
 
 ## Ways to contribute
@@ -46,8 +48,19 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
    mkdocs build --strict
    ```
 
-4. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) when users will notice the change. The Changelog check fails when a pull request changes `aetheris/` or `pyproject.toml` without one. For a change users cannot see, such as a refactor or a test, ask the maintainer for the `no changelog` label.
+4. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.fr.md](CHANGELOG.fr.md) when users will notice the change. The Changelog check fails when a pull request changes `aetheris/` or `pyproject.toml` without one. For a change users cannot see, such as a refactor or a test, ask the maintainer for the `no changelog` label.
 5. Open the pull request against `main` and fill in the template, including the linked issue or discussion. The maintainer cuts a release only when a change matters to many users, so a merged change can wait a while under `[Unreleased]`.
+
+## Language and documentation
+
+English is the default language: code, comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/tools.md` and `docs/tools.fr.md`). Change both in the same pull request: the tests compare their structure. `LICENSE`, `NOTICE`, the rules, the playbooks and the GitHub templates exist in English only.
+
+Some files are generated. After you change a rule, a check or a playbook, run these and commit the result:
+
+```bash
+python scripts/gen_rules_docs.py
+python scripts/gen_diagrams.py
+```
 
 ## Writing a rule
 
@@ -74,7 +87,7 @@ Rules live in [`aetheris/rules/`](aetheris/rules), one YAML file per agent. The 
 Checks are deterministic code in [`aetheris/checks/`](aetheris/checks). They must:
 
 - build every finding with `make_finding`, and map the check name to its rule in `RULE_IDS` (`aetheris/checks/base.py`);
-- read files only through `CheckContext.read` (`aetheris/checks/base.py`), which reads inside the project directory or, in hosted mode, the contents the client sent;
+- read files only through `CheckContext.read` or `CheckContext.code` (`aetheris/checks/base.py`), which read inside the project directory or, in hosted mode, the contents the client sent;
 - make no network call, except OSV in the dependency check;
 - never print to stdout, which carries the MCP protocol;
 - come with tests that run offline.

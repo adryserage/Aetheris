@@ -15,4 +15,6 @@ Report security issues privately, as described in [Security](security.md).
 
 Only the repository administrator cuts releases, as described in [Releasing](releasing.md).
 
+English is the default language of the documentation, and each page has a French translation next to it, named `.fr.md`. Change both in the same pull request.
+
 The rule pages in this site are generated from `aetheris/rules/*.yaml`. After you change a rule, run `python scripts/gen_rules_docs.py` and commit the updated `docs/rules/` pages. The test suite fails when they are stale.

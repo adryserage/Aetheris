@@ -61,7 +61,7 @@ HOSTED_NEXT_STEPS = (
     + _STEPS.format(
         run=(
             f"run_checks(agent, files) with the path and full content of each file (at most "
-            f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MB each per call; split larger "
+            f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call; split larger "
             "reviews into several calls)"
         )
     )
@@ -203,7 +203,7 @@ def plan_review(
     """Plan a review: files in priority order, languages, agents to run, next steps.
 
     scope "diff" uses git changes against base plus untracked files; "paths" uses the given
-    paths; "repo" uses every source file after .gitignore and default exclusions.
+    files and folders; "repo" uses every text file left after .gitignore and default exclusions.
     root: top folder of a git worktree of this project, when the changes are there.
     """
     top = review_root(root)
@@ -356,7 +356,7 @@ def run_checks(
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:
     """Run the deterministic checks of one agent on the files you send (path and full content).
 
-    At most 100 files of 1 MB each per call. Evidence in findings is redacted.
+    At most 100 files of 1 MiB each per call. Secrets are masked in the evidence.
     """
     _within_limit(files)
     started = time.monotonic()

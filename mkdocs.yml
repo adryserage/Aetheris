@@ -33,6 +33,38 @@ theme:
 
 plugins:
   - search
+  # page.md is English, page.fr.md its French version. The rule pages exist in English only.
+  - i18n:
+      docs_structure: suffix
+      languages:
+        - locale: en
+          name: English
+          default: true
+          build: true
+        - locale: fr
+          name: Français
+          build: true
+          site_description: Serveur MCP qui donne aux assistants de code IA des règles de revue, des playbooks et des contrôles sans IA
+          nav_translations:
+            Home: Accueil
+            Getting started: Pour commencer
+            Hosted mode: Mode hébergé
+            Review flow: Déroulé d'une revue
+            Reference: Référence
+            Tools: Outils
+            Rules: Règles (en anglais)
+            Overview: Vue d'ensemble
+            Code quality: Qualité du code
+            Metrics: Métriques
+            Dependencies: Dépendances
+            QA synthesis: Synthèse QA
+            Type safety: Typage
+            API contract: Contrat d'API
+            Data privacy: Données personnelles
+            About: À propos
+            Security: Sécurité
+            Contributing: Contribuer
+            Releasing: Publier une version
   - minify:
       minify_html: true
 

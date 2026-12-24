@@ -1,4 +1,4 @@
-"""Manifest parsing and the OSV lookup (the only network call in Aetheris)."""
+"""Manifest parsing and the OSV lookup (the only network call a check makes)."""
 
 import json
 import logging

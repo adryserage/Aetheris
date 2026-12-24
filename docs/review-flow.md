@@ -1,6 +1,6 @@
 # Review flow
 
-Your assistant runs a review with four of the six tools, in a fixed order. The server sends these instructions to the client when it connects.
+Your assistant runs a review with five of the six tools, in a fixed order. The server sends these instructions to the client when it connects.
 
 ```text
 plan_review -> get_rules / get_playbook -> run_checks -> synthesize_report
@@ -67,7 +67,7 @@ The result also holds `root` (the project directory) and the full `next_steps` t
 {"tool": "get_rules", "arguments": {"agent": "security", "language": "python"}}
 ```
 
-The result has the agent's `name` and `summary`, 26 `rules` that apply to Python, the `playbooks` of the agent, and the `finding_schema` the assistant must follow. The first rule:
+The result has the agent's `name` and `summary`, 27 `rules` that apply to Python, the `playbooks` of the agent, and the `finding_schema` the assistant must follow. The first rule:
 
 ```json
 {
@@ -125,7 +125,7 @@ The result has `steps` (the method), `agents`, `task`, and an `attribution` bloc
 }
 ```
 
-The secret is masked in the evidence. The assistant now reads `src/app.py` against the rules. Suppose it also notices that `login` logs a user's email. It writes that as a finding of its own, with no `rule_id` because it is not from a check:
+The secret is masked in the evidence. The assistant now reads `src/app.py` against the rules. Suppose it also notices that `login` logs a user's email. It writes that as a finding of its own. It leaves out `rule_id`, which is only useful when a rule applies:
 
 ```json
 {"agent": "security", "severity": "high", "file": "src/app.py", "line": 8,
