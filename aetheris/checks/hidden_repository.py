@@ -6,6 +6,7 @@ filters, hooks). Nothing here runs git.
 """
 
 import os
+import posixpath
 import re
 from collections.abc import Iterator
 
@@ -13,14 +14,23 @@ from aetheris.checks.base import CheckContext, make_finding
 from aetheris.checks.secrets import redact
 from aetheris.domain import Finding, Severity
 
-_HEAD = re.compile(r"\s*(?:ref:\s*refs/|[0-9a-f]{40}(?:[0-9a-f]{24})?\s*$)")
-# Settings that start a program, load another config file or move the working tree.
-_RISKY = re.compile(
-    r"(?:^|\])\s*(?:fsmonitor|sshcommand|hookspath|pager|editor|askpass|gitproxy|program|command"
-    r"|cmd|clean|smudge|process|textconv|external|driver|helper|uploadpack|receivepack|path"
-    r"|worktree)\s*=(?!\s*(?:true|false|yes|no|on|off|0|1)?\s*$)",
-    re.IGNORECASE,
-)
+# What git reads of HEAD: its first bytes, a reference or an object id with anything after it.
+_HEAD_BYTES = 256
+_HEAD = re.compile(r"ref:\s*refs/|(?i:[0-9a-f]{40})")
+_CONFIG_HEADER = re.compile(r'\s*\[\s*([\w-]+)(?:[^\]"\n]|"(?:\\.|[^"\\\n])*")*\]')
+_CONFIG_SETTING = re.compile(r"\s*([A-Za-z][\w-]*)\s*(?:=(.*))?$", re.DOTALL)
+_SWITCH = re.compile(r'\s*"?(?:true|false|yes|no|on|off|\d*)"?\s*(?:[#;].*)?$', re.IGNORECASE)
+# A folder can be named `on` or `1`: these are never a switch.
+_FOLDER_SETTINGS = frozenset({"path", "hookspath", "worktree"})
+# Settings that hold free text and start nothing. A list of the dangerous ones would miss some.
+_HARMLESS = {
+    "core": frozenset({"eol", "sharedrepository", "logallrefupdates", "autocrlf", "safecrlf"}),
+    "remote": frozenset({"url", "pushurl", "fetch", "push", "tagopt"}),
+    "branch": frozenset({"remote", "merge", "description", "rebase"}),
+    "user": frozenset({"name", "email"}),
+    "init": frozenset({"defaultbranch"}),
+    "extensions": frozenset({"objectformat", "refstorage"}),
+}
 
 
 def _folders(ctx: CheckContext) -> Iterator[tuple[str, dict[str, str]]]:
@@ -56,10 +66,49 @@ def _is_repository(ctx: CheckContext, folder: str, names: dict[str, str]) -> boo
         # Sent files: empty or binary parts of the layout are usually left out.
         if ctx.root is not None or not {"head", "config"} <= names.keys():
             return False
-    head = folder + names["head"]
-    if ctx.root is not None and os.path.islink(ctx.root / head):
-        return os.readlink(ctx.root / head).startswith("refs/")
-    return bool(_HEAD.match(_read(ctx, head) or ""))
+    rel = folder + names["head"]
+    if ctx.root is None:
+        content = ctx.read(rel)
+        return content is None or bool(_HEAD.match(content))
+    head = ctx.root / rel
+    try:
+        if head.is_symlink() and os.readlink(head).startswith("refs/"):
+            return True
+        if not head.is_file():
+            return False
+        with head.open("rb") as file:
+            return bool(_HEAD.match(file.read(_HEAD_BYTES).decode("latin-1")))
+    except OSError:
+        return False
+
+
+def _risky_setting(config: str) -> tuple[int, str] | None:
+    """(line, text) of the first setting not known to be harmless, or None."""
+    section = ""
+    for number, line in enumerate(config.split("\n"), start=1):
+        rest = line
+        while header := _CONFIG_HEADER.match(rest):
+            section = header[1].lower()
+            rest = rest[header.end() :]
+        if not rest.strip() or rest.lstrip().startswith(("#", ";")):
+            continue
+        setting = _CONFIG_SETTING.match(rest)
+        if setting:
+            name, value = setting[1].lower(), setting[2] or ""
+            if name not in _FOLDER_SETTINGS and _SWITCH.match(value):
+                continue
+            # `ext::command` is an address that runs a command.
+            if name in _HARMLESS.get(section, ()) and "::" not in value:
+                continue
+        return number, redact(line.strip())[:120]
+    return None
+
+
+def _names(ctx: CheckContext, folder: str) -> dict[str, str]:
+    if ctx.root is not None:
+        return {name.lower(): name for name in os.listdir(ctx.root / folder)}
+    inside = (f[len(folder) :].split("/")[0] for f in ctx.files if f.startswith(folder))
+    return {name.lower(): name for name in inside}
 
 
 def _risk(ctx: CheckContext, folder: str, names: dict[str, str]) -> tuple[str, int, str] | None:
@@ -71,9 +120,8 @@ def _risk(ctx: CheckContext, folder: str, names: dict[str, str]) -> tuple[str, i
         content = _read(ctx, path)
         if content is None:
             return path, 1, "unreadable config"
-        for number, line in enumerate(content.splitlines(), start=1):
-            if _RISKY.search(line):
-                return path, number, redact(line.strip())[:120]
+        if setting := _risky_setting(content):
+            return path, *setting
     if ctx.root is not None and "hooks" in names:
         try:
             hooks = sorted(os.listdir(ctx.root / folder / names["hooks"]))
@@ -82,6 +130,19 @@ def _risk(ctx: CheckContext, folder: str, names: dict[str, str]) -> tuple[str, i
         for hook in hooks:
             if not hook.endswith(".sample"):
                 return f"{folder}{names['hooks']}/{hook}", 1, "active hook"
+    if "commondir" in names:
+        # git takes the config and the hooks from the folder this file names.
+        path = folder + names["commondir"]
+        shared = posixpath.normpath(folder + (_read(ctx, path) or "/").rstrip("\r\n"))
+        shared = "" if shared == "." else shared + "/"
+        try:
+            if shared.startswith(("/", "../")) or "\0" in shared:
+                raise ValueError("outside the project")
+            shared_names = _names(ctx, shared)
+        except (OSError, ValueError):
+            return path, 1, "settings kept in a folder that cannot be checked"
+        shared_names.pop("commondir", None)
+        return _risk(ctx, shared, shared_names)
     return None
 
 

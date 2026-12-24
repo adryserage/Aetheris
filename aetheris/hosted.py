@@ -390,6 +390,7 @@ def start_error_reporting(config: HostedConfig) -> bool:
     if not config.sentry_dsn:
         return False
     import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
 
     sentry_sdk.init(
         dsn=config.sentry_dsn,
@@ -398,6 +399,10 @@ def start_error_reporting(config: HostedConfig) -> bool:
         server_name="mcphub-aetheris",
         data_collection=NO_DATA_COLLECTION,  # type: ignore[arg-type]
         max_breadcrumbs=0,
+        # Off by default since sentry-sdk 3, and a tool or check that crashes is only logged.
+        integrations=[
+            LoggingIntegration(level=None, event_level=logging.ERROR, breadcrumb_level=None)
+        ],
         before_send=_scrub,  # type: ignore[arg-type]
     )
     return True
