@@ -11,6 +11,7 @@ from aetheris.files import (
     check_label,
     is_test_file,
     language_of,
+    printable,
     read_text,
 )
 
@@ -59,6 +60,7 @@ RULE_IDS: dict[str, str | None] = {
     "dynamic_eval": "SEC-004",
     "weak_crypto": "SEC-006",
     "insecure_random": "SEC-008",
+    "hidden_git_repository": "SEC-029",
     "ssn": "PRIV-002",
     "email_literal": "PRIV-002",
     "credit_card": "PRIV-002",
@@ -105,10 +107,10 @@ def make_finding(
         agent=agent,
         rule_id=RULE_IDS[name],
         severity=severity,
-        file=file,
+        file=printable(file) if file else file,
         line=line,
-        message=f"{name}: {message}",
-        evidence=evidence,
+        message=printable(f"{name}: {message}"),
+        evidence=printable(evidence) if evidence else evidence,
     )
 
 
