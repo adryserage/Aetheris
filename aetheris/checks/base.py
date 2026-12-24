@@ -59,6 +59,7 @@ RULE_IDS: dict[str, str | None] = {
     "dynamic_eval": "SEC-004",
     "weak_crypto": "SEC-006",
     "insecure_random": "SEC-008",
+    "hidden_git_repository": "SEC-029",
     "ssn": "PRIV-002",
     "email_literal": "PRIV-002",
     "credit_card": "PRIV-002",

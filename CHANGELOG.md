@@ -7,6 +7,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- L'agent `security` signale un dépôt git caché dans des fichiers ordinaires (contrôle `hidden_git_repository`, règle SEC-029) : `critical` si ses réglages ou un hook peuvent lancer un programme, `medium` sinon (#108).
+
 ### 🐛 Corrections
 
 - La commande `aetheris` ne se présente plus comme « Aetheris 4 ». Le message des anciennes commandes dit toujours qu'elles ont été retirées dans la 4.0, et propose d'installer la version actuelle.
