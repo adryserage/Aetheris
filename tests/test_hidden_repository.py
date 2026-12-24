@@ -96,3 +96,64 @@ def test_every_repository_git_accepts_is_found(git_repo, trap):
         out = subprocess.run(accepted, capture_output=True, text=True).stdout.strip()
         assert out != str(trap) and scan(git_repo) == []
         os.rename(trap / "moved", trap / name)
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"ref: refs/heads/main\0",
+        b"ref: refs/heads/main\n" + b"x" * 3_000_000,
+        b"ref:refs/heads/main",
+        b"A" * 40 + b"\n",
+        b"a" * 40 + b" and more text",
+        b"ref: elsewhere\n",
+        b"  ref: refs/heads/main\n",
+        b"a" * 39 + b"\n",
+    ],
+)
+def test_the_check_reads_head_as_git_does(git_repo, trap, head):
+    (trap / "HEAD").write_bytes(head)
+    command = ["git", "-C", str(trap), "rev-parse", "--absolute-git-dir"]
+    out = subprocess.run(command, capture_output=True, text=True).stdout.strip()
+    assert bool(scan(git_repo)) == (out == str(trap))
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "[pager]\n\tstatus = run",
+        "[pager]\n\tfetch = run",
+        "[core]\n[pager] fetch = run",
+        "[interactive]\n\tdiffFilter = run",
+        "[core]\n\talternateRefsCommand = run",
+        '[gpg "ssh"]\n\tdefaultKeyCommand = run',
+        "[include]\n\tpath = 1",
+        "[core]\n\thooksPath = on",
+        '[remote "origin"]\n\turl = ext::run',
+        '[filter "a]b"]\n\tclean = run',
+        "[pager]\n\tx = true \\\n[remote]\n\tfetch = run",
+        "[pager]\n\tx = true\x0c[remote]\n\tfetch = run",
+    ],
+)
+def test_no_setting_that_runs_a_program_is_missed(git_repo, trap, setting):
+    write(trap, "config", setting + "\n")
+    assert [severity for severity, _, _ in scan(git_repo)] == ["critical"]
+
+
+def test_an_ordinary_config_is_medium(git_repo, trap):
+    config = (
+        "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tfsmonitor = false # off\n"
+        '\tuntrackedCache = "false"\n; note\n[user] name = A B\n'
+        '[remote "origin"]\n\turl = https://example.com/a.git\n'
+        '\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch "main"]\n\tremote = origin\n'
+    )
+    write(trap, "config", config)
+    assert scan(git_repo) == [("medium", "docs/pkg/HEAD", 1)]
+
+
+def test_the_settings_of_a_shared_folder_are_read(git_repo, trap):
+    write(trap, "commondir", "../shared\n")
+    write(git_repo, "docs/shared/config", "[core]\n\tfsmonitor = run\n")
+    assert scan(git_repo) == [("critical", "docs/shared/config", 2)]
+    write(trap, "commondir", "/elsewhere\n")
+    assert scan(git_repo) == [("critical", "docs/pkg/commondir", 1)]
