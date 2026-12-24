@@ -1,4 +1,5 @@
 import os
+import subprocess
 
 import pytest
 
@@ -7,6 +8,7 @@ from aetheris.files import (
     project_root,
     read_text,
     resolve_in_root,
+    review_root,
     select_files,
 )
 from tests.conftest import write
@@ -61,3 +63,45 @@ def test_file_cap_sets_truncated(repo):
         write(repo, f"f{index}.py", "x = 1\n")
     selection = select_files(repo, limit=3)
     assert len(selection.files) == 3 and selection.truncated
+
+
+def _worktree(git_repo, path):
+    subprocess.run(
+        ["git", "-C", str(git_repo), "worktree", "add", "-q", "--detach", str(path)], check=True
+    )
+    return path.resolve()
+
+
+def test_root_can_be_a_worktree_of_the_project_and_back(git_repo, tmp_path, monkeypatch):
+    side, other = _worktree(git_repo, tmp_path / "side"), _worktree(git_repo, tmp_path / "other")
+    assert review_root(str(side)) == side
+    assert review_root("../side") == side
+    monkeypatch.setenv("AETHERIS_ROOT", str(side))
+    assert review_root(str(other)) == other
+    assert review_root(str(git_repo)) == git_repo
+
+
+def test_root_can_be_a_worktree_of_a_repository_inside_the_root(git_repo, tmp_path, monkeypatch):
+    side = _worktree(git_repo, tmp_path.parent / f"{tmp_path.name}-side")
+    monkeypatch.setenv("AETHERIS_ROOT", str(tmp_path))
+    assert review_root(str(side)) == side
+
+
+def test_other_roots_are_refused(git_repo, tmp_path, monkeypatch):
+    side = _worktree(git_repo, tmp_path / "side")
+    write(side, "sub/a.py", "x = 1\n")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    # Another repository, and a folder that only claims to be a worktree.
+    subprocess.run(["git", "init", "-q", str(tmp_path / "foreign")], check=True)
+    forged = write(tmp_path, "forged/.git", (side / ".git").read_text()).parent
+    outside = [plain, tmp_path, tmp_path / "foreign", forged, side / "sub", tmp_path / "missing"]
+    for folder in outside:
+        with pytest.raises(PathOutsideRootError):
+            review_root(str(folder))
+    # A root narrowed to a subfolder stays narrow.
+    write(git_repo, "sub/a.py", "x = 1\n")
+    monkeypatch.setenv("AETHERIS_ROOT", str(git_repo / "sub"))
+    for folder in (side, git_repo):
+        with pytest.raises(PathOutsideRootError):
+            review_root(str(folder))
