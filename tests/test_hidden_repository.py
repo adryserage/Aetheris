@@ -194,3 +194,19 @@ def test_a_hostile_config_does_not_block_the_check(git_repo, trap, line):
     start = time.perf_counter()
     assert len(scan(git_repo)) == 1
     assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_decoy_in_another_case_does_not_hide_the_repository(git_repo, trap, monkeypatch, linked):
+    write(trap, "config", "[core]\n\tfsmonitor = run\n")
+    if linked:  # HEAD is then listed among the folders
+        (trap / "HEAD").unlink()
+        os.symlink("refs/heads", trap / "HEAD")
+    for decoy in ("head", "Head", "Objects", "REFS", "Config"):
+        if not (trap / decoy).exists():
+            write(trap, decoy, "decoy\n")
+    walk = os.walk
+    for order in (1, -1):
+        listed = [(f, d[::order], sorted(n)[::order]) for f, d, n in walk(git_repo)]
+        monkeypatch.setattr(os, "walk", lambda _root, listed=listed: iter(listed))
+        assert scan(git_repo) == [("critical", "docs/pkg/config", 2)]

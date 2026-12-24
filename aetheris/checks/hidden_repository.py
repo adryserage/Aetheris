@@ -41,9 +41,14 @@ _HARMLESS = {
 }
 
 
+_GIT_NAMES = frozenset(
+    {"HEAD", "objects", "refs", "config", "config.worktree", "commondir", "hooks"}
+)
+
+
 def _by_lower(names: Iterable[str]) -> dict[str, str]:
     """{lower-cased name: name}. The spelling git uses wins when `config` and `Config` coexist."""
-    ordered = sorted(names, key=lambda name: name == "HEAD" or name.islower())
+    ordered = sorted(names, key=_GIT_NAMES.__contains__)
     return {name.lower(): name for name in ordered}
 
 
