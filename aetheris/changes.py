@@ -14,8 +14,9 @@ class GitError(RuntimeError):
 
 def _git(root: Path, *args: str) -> list[str]:
     try:
+        # explicit: never take committed files laid out as a bare repository for a repository.
         proc = subprocess.run(
-            ["git", "-C", str(root), *args],
+            ["git", "-c", "safe.bareRepository=explicit", "-C", str(root), *args],
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT_SECONDS,

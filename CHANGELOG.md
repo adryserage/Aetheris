@@ -9,6 +9,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🐛 Corrections
 
+- `plan_review` et `run_checks` acceptent un paramètre `root` pour relire un worktree git du projet, même rangé hors de son dossier. Tout autre dossier extérieur reste refusé (#106).
 - La commande `aetheris` ne se présente plus comme « Aetheris 4 ». Le message des anciennes commandes dit toujours qu'elles ont été retirées dans la 4.0, et propose d'installer la version actuelle.
 
 ### 📝 Documentation
