@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -133,6 +134,11 @@ def test_the_check_reads_head_as_git_does(git_repo, trap, head):
         '[filter "a]b"]\n\tclean = run',
         "[pager]\n\tx = true \\\n[remote]\n\tfetch = run",
         "[pager]\n\tx = true\x0c[remote]\n\tfetch = run",
+        "[pager]\n\tstatus = \x0btrue",
+        '[core]\n\tsshCommand = "true;run"',
+        '[core]\n\tsshCommand = "1;run"',
+        '[core]\n\tsshCommand = "#\\nrun"',
+        '[core]\n\tsshCommand = "true',
     ],
 )
 def test_no_setting_that_runs_a_program_is_missed(git_repo, trap, setting):
@@ -157,3 +163,34 @@ def test_the_settings_of_a_shared_folder_are_read(git_repo, trap):
     assert scan(git_repo) == [("critical", "docs/shared/config", 2)]
     write(trap, "commondir", "/elsewhere\n")
     assert scan(git_repo) == [("critical", "docs/pkg/commondir", 1)]
+
+
+def test_a_link_in_the_shared_folder_is_followed_as_git_does(git_repo, trap):
+    write(git_repo, "docs/real/config", "[core]\n\tbare = false\n")
+    write(git_repo, "far/real/config", "[core]\n\tfsmonitor = run\n")
+    write(git_repo, "far/deep/a", "")
+    os.symlink("../far/deep", git_repo / "docs" / "link")
+    write(trap, "commondir", "../link/../real\n")
+    assert scan(git_repo) == [("critical", "far/real/config", 2)]
+
+
+def test_a_second_config_in_another_case_does_not_hide_the_first(git_repo, trap):
+    write(trap, "config", "[core]\n\tfsmonitor = run\n")
+    for name in ("Config", "CONFIG", "Head", "head"):
+        if not (trap / name).exists():
+            write(trap, name, "[core]\n\tbare = false\n")
+    assert scan(git_repo) == [("critical", "docs/pkg/config", 2)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["[" + "a" * 900_000, "[a" * 450_000, "[a]" * 300_000, '["' * 450_000, '[a "' + "\\" * 900_000]
+    + ["x =" + " " * 900_000 + "y", " " * 900_000 + "=", "x" + " " * 900_000 + "y"]
+    + ["x = " + "1" * 900_000 + "y", 'x = "' + "1" * 900_000, "x = " + "token=" * 150_000],
+    ids=range(11),
+)
+def test_a_hostile_config_does_not_block_the_check(git_repo, trap, line):
+    write(trap, "config", line)
+    start = time.perf_counter()
+    assert len(scan(git_repo)) == 1
+    assert time.perf_counter() - start < 5
