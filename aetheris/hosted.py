@@ -369,6 +369,22 @@ def _scrub(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any]:
     return event
 
 
+# sentry-sdk 3 collects all of this unless told otherwise. Frame variables and bodies would carry the files sent.
+NO_DATA_COLLECTION: dict[str, Any] = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "off"}},
+    "http_bodies": [],
+    "url_query_params": {"mode": "off"},
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": False,
+}
+
+
 def start_error_reporting(config: HostedConfig) -> bool:
     """Bugsink (Sentry protocol), off until SENTRY_DSN is set. Errors only, no personal data."""
     if not config.sentry_dsn:
@@ -380,8 +396,7 @@ def start_error_reporting(config: HostedConfig) -> bool:
         environment=config.sentry_environment,
         release=os.environ.get("SOURCE_COMMIT", "").strip() or None,
         server_name="mcphub-aetheris",
-        send_default_pii=False,
-        include_local_variables=False,  # frame locals would carry the files sent
+        data_collection=NO_DATA_COLLECTION,  # type: ignore[arg-type]
         max_breadcrumbs=0,
         before_send=_scrub,  # type: ignore[arg-type]
     )

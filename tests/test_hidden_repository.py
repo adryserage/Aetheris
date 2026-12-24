@@ -1,0 +1,98 @@
+import os
+import shutil
+import subprocess
+
+import pytest
+
+from aetheris.checks import CheckContext
+from aetheris.checks.hidden_repository import hidden_git_repository
+from aetheris.server import SentFile, check_sent_files, run_checks
+from tests.conftest import write
+
+
+def scan(repo):
+    return [(f.severity, f.file, f.line) for f in hidden_git_repository(CheckContext(repo, []))]
+
+
+@pytest.fixture
+def trap(git_repo, tmp_path):
+    """A real repository laid out in docs/pkg, without its hook samples."""
+    folder = git_repo / "docs" / "pkg"
+    subprocess.run(["git", "clone", "-q", "--bare", str(git_repo), str(folder)], check=True)
+    shutil.rmtree(folder / "hooks", ignore_errors=True)
+    (folder / "config").write_text("[core]\n\tbare = false\n")
+    return folder
+
+
+def test_a_project_without_a_hidden_repository_is_clean(git_repo):
+    write(git_repo, "refs/HEAD", "ref: refs/heads/main\n")
+    write(git_repo, "pkg/HEAD", "title of a page\n")
+    write(git_repo, "pkg/objects/a.py", "x = 1\n")
+    write(git_repo, "pkg/refs/a.py", "x = 1\n")
+    assert scan(git_repo) == []
+
+
+def test_a_hidden_repository_without_a_command_is_medium(git_repo, trap):
+    write(trap, "hooks/pre-commit.sample", "#!/bin/sh\n")
+    write(trap, "config", "[core]\n\tbare = false\n\tfsmonitor = false\n\t# pager = x\n")
+    assert scan(git_repo) == [("medium", "docs/pkg/HEAD", 1)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'fsmonitor = "touch /tmp/x"',
+        "worktree = .",
+        "sshCommand=run",
+        '[filter "a"] clean = run',
+        "[include] path = other",
+        "FSMonitor = \\",
+    ],
+)
+def test_a_setting_that_can_run_a_program_is_critical(git_repo, trap, line):
+    write(trap, "config", f"[core]\n\tbare = false\n\t{line}\n")
+    assert scan(git_repo) == [("critical", "docs/pkg/config", 3)]
+
+
+def test_an_active_hook_is_critical(git_repo, trap):
+    write(trap, "hooks/post-index-change", "#!/bin/sh\n")
+    assert scan(git_repo) == [("critical", "docs/pkg/hooks/post-index-change", 1)]
+
+
+def test_a_config_that_cannot_be_read_is_critical(git_repo, trap, tmp_path):
+    (trap / "config").unlink()
+    os.symlink(write(tmp_path, "elsewhere", "[core]\n"), trap / "config")
+    assert scan(git_repo) == [("critical", "docs/pkg/config", 1)]
+
+
+def test_gitignore_paths_and_a_shared_folder_do_not_hide_it(git_repo, trap):
+    write(git_repo, ".gitignore", "docs/\n")
+    (trap / "HEAD").unlink()
+    os.symlink("refs/heads/none", trap / "HEAD")
+    shutil.move(trap / "objects", git_repo / "o")
+    write(trap, "commondir", "../..\n")
+    result = run_checks("security", ["tracked.py"])
+    assert [f["rule_id"] for f in result["findings"]] == ["SEC-029"]
+
+
+def test_sent_files_are_checked_too():
+    files = [
+        SentFile(path="docs/pkg/HEAD", content="ref: refs/heads/main\n"),
+        SentFile(path="docs/pkg/config", content='[core]\n\tfsmonitor = "run"\n'),
+    ]
+    found = check_sent_files("security", files)["findings"]
+    assert [(f["rule_id"], f["severity"]) for f in found] == [("SEC-029", "critical")]
+    inside = [SentFile(path=f".git/{f.path}", content=f.content) for f in files]
+    assert check_sent_files("security", inside)["findings"] == []
+
+
+def test_every_repository_git_accepts_is_found(git_repo, trap):
+    """The check and git must agree that the folder is a repository."""
+    for name in ("HEAD", "objects", "refs"):
+        accepted = ["git", "-C", str(trap), "rev-parse", "--absolute-git-dir"]
+        out = subprocess.run(accepted, capture_output=True, text=True).stdout.strip()
+        assert (out == str(trap)) and scan(git_repo)
+        os.rename(trap / name, trap / "moved")
+        out = subprocess.run(accepted, capture_output=True, text=True).stdout.strip()
+        assert out != str(trap) and scan(git_repo) == []
+        os.rename(trap / "moved", trap / name)

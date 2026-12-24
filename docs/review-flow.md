@@ -96,7 +96,7 @@ The result has `steps` (the method), `agents`, `task`, and an `attribution` bloc
 ```json
 {
   "agent": "security",
-  "checks": ["secret_scan", "security_patterns"],
+  "checks": ["secret_scan", "security_patterns", "hidden_git_repository"],
   "checked_files": 1,
   "findings": [
     {

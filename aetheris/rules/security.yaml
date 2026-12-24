@@ -309,3 +309,16 @@ rules:
       model with no tools whose output is shown as escaped text is not a violation.
     languages: []
     references: ["OWASP LLM01:2025", "OWASP LLM05:2025"]
+  - id: SEC-029
+    title: Git repository hidden in ordinary files
+    severity: critical
+    check: >-
+      Look for a folder that is not named `.git` but has its content: `HEAD`, `objects`, `refs`
+      and often `config`. git refuses to commit a `.git` folder but accepts this one, and git run
+      inside it obeys its config, where `core.fsmonitor`, a filter or a hook starts a program. Do
+      not run git in such a folder to inspect it: read its files. A bare repository kept as a test
+      fixture, with no such setting and no active hook, is a `medium` finding. Look also for tools
+      that run git in a folder chosen by untrusted input without
+      `-c safe.bareRepository=explicit`.
+    languages: []
+    references: [CWE-829, CWE-94]

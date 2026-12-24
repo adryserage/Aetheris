@@ -5,8 +5,8 @@
 Finds exploitable flaws in application code, such as injection, broken access control, leaked secrets and weak cryptography.
 
 - Agent id: `security`
-- Rules: 28 (source: [`security.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/security.yaml))
-- Deterministic checks: `secret_scan`, `security_patterns`
+- Rules: 29 (source: [`security.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/security.yaml))
+- Deterministic checks: `secret_scan`, `security_patterns`, `hidden_git_repository`
 
 ## SEC-001: SQL injection
 
@@ -231,3 +231,11 @@ Look for request values written into HTTP response headers (`Location`, `Set-Coo
 - References: OWASP LLM01:2025, OWASP LLM05:2025
 
 Look for external text (user messages, web pages, emails, files, tool results) placed in the prompt of a model that can call tools, run code or change data, without limiting those tools or asking for confirmation before side effects. Look also for model output passed to `eval`, a shell, SQL or HTML without the handling any untrusted input gets. A model with no tools whose output is shown as escaped text is not a violation.
+
+## SEC-029: Git repository hidden in ordinary files
+
+- Severity: critical
+- Languages: all
+- References: CWE-829, CWE-94
+
+Look for a folder that is not named `.git` but has its content: `HEAD`, `objects`, `refs` and often `config`. git refuses to commit a `.git` folder but accepts this one, and git run inside it obeys its config, where `core.fsmonitor`, a filter or a hook starts a program. Do not run git in such a folder to inspect it: read its files. A bare repository kept as a test fixture, with no such setting and no active hook, is a `medium` finding. Look also for tools that run git in a folder chosen by untrusted input without `-c safe.bareRepository=explicit`.
