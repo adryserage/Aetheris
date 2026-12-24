@@ -7,6 +7,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [6.1.3] - 2026-12-24
+
 ### 🐛 Corrections
 
 - Le mode hébergé démarre de nouveau quand `SENTRY_DSN` est défini. `sentry-sdk` 3 refuse les réglages qui gardaient les données personnelles hors des rapports d'erreur : ils passent au nouveau réglage `data_collection`, et l'extra `hosted` demande maintenant `sentry-sdk` 3.1 ou plus.
@@ -1440,7 +1442,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.2...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.3...HEAD
+[6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
 [6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
 [6.1.0]: https://github.com/adryserage/aetheris/compare/v6.0.0...v6.1.0
