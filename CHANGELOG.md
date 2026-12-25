@@ -24,6 +24,7 @@ and a small change raises the last number of the version, a security fix the mid
 ### 🗑️ Removed
 
 - Hosted mode no longer reads the French variable names `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` and `OAUTH_EMETTEUR`: rename them to `AETHERIS_PUBLIC_URL`, `AETHERIS_ALLOWED_HOSTS` and `OAUTH_ISSUER` before you update (#123).
+- Hosted mode no longer answers `GET /sante`: point your health check to `GET /health` (#125).
 
 ### 📦 Dependencies
 

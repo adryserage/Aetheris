@@ -140,7 +140,6 @@ def test_verdict_is_kept_60_seconds():
 def test_routes_answer_with_or_without_the_prefix(prefix):
     with client_for() as client:
         assert client.get(f"{prefix}/health").json() == {"status": "ok"}
-        assert client.get(f"{prefix}/sante").json() == {"statut": "ok"}
         metadata = client.get(f"{prefix}/.well-known/oauth-protected-resource/mcp").json()
         assert rpc(client, "initialize", INITIALIZE, path=f"{prefix}/mcp").status_code == 200
     assert metadata["resource"] == f"{BASE}/mcp"
