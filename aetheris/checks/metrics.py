@@ -21,8 +21,8 @@ MAX_ENCLOSING_FUNCTIONS = 60
 
 _SKIP_NAMES = {"if", "for", "while", "switch", "catch", "return", "else", "new", "synchronized"}
 # Bounded and possessive: a file full of unfinished headers must not take quadratic time.
-_PARAMS = r"\([^)]{0,20000}+\)"
-_TO_BRACE = r"[^{;]{0,20000}+\{"
+_PARAMS = r"\([^)]{0,10000}+\)"
+_TO_BRACE = r"[^{;]{0,5000}+\{"
 _BRACE_FUNCTION_STARTS = [
     re.compile(r"\bfunction\s*+(?:\*\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
     re.compile(
@@ -34,7 +34,7 @@ _BRACE_FUNCTION_STARTS = [
     re.compile(r"\bfunc\s++(?:" + _PARAMS + r"\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
     re.compile(
         r"^[ \t]*+(?:(?:public|private|protected|static|final|async|override|abstract)\s++){0,8}"
-        r"[\w<>\[\],.?]++\s++(\w++)\s*+\([^);{]{0,20000}+\)\s*+(?:throws [\w, .]++)?\{",
+        r"[\w<>\[\],.?]++\s++(\w++)\s*+\([^);{]{0,10000}+\)\s*+(?:throws [\w, .]++)?\{",
         re.M,
     ),
 ]
