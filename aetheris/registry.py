@@ -1,7 +1,7 @@
 """Loads and validates the rule files (one YAML per agent), the playbooks and the presets."""
 
 from pathlib import Path
-from typing import Any, cast, get_args
+from typing import Any, cast
 
 import yaml
 from pydantic import BaseModel
@@ -13,7 +13,6 @@ from aetheris.domain import AGENT_IDS, Agent, AgentId, Playbook, Rule
 class Preset(BaseModel, frozen=True):
     description: str
     agents: tuple[AgentId, ...]
-    compliance_profile: str | None = None
 
 
 def rules_dir() -> Path:
@@ -29,7 +28,7 @@ def load_agents(directory: Path) -> dict[AgentId, Agent]:
         data: dict[str, Any] = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
         agent_id = data.get("agent")
         stem = file.name.removesuffix(".yaml")
-        if agent_id != stem or agent_id not in get_args(AgentId):
+        if agent_id != stem or agent_id not in AGENT_IDS:
             raise ValueError(f"{file.name}: 'agent' is {agent_id!r}, expected {stem!r}")
         agent_id = cast(AgentId, agent_id)
         rules = tuple(Rule(**raw) for raw in data.get("rules") or [])
@@ -119,17 +118,14 @@ PRESETS: dict[str, Preset] = {
     "compliance-gdpr": Preset(
         description="GDPR compliance check",
         agents=("data_privacy", "qa_synthesis"),
-        compliance_profile="gdpr",
     ),
     "compliance-hipaa": Preset(
         description="HIPAA compliance check",
         agents=("data_privacy", "qa_synthesis"),
-        compliance_profile="hipaa",
     ),
     "compliance-pci": Preset(
         description="PCI-DSS compliance check",
         agents=("data_privacy", "qa_synthesis"),
-        compliance_profile="pci_dss",
     ),
     "type-safety": Preset(
         description="Type safety review for TypeScript and Python",

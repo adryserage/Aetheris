@@ -1,16 +1,17 @@
 """Performance anti-patterns: loop-aware detection plus blocking calls in async code."""
 
 import re
+from dataclasses import dataclass
 
 from aetheris.checks.base import (
     CheckContext,
+    code_lines,
     demote_in_tests,
-    is_comment,
     make_finding,
     pattern,
     scan_patterns,
 )
-from aetheris.checks.secrets import redact
+from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 
 _LOOP = re.compile(r"^(?:for|while)\b|^for\s+await\b")
@@ -50,56 +51,70 @@ _LINE_PATTERNS = [
         r"await\b.*\.(?:readFileSync|writeFileSync|execSync)",
         "medium",
         "synchronous call inside async code blocks the event loop",
+        ("await",),
     ),
 ]
 
 
-def _walks_outer_item(lines: list[str], outer: int, inner: int) -> bool:
-    """The inner loop goes through a part of the outer loop's item (folders, then their files).
+@dataclass
+class _Loop:
+    """An enclosing loop, and the names that hold its item or a part of it."""
 
-    Each element is then visited once. The inner iterable must start with the item itself, or
-    with a name assigned from it in the outer body: `items[i:]` or `range(i, n)` stay quadratic.
-    """
-    outer_head = _LOOP_HEAD.match(lines[outer - 1].strip())
-    inner_head = _LOOP_HEAD.match(lines[inner - 1].strip())
-    first = _WORD.match(inner_head["it"]) if inner_head else None
-    if not outer_head or not first:
-        return False
-    derived = set(_WORD.findall(outer_head["vars"]))
-    for line in lines[outer : inner - 1]:
-        for assign in _ASSIGN.finditer(line):
-            if derived & set(_WORD.findall(assign["value"])):
-                derived.add(assign["name"])
-    return first.group() in derived
+    indent: int
+    line: int
+    text: str
+    names: set[str]
+    read: int
+    """The last line that `names` accounts for."""
+    reported: bool = False
+
+    @classmethod
+    def at(cls, indent: int, line: int, text: str) -> "_Loop":
+        head = _LOOP_HEAD.match(text)
+        return cls(indent, line, text, set(_WORD.findall(head["vars"])) if head else set(), line)
+
+    def is_walked_by(self, inner: str, lines: list[str], number: int) -> bool:
+        """The inner loop goes through a part of this loop's item (folders, then their files).
+
+        Each element is then visited once. The inner iterable must start with the item itself,
+        or with a name assigned from it: `items[i:]` or `range(i, n)` stay quadratic.
+        """
+        head = _LOOP_HEAD.match(inner)
+        first = _WORD.match(head["it"]) if head else None
+        if not first or not self.names:
+            return False
+        for line in lines[self.read : number - 1]:
+            for assign in _ASSIGN.finditer(line):
+                if not self.names.isdisjoint(_WORD.findall(assign["value"])):
+                    self.names.add(assign["name"])
+        self.read = number - 1
+        return first.group() in self.names
+
+
+def _has_fixed_size(loop: str) -> bool:
+    fixed = _FIXED_SIZE_LOOP.match(loop)
+    return fixed is not None and " for " not in fixed["it"]
 
 
 def _loop_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
-    for rel in ctx.code_files():
-        content = ctx.code(rel)
-        if content is None:
-            continue
+    for rel, content in ctx.code_files():
+        stack: list[_Loop] = []
         lines = content.splitlines()
-        stack: list[tuple[int, int]] = []  # (indent, line number) of enclosing loops
-        reported_outer: set[int] = set()
-        for number, line in enumerate(lines, start=1):
+        for number, line in code_lines(content):
             stripped = line.strip()
-            if not stripped or is_comment(line):
-                continue
             indent = len(line) - len(line.lstrip())
-            while stack and indent <= stack[-1][0]:
+            while stack and indent <= stack[-1].indent:
                 stack.pop()
+            outer = stack[-1] if stack else None
             if _LOOP.match(stripped):
-                fixed = _FIXED_SIZE_LOOP.match(stripped)
-                fixed = fixed if fixed and " for " not in fixed["it"] else None
                 if (
-                    stack
-                    and stack[-1][1] not in reported_outer
-                    and not fixed
-                    and not _walks_outer_item(lines, stack[-1][1], number)
+                    outer
+                    and not outer.reported
+                    and not _has_fixed_size(stripped)
+                    and not outer.is_walked_by(stripped, lines, number)
                 ):
-                    outer = stack[-1][1]
-                    reported_outer.add(outer)
+                    outer.reported = True
                     findings.append(
                         make_finding(
                             "nested_loops",
@@ -108,31 +123,23 @@ def _loop_findings(ctx: CheckContext) -> list[Finding]:
                             f"loop nested at line {number}; quadratic only if both loops grow "
                             "with the input",
                             rel,
-                            outer,
-                            redact(lines[outer - 1].strip())[:120],
+                            outer.line,
+                            evidence(outer.text),
                         )
                     )
-                stack.append((indent, number))
-                continue
-            if not stack:
-                continue
-            for name, regex, severity, message in _IN_LOOP:
-                if regex.search(line):
-                    findings.append(
-                        make_finding(
-                            name,
-                            "performance",
-                            severity,
-                            message,
-                            rel,
-                            number,
-                            redact(stripped)[:120],
+                stack.append(_Loop.at(indent, number, stripped))
+            elif outer:
+                for name, regex, severity, message in _IN_LOOP:
+                    if regex.search(line):
+                        findings.append(
+                            make_finding(
+                                name, "performance", severity, message, rel, number, evidence(line)
+                            )
                         )
-                    )
     return findings
 
 
 def performance_patterns(ctx: CheckContext) -> list[Finding]:
     return demote_in_tests(
-        _loop_findings(ctx) + scan_patterns(ctx, "performance", _LINE_PATTERNS, redact)
+        _loop_findings(ctx) + scan_patterns(ctx, "performance", _LINE_PATTERNS, evidence)
     )

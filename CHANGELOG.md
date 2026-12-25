@@ -9,6 +9,22 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### 🐛 Fixed
+
+- A diff review includes the files whose name git quotes, for example because of an accent: they were left out without a word (#121).
+- A symbolic link that loops, a changed link that leaves the project, or a `.gitignore` line git would skip (a lone `!`), no longer makes the whole review fail (#121).
+- Paths that overlap (`["src", "src/api"]`) list each file once, so its findings are no longer counted twice (#121).
+- A Python file or a manifest nested too deep no longer stops a check for the whole project, which hid the findings of the other files (#121).
+- When a line holds several card numbers, the evidence masks all of them, not only one (#121).
+
+### ⚡ Performance
+
+- The checks take about half the time on ordinary code, and a file made to slow them down no longer blocks one: the time grows with the size of the file, not with its square (#121).
+
+### 📦 Dependencies
+
+- `pathspec` 1.0 or later is required (#121).
+
 ## [6.1.3] - 2026-12-24
 
 ### ✨ Added

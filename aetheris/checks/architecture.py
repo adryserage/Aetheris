@@ -4,13 +4,13 @@ import ast
 import re
 from pathlib import PurePosixPath
 
-from aetheris.checks.base import CheckContext, make_finding
+from aetheris.checks.base import CheckContext, make_finding, parse_python
 from aetheris.domain import Finding
 from aetheris.files import language_of
 
 _JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 _JS_IMPORT = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]*|\.{1,2})['"]"""
+    r"""(?:\bfrom\s*|\bimport\s*+(?:\(\s*+)?|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]*|\.{1,2})['"]"""
 )
 MAX_CYCLE_FILES_SHOWN = 6
 
@@ -31,26 +31,24 @@ def _python_module_names(rel: str) -> list[str]:
 def _toplevel_imports(statements: list[ast.stmt]) -> list[ast.stmt]:
     """Import statements outside function bodies and TYPE_CHECKING blocks."""
     out: list[ast.stmt] = []
-    for stmt in statements:
+    pending = list(statements)  # no recursion: a long `elif` chain nests as deep as it is long
+    while pending:
+        stmt = pending.pop()
         if isinstance(stmt, (ast.Import, ast.ImportFrom)):
             out.append(stmt)
         elif isinstance(stmt, ast.If):
-            test = ast.dump(stmt.test)
-            if "TYPE_CHECKING" not in test:
-                out.extend(_toplevel_imports(stmt.body))
-            out.extend(_toplevel_imports(stmt.orelse))
+            names = {getattr(n, "id", getattr(n, "attr", "")) for n in ast.walk(stmt.test)}
+            pending += stmt.orelse if "TYPE_CHECKING" in names else stmt.body + stmt.orelse
         elif isinstance(stmt, ast.Try):
-            for block in (stmt.body, stmt.orelse, stmt.finalbody):
-                out.extend(_toplevel_imports(block))
+            pending += stmt.body + stmt.orelse + stmt.finalbody
         elif isinstance(stmt, ast.ClassDef):
-            out.extend(_toplevel_imports(stmt.body))
+            pending += stmt.body
     return out
 
 
 def _python_edges(rel: str, content: str, modules: dict[str, str]) -> set[str]:
-    try:
-        tree = ast.parse(content)
-    except (SyntaxError, ValueError, RecursionError):
+    tree = parse_python(content)
+    if tree is None:
         return set()
     is_package = PurePosixPath(rel).name == "__init__.py"
     own = _python_module_names(rel)
@@ -108,16 +106,11 @@ def build_import_graph(ctx: CheckContext) -> dict[str, set[str]]:
             for name in _python_module_names(rel):
                 modules.setdefault(name, rel)
     graph: dict[str, set[str]] = {}
-    for rel in ctx.files:
+    for rel, content in ctx.code_files():
         language = language_of(rel)
-        if language not in ("python", "javascript", "typescript"):
-            continue
-        content = ctx.code(rel)
-        if content is None:
-            continue
         if language == "python":
             graph[rel] = _python_edges(rel, content, modules)
-        else:
+        elif language in ("javascript", "typescript"):
             graph[rel] = _js_edges(rel, content, known)
     return graph
 
@@ -133,15 +126,15 @@ def strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
     for root in sorted(graph):
         if root in index:
             continue
-        work: list[tuple[str, list[str]]] = [(root, sorted(graph.get(root, ())))]
+        work = [(root, iter(sorted(graph[root])))]
         index[root] = low[root] = counter
         counter += 1
         stack.append(root)
         on_stack.add(root)
         while work:
             node, pending = work[-1]
-            if pending:
-                nxt = pending.pop(0)
+            nxt = next(pending, None)
+            if nxt is not None:
                 if nxt not in graph:
                     continue
                 if nxt not in index:
@@ -149,7 +142,7 @@ def strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
                     counter += 1
                     stack.append(nxt)
                     on_stack.add(nxt)
-                    work.append((nxt, sorted(graph.get(nxt, ()))))
+                    work.append((nxt, iter(sorted(graph[nxt]))))
                 elif nxt in on_stack:
                     low[node] = min(low[node], index[nxt])
                 continue

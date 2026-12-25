@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from aetheris.checks.base import CheckContext, make_finding
-from aetheris.checks.secrets import redact
+from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 
 # What git reads of HEAD: its first bytes, a reference or an object id with anything after it.
@@ -121,7 +121,7 @@ def _risky_setting(config: str) -> tuple[int, str] | None:
             # `ext::command` is an address that runs a command.
             if name in _HARMLESS.get(section, ()) and "::" not in value:
                 continue
-        return number, redact(line.strip()[:2000])[:120]
+        return number, evidence(line)
     return None
 
 

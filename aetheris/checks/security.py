@@ -3,8 +3,14 @@
 import ast
 from collections import Counter
 
-from aetheris.checks.base import CheckContext, demote_in_tests, pattern, scan_patterns
-from aetheris.checks.secrets import redact
+from aetheris.checks.base import (
+    CheckContext,
+    demote_in_tests,
+    parse_python,
+    pattern,
+    scan_patterns,
+)
+from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 from aetheris.files import language_of
 
@@ -28,12 +34,14 @@ PATTERNS = [
         SQL_REGEX,
         "high",
         "SQL built by concatenation or formatting; use parameterized queries",
+        ("execute", "query", "select", "insert", "update", "delete"),
     ),
     pattern(
         "xss",
         r"innerHTML\s*=|dangerouslySetInnerHTML|document\.write\s*\(",
         "high",
         "unsafe HTML sink; escape input or use a sanitizer",
+        ("innerhtml", "document.write"),
         ("javascript", "typescript"),
     ),
     pattern(
@@ -41,18 +49,21 @@ PATTERNS = [
         r"\beval\s*\(",
         "high",
         "dynamic code evaluation; avoid eval on anything derived from input",
+        ("eval",),
     ),
     pattern(
         "weak_crypto",
         r"\b(?:MD5|SHA1|DES|RC4)\s*\(",
         "medium",
         "weak hash or cipher; use SHA-256 or AES-256",
+        ("md5", "sha1", "des", "rc4"),
     ),
     pattern(
         "insecure_random",
         r"Math\.random\s*\(|random\.randint|\bRandom\(\)",
         "medium",
         "non-cryptographic randomness; use secrets or crypto.getRandomValues for security uses",
+        ("random",),
     ),
 ]
 
@@ -86,9 +97,8 @@ def _module_constants(tree: ast.Module) -> set[str]:
 
 def _sql_from_constants(content: str) -> set[int]:
     """Lines whose f-strings interpolate only module constants: no input reaches the SQL."""
-    try:
-        tree = ast.parse(content)
-    except SyntaxError:
+    tree = parse_python(content)
+    if tree is None:
         return set()
     constants = _module_constants(tree)
     lines: dict[int, bool] = {}
@@ -117,5 +127,5 @@ def _drop_constant_sql(ctx: CheckContext, findings: list[Finding]) -> list[Findi
 
 
 def security_patterns(ctx: CheckContext) -> list[Finding]:
-    found = scan_patterns(ctx, "security", PATTERNS, redact)
+    found = scan_patterns(ctx, "security", PATTERNS, evidence)
     return demote_in_tests(_drop_constant_sql(ctx, found))

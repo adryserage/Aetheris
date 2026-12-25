@@ -1,0 +1,209 @@
+"""No file sent to the checks may stop one, slow it down or hide a finding."""
+
+import re
+import time
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from aetheris.checks import (
+    CHECKS,
+    CheckContext,
+    data_privacy,
+    dependency,
+    metrics,
+    performance,
+    secrets,
+    security,
+    type_safety,
+)
+from aetheris.checks.api_contract import Route, _matches, _Paths
+from aetheris.server import SentFile, check_sent_files
+from tests.conftest import FAKE_CARD
+
+DEEP = 50_000
+UNSAFE = "eval(x)\n"
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    monkeypatch.setattr(dependency, "query_osv", lambda payload: {"results": []})
+
+
+def findings(agent, files):
+    result = check_sent_files(agent, [SentFile(path=p, content=c) for p, c in files.items()])
+    assert result["errors"] == []
+    return result["findings"]
+
+
+@pytest.mark.parametrize("agent", CHECKS)
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("deep.py", "q = f'SELECT a FROM t WHERE {x}'\ny = " + "-" * DEEP + "1"),
+        ("deep.py", "q = f'SELECT a FROM t WHERE {x}'\ny = a" + ".b" * DEEP),
+        ("deep.py", "q = f'SELECT a FROM t WHERE {x}'\nif " + "+".join("a" * DEEP) + ":\n x"),
+        ("deep.py", "if a:\n pass\n" + "elif a:\n import b\n" * 3000),
+        ("deep.py", "q = f'SELECT a FROM t WHERE {x}'\n" + " " * 2000 + "\0"),
+        ("package.json", "[" * DEEP),
+        ("package.json", '{"dependencies": ["a"]}'),
+        ("pubspec.yaml", "{a: " * 3000),
+        ("pubspec.yaml", "dependencies:\n  2020-01-01: 1.0.0\n  1: 1.0.0\n  a: 2020-99-99\n"),
+    ],
+)
+def test_one_file_never_stops_a_check(agent, name, content):
+    findings(agent, {name: content, "b.py": UNSAFE})
+
+
+def test_a_file_python_cannot_parse_hides_nothing():
+    files = {"a.py": "q = f'SELECT a FROM t WHERE {x}'\ny = " + "-" * DEEP + "1", "b.py": UNSAFE}
+    assert {(f["file"], f["rule_id"]) for f in findings("security", files)} == {
+        ("a.py", "SEC-001"),
+        ("b.py", "SEC-004"),
+    }
+
+
+def test_a_manifest_too_deep_is_reported_and_the_others_are_looked_up(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        dependency, "query_osv", lambda p: sent.extend(p["queries"]) or {"results": []}
+    )
+    files = {"package.json": "[" * DEEP, "requirements.txt": "requests==2.0.0\n"}
+    assert [f["file"] for f in findings("dependency", files)] == ["package.json"]
+    assert [q["package"]["name"] for q in sent] == ["requests"]
+
+
+def test_a_card_inside_a_longer_one_leaves_no_digit():
+    line = f"a = '{'0' * 13}'; b = '{'0' * 16}'\n"
+    found = findings("data_privacy", {"a.py": line})
+    assert {f["evidence"] for f in found} == {"a = '0000********'; b = '0000********'"}
+
+
+def test_every_card_of_a_line_is_masked():
+    other = "5500 0000 " + "0000 0004"
+    line = f"cards = ['{FAKE_CARD}', '{other}', 'x{FAKE_CARD}']\n"
+    masked = "cards = ['4111********', '5500********', 'x4111********']"
+    assert [f["evidence"] for f in findings("data_privacy", {"a.py": line})] == [masked] * 2
+
+
+# These took quadratic time or worse: over 15 seconds for one agent, for most of them.
+SIZE = 200_000
+HOSTILE = {
+    "blanks after import": "import" + " " * SIZE,
+    "unclosed function": "function a(){" * (SIZE // 13),
+    "unfinished func": "func (a) b(" * (SIZE // 11),
+    "ternaries": " ? a" * (SIZE // 4),
+    "routes and calls": "fetch('/b');\n" * (SIZE // 26) + "app.get('/a',x);\n" * (SIZE // 34),
+    "loops over the item": "for a in b:\n" + "  for x in a:\n    y=1\n" * (SIZE // 24),
+    "nested loops": "".join(" " * i + "for a in b:\n" for i in range(int((SIZE * 2) ** 0.5))),
+    "cards": (FAKE_CARD + " ") * (SIZE // 20),
+} | {
+    f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
+    for unit in ("a", "log.a(", "AK" + "IA", "eyJ.", "redis://:")
+}
+
+
+@pytest.mark.parametrize("case", HOSTILE)
+def test_the_time_grows_with_the_size_of_the_file(case):
+    content = HOSTILE[case]
+    for agent in CHECKS:
+        files = {"a.py": content, "a.ts": content}
+        start = time.process_time()
+        findings(agent, files)
+        assert time.process_time() - start < 15, agent
+
+
+PATTERNS = [
+    pytest.param(p.regex, p.hints, id=f"{p.name}-{i}")
+    for module in (data_privacy, security, type_safety)
+    for i, p in enumerate(module.PATTERNS)
+] + [pytest.param(re.compile(regex), hints, id=name) for name, regex, _, hints in secrets._PATTERNS]
+PATTERNS += [pytest.param(p.regex, p.hints, id=p.name) for p in performance._LINE_PATTERNS]
+
+
+@pytest.mark.parametrize("regex, hints", PATTERNS)
+def test_a_match_always_holds_a_hint(regex, hints):
+    """Without its hint in the line, a pattern is not tried."""
+    assert all(hint == hint.lower() for hint in hints)
+
+    @settings(max_examples=60)
+    @given(st.from_regex(regex))
+    def check(text):
+        for match in regex.finditer(text):
+            # `ſ` and `ı` match s and i when the case is ignored; no real code writes them.
+            matched = match.group().replace("\u017f", "s").replace("\u0131", "i").lower()
+            assert any(hint in matched.replace("i\u0307", "i") for hint in hints)
+
+    check()
+
+
+@given(st.lists(st.sampled_from(["log", ".", "a", "(", ")", "print", "user.", "email", " "])))
+def test_calls_with_a_word_inside_are_found_like_with_the_plain_regex(pieces):
+    text = "".join(pieces)
+    call, inside = r"(?:print|log\.\w+)\s*\(", r"email|user\."
+    plain = re.search(rf"{call}[^)]*(?:{inside})", text)
+    assert bool(re.search(data_privacy._call_with(call, inside), text)) == bool(plain)
+
+
+@given(st.text(alphabet="{}ab\n", max_size=60))
+def test_blocks_are_the_ones_found_by_counting_from_each_brace(content):
+    blocks, deepest = metrics._blocks(content)
+    assert list(blocks) == [i for i, char in enumerate(content) if char == "{"]
+    depths = [content[:i].count("{") - content[:i].count("}") for i in range(len(content) + 1)]
+    assert deepest == max(depths)
+    for start, block in blocks.items():
+        inside = [d - depths[start] for d in depths[start + 1 :]]
+        end = start + inside.index(0) if 0 in inside else len(content) - 1
+        assert block.end == end
+        assert block.nested == max(inside[: end - start + 1]) - 1
+
+
+def test_no_real_function_is_left_out():
+    params = ", ".join(f"p{i}" for i in range(1200))
+    content = "const open = '{';\n" * 200 + f"function last({params}) {{\n  return a;\n}}\n"
+    assert [f.name for f in metrics.compute_metrics(content, "javascript").functions] == ["last"]
+
+
+def test_a_part_assigned_on_a_long_line_is_still_a_part():
+    code = "for (const a of b) {\n  const q = a.k%s;\n  for (const c of q) {\n  }\n}\n"
+    assert findings("performance", {"a.js": code % (" /* " + "x" * 2100 + " */")}) == []
+
+
+def test_a_secret_longer_than_the_line_limit_is_never_shown():
+    password = "hunter2" * 300
+    line = f"a = '{FAKE_CARD}'; b = 'redis" + f"://u:{password}@h'\n"
+    assert "hunter2" not in findings("data_privacy", {"a.py": line})[0]["evidence"]
+
+
+PATHS = st.lists(st.sampled_from(["a", "b", "{}"]), max_size=4).map(tuple)
+
+
+@given(PATHS, st.lists(PATHS, max_size=6))
+def test_the_path_index_finds_what_comparing_every_pair_finds(path, others):
+    index = _Paths([Route("GET", segments, "", "a.py", 1) for segments in others])
+    assert index.match(path) == any(path and o and _matches(path, o) for o in others)
+
+
+NAMES = ["a.py", "a.ts", "A.java", "p.html", "package.json", "pubspec.yaml", "requirements.txt"]
+WORDS = """for while in of if else elif : ( ) { } [ ] ' " ` < > = == += ? | & @ # // /* */ \\ $ ! . ,
+import from def class function const async await fn func case return null any cast f"SELECT * FROM
+token= password= api_key= redis:// ://a:b@c eyJ Bearer Basic <script> </script> <!-- app.get('/a/:id')
+fetch('/a/1') dependencies devDependencies 1.0.0 {} [HEAD] \u00e9 \u2028 \x00 \U0001f600""".split(
+    " "
+)
+
+
+@settings(max_examples=300)
+@given(
+    st.sampled_from(NAMES),
+    st.lists(st.sampled_from([*WORDS, "\n", "\n  ", "\r\n"]) | st.text(max_size=5), max_size=40),
+)
+def test_no_text_breaks_a_check(name, pieces):
+    ctx = CheckContext.from_contents([(name, " ".join(pieces))])
+    for checks in CHECKS.values():
+        for check in checks.values():
+            for finding in check(ctx):
+                assert finding.file == name
+                assert finding.line is None or finding.line >= 1
+                assert len(finding.evidence or "") <= 120

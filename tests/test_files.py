@@ -65,6 +65,42 @@ def test_file_cap_sets_truncated(repo):
     assert len(selection.files) == 3 and selection.truncated
 
 
+def test_overlapping_paths_list_a_file_once(repo):
+    write(repo, "src/a.py", "x = 1\n")
+    write(repo, "src/api/b.py", "x = 1\n")
+    paths = ["src/api/b.py", "src", "src/api", "."]
+    assert sorted(select_files(repo, paths).files) == ["src/a.py", "src/api/b.py"]
+    # A file already listed does not count towards the limit.
+    assert not select_files(repo, paths, limit=2).truncated
+
+
+def test_links_that_loop_or_leave_the_project_are_skipped(repo, tmp_path):
+    write(repo, "a.py", "x = 1\n")
+    write(tmp_path, "outside.py", "x = 1\n")
+    for name, target in {
+        "loop.py": "loop.py",
+        "out.py": tmp_path / "outside.py",
+        "in.py": "a.py",
+        "missing.py": "nowhere",
+    }.items():
+        (repo / name).symlink_to(target)
+    assert select_files(repo).files == ["a.py", "in.py"]
+    assert select_files(repo, ["loop.py"]).files == []
+
+
+def test_a_gitignore_line_git_would_skip_does_not_stop_the_walk(repo):
+    write(repo, ".gitignore", "!\n\\\nskipped.py\nends\\\n")
+    write(repo, "skipped.py", "x = 1\n")
+    write(repo, "a.py", "x = 1\n")
+    assert select_files(repo).files == [".gitignore", "a.py"]
+
+
+def test_a_name_too_long_for_the_system_is_no_crash(repo):
+    assert select_files(repo, ["a" * 5000]).files == []
+    with pytest.raises(PathOutsideRootError):
+        review_root("a" * 5000)
+
+
 def _worktree(git_repo, path):
     subprocess.run(
         ["git", "-C", str(git_repo), "worktree", "add", "-q", "--detach", str(path)], check=True

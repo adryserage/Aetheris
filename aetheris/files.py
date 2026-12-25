@@ -158,7 +158,7 @@ def review_root(requested: str | None = None) -> Path:
     if "\0" in requested:
         raise PathOutsideRootError("root contains a NUL byte")
     wanted = (root / requested).resolve()
-    if not wanted.is_dir():
+    if not os.path.isdir(wanted):  # unlike Path.is_dir, never raises on an overlong name
         raise PathOutsideRootError(f"root is not a directory: {requested}")
     if wanted == root:
         return root
@@ -187,6 +187,13 @@ def resolve_in_root(root: Path, rel: str) -> Path:
             "(for a git worktree of this project, pass its top folder as root)"
         ) from None
     return candidate
+
+
+def is_in_root(root: Path, rel: str) -> bool:
+    try:
+        return bool(resolve_in_root(root, rel))
+    except PathOutsideRootError:
+        return False
 
 
 def check_label(raw: str) -> str:
@@ -321,15 +328,11 @@ def _is_candidate(path: Path) -> bool:
         return False
 
 
-def _ignore_syntax() -> str:
+def _ignore_spec(lines: list[str]) -> pathspec.PathSpec | None:
     try:
-        pathspec.PathSpec.from_lines("gitignore", [])
-    except (KeyError, ValueError, LookupError):
-        return "gitwildmatch"
-    return "gitignore"
-
-
-_IGNORE_SYNTAX = _ignore_syntax()
+        return pathspec.PathSpec.from_lines("gitignore", lines)
+    except ValueError:  # such as a lone `!`: git skips the line and keeps the others
+        return None
 
 
 def _load_gitignore(directory: Path) -> pathspec.PathSpec | None:
@@ -338,10 +341,10 @@ def _load_gitignore(directory: Path) -> pathspec.PathSpec | None:
         lines = gitignore.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return None
-    return pathspec.PathSpec.from_lines(_IGNORE_SYNTAX, lines)
+    return _ignore_spec(lines) or _ignore_spec([line for line in lines if _ignore_spec([line])])
 
 
-def _walk(root: Path, start: Path, limit: int, out: list[str]) -> bool:
+def _walk(root: Path, start: Path, limit: int, out: dict[str, None]) -> bool:
     """Collect candidate files under start into out. Return True when the limit cut the walk."""
     specs: list[tuple[Path, pathspec.PathSpec]] = []
     ancestor = start
@@ -375,22 +378,29 @@ def _walk(root: Path, start: Path, limit: int, out: list[str]) -> bool:
         for entry in entries:
             path = Path(entry.path)
             if entry.is_dir(follow_symlinks=False):
-                if entry.name in EXCLUDED_DIRS or ignored(path, True, active):
+                # A Windows junction is no symlink, but it can lead out of the root too.
+                if (
+                    entry.is_junction()
+                    or entry.name in EXCLUDED_DIRS
+                    or ignored(path, True, active)
+                ):
                     continue
                 subdirs.append(path)
                 continue
-            if not entry.is_file(follow_symlinks=True) or ignored(path, False, active):
-                continue
             try:
-                real = path.resolve()
+                if not entry.is_file() or ignored(path, False, active):
+                    continue
+                # The folder is already resolved: only a link can lead out of the root.
+                real = path.resolve() if entry.is_symlink() else path
                 real.relative_to(root)
-            except (OSError, ValueError):
+            except (OSError, ValueError):  # a link loop, or a target outside the project
                 continue
-            if not _is_candidate(real):
+            rel = to_rel(root, path)
+            if rel in out or not _is_candidate(real):
                 continue
             if len(out) >= limit:
                 return True
-            out.append(to_rel(root, path))
+            out[rel] = None
         for sub in reversed(subdirs):
             stack.append((sub, active))
     return False
@@ -400,20 +410,16 @@ def select_files(
     root: Path, paths: list[str] | None = None, limit: int = MAX_FILES
 ) -> FileSelection:
     """Files to inspect. paths=None means the whole repo. Raises PathOutsideRootError."""
-    out: list[str] = []
+    out: dict[str, None] = {}  # an ordered set: the paths can overlap
     truncated = False
-    targets = paths if paths is not None else ["."]
-    for raw in targets:
+    for raw in ["."] if paths is None else paths:
         resolved = resolve_in_root(root, raw)
-        if resolved.is_dir():
-            truncated = _walk(root, resolved, limit, out) or truncated
-        elif _is_candidate(resolved):
-            rel = to_rel(root, resolved)
-            if rel not in out:
-                if len(out) >= limit:
-                    truncated = True
-                else:
-                    out.append(rel)
+        if os.path.isdir(resolved):
+            truncated = _walk(root, resolved, limit, out)
+        elif _is_candidate(resolved) and (rel := to_rel(root, resolved)) not in out:
+            truncated = len(out) >= limit
+            if not truncated:
+                out[rel] = None
         if truncated:
             break
-    return FileSelection(files=out, truncated=truncated)
+    return FileSelection(files=list(out), truncated=truncated)

@@ -9,6 +9,22 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### 🐛 Corrections
+
+- La revue d'un diff inclut les fichiers dont git met le nom entre guillemets, par exemple à cause d'un accent : ils étaient écartés sans rien dire (#121).
+- Un lien symbolique qui tourne en boucle, un lien modifié qui sort du projet, ou une ligne de `.gitignore` que git ignorerait (un `!` seul), ne fait plus échouer toute la revue (#121).
+- Des chemins qui se recouvrent (`["src", "src/api"]`) donnent chaque fichier une seule fois : ses constats ne sont plus comptés en double (#121).
+- Un fichier Python ou un manifeste trop imbriqué n'arrête plus un contrôle pour tout le projet, ce qui cachait les constats des autres fichiers (#121).
+- Quand une ligne contient plusieurs numéros de carte, la preuve les masque tous, et plus un seul (#121).
+
+### ⚡ Performance
+
+- Les contrôles prennent environ deux fois moins de temps sur du code ordinaire, et un fichier fait pour les ralentir n'en bloque plus aucun : le temps suit la taille du fichier, et non son carré (#121).
+
+### 📦 Dépendances
+
+- `pathspec` 1.0 ou plus est requis (#121).
+
 ## [6.1.3] - 2026-12-24
 
 ### ✨ Ajouts

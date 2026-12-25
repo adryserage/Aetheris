@@ -32,6 +32,7 @@ from aetheris.files import (
     check_label,
     code_text,
     is_html,
+    is_in_root,
     is_manifest,
     language_of,
     printable,
@@ -208,7 +209,9 @@ def plan_review(
     """
     top = review_root(root)
     if scope == "diff":
-        selection = select_files(top, changed_files(top, base))
+        # The user did not name these files: a changed link that leaves the project is skipped.
+        changed = [f for f in changed_files(top, base) if is_in_root(top, f)]
+        selection = select_files(top, changed)
     elif scope == "paths":
         if not paths:
             raise ValueError("scope 'paths' needs a non-empty paths list")

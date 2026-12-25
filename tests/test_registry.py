@@ -19,7 +19,6 @@ def test_all_ten_rule_files_load_with_unique_rule_ids():
 
 def test_presets_only_reference_known_agents():
     assert set(PRESETS["full"].agents) == set(AGENT_IDS)
-    assert PRESETS["compliance-gdpr"].compliance_profile == "gdpr"
 
 
 def write_rules(directory: Path, name: str, agent: str, rule_id: str) -> None:
