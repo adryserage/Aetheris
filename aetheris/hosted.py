@@ -80,23 +80,12 @@ def _url(name: str, value: str | None) -> str:
     return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
 
 
-# Names used before 6.1.3. Running servers still set them; the English name wins when both are set.
-_FORMER_NAMES = {
-    "AETHERIS_PUBLIC_URL": "AETHERIS_BASE_PUBLIQUE",
-    "AETHERIS_ALLOWED_HOSTS": "AETHERIS_HOTES_AUTORISES",
-    "OAUTH_ISSUER": "OAUTH_EMETTEUR",
-}
-
-
 def read_config(env: Mapping[str, str]) -> HostedConfig:
     """Checks the configuration variables. Refuses to start rather than guess."""
 
-    def renamed(name: str) -> str:
-        return env.get(name, "").strip() or env.get(_FORMER_NAMES[name], "")
-
-    base = _url("AETHERIS_PUBLIC_URL", renamed("AETHERIS_PUBLIC_URL"))
+    base = _url("AETHERIS_PUBLIC_URL", env.get("AETHERIS_PUBLIC_URL"))
     hosts = frozenset(
-        h.strip().lower() for h in renamed("AETHERIS_ALLOWED_HOSTS").split(",") if h.strip()
+        h.strip().lower() for h in env.get("AETHERIS_ALLOWED_HOSTS", "").split(",") if h.strip()
     )
     if not hosts:
         raise ConfigError("AETHERIS_ALLOWED_HOSTS is required (e.g. mcp.example.com,localhost)")
@@ -114,7 +103,7 @@ def read_config(env: Mapping[str, str]) -> HostedConfig:
     return HostedConfig(
         base=base,
         prefix=urlsplit(base).path.rstrip("/"),
-        issuer=_url("OAUTH_ISSUER", renamed("OAUTH_ISSUER")),
+        issuer=_url("OAUTH_ISSUER", env.get("OAUTH_ISSUER")),
         service_key=key,
         allowed_hosts=hosts,
         port=port,

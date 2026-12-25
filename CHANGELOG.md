@@ -21,6 +21,10 @@ and a small change raises the last number of the version, a security fix the mid
 
 - The checks take about half the time on ordinary code, and a file made to slow them down no longer blocks one: the time grows with the size of the file, not with its square (#121).
 
+### 🗑️ Removed
+
+- Hosted mode no longer reads the French variable names `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` and `OAUTH_EMETTEUR`: rename them to `AETHERIS_PUBLIC_URL`, `AETHERIS_ALLOWED_HOSTS` and `OAUTH_ISSUER` before you update (#123).
+
 ### 📦 Dependencies
 
 - `pathspec` 1.0 or later is required (#121).
