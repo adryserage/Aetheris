@@ -37,8 +37,6 @@ Le serveur lit sa configuration dans les variables d'environnement au démarrage
 | `SENTRY_ENVIRONMENT` | non | Nom d'environnement envoyé avec les erreurs. Par défaut : `production`. |
 | `SOURCE_COMMIT` | non | Nom de version envoyé avec les erreurs, comme le commit déployé. |
 
-Trois de ces variables avaient un nom français avant la 6.1.3 : `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` et `OAUTH_EMETTEUR`. Le serveur les lit encore quand le nom anglais n'est pas réglé.
-
 Le chemin de `AETHERIS_PUBLIC_URL` (`/aetheris` dans l'exemple) est retiré des requêtes reçues. Le serveur répond aux mêmes routes, que votre proxy garde ce préfixe ou le retire.
 
 ## Routes

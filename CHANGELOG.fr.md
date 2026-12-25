@@ -21,6 +21,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 - Les contrôles prennent environ deux fois moins de temps sur du code ordinaire, et un fichier fait pour les ralentir n'en bloque plus aucun : le temps suit la taille du fichier, et non son carré (#121).
 
+### 🗑️ Retraits
+
+- Le mode hébergé ne lit plus les noms français `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` et `OAUTH_EMETTEUR` : renommez-les en `AETHERIS_PUBLIC_URL`, `AETHERIS_ALLOWED_HOSTS` et `OAUTH_ISSUER` avant de mettre à jour (#123).
+
 ### 📦 Dépendances
 
 - `pathspec` 1.0 ou plus est requis (#121).

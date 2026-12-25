@@ -269,18 +269,6 @@ def test_config_refuses_a_missing_or_bad_variable(change, variable):
         read_config({**ENV, **change})
 
 
-def test_config_still_accepts_the_names_used_before_6_1_3():
-    former = {
-        "AETHERIS_BASE_PUBLIQUE": BASE,
-        "OAUTH_EMETTEUR": "https://mcp.example.com",
-        "AETHERIS_HOTES_AUTORISES": "mcp.example.com,testserver",
-        "MCP_TOKEN": KEY,
-    }
-    assert read_config(former) == read_config(ENV)
-    other = {name: "https://old.example.com" for name in former if name != "MCP_TOKEN"}
-    assert read_config({**ENV, **other}) == read_config(ENV)
-
-
 @pytest.fixture
 def error_reports(monkeypatch):
     """Error reporting switched on; yields every item it would have sent."""
