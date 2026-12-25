@@ -340,16 +340,12 @@ def build_app(
     async def health(_: Request) -> Response:
         return JSONResponse({"status": "ok"})
 
-    async def former_health(_: Request) -> Response:
-        return JSONResponse({"statut": "ok"})
-
     async def protected_resource(_: Request) -> Response:
         return JSONResponse(metadata, headers={"Cache-Control": "no-store"})
 
     return Starlette(
         routes=[
             Route("/health", health, methods=["GET"]),
-            Route("/sante", former_health, methods=["GET"]),  # name used before 6.1.3
             Route("/.well-known/oauth-protected-resource", protected_resource, methods=["GET"]),
             Route("/.well-known/oauth-protected-resource/mcp", protected_resource, methods=["GET"]),
             Route("/mcp", endpoint),

@@ -24,6 +24,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 ### 🗑️ Retraits
 
 - Le mode hébergé ne lit plus les noms français `AETHERIS_BASE_PUBLIQUE`, `AETHERIS_HOTES_AUTORISES` et `OAUTH_EMETTEUR` : renommez-les en `AETHERIS_PUBLIC_URL`, `AETHERIS_ALLOWED_HOSTS` et `OAUTH_ISSUER` avant de mettre à jour (#123).
+- Le mode hébergé ne répond plus à `GET /sante` : faites pointer votre contrôle de santé vers `GET /health` (#125).
 
 ### 📦 Dépendances
 

@@ -43,7 +43,7 @@ Le chemin de `AETHERIS_PUBLIC_URL` (`/aetheris` dans l'exemple) est retiré des 
 
 | Route | Authentification | Réponse |
 | --- | --- | --- |
-| `GET /health` | aucune | `{"status": "ok"}`, pour les contrôles de santé. L'ancienne route `GET /sante` répond toujours `{"statut": "ok"}` |
+| `GET /health` | aucune | `{"status": "ok"}`, pour les contrôles de santé. |
 | `GET /.well-known/oauth-protected-resource` | aucune | Métadonnées de la ressource protégée ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)) |
 | `GET /.well-known/oauth-protected-resource/mcp` | aucune | Les mêmes métadonnées |
 | `/mcp` | jeton Bearer | Le point d'accès MCP, sans état, avec des réponses en JSON |

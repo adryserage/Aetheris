@@ -43,7 +43,7 @@ The path of `AETHERIS_PUBLIC_URL` (`/aetheris` in the example) is removed from i
 
 | Route | Authentication | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"status": "ok"}`, for health checks. The former `GET /sante` still answers `{"statut": "ok"}` |
+| `GET /health` | none | `{"status": "ok"}`, for health checks. |
 | `GET /.well-known/oauth-protected-resource` | none | Protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)) |
 | `GET /.well-known/oauth-protected-resource/mcp` | none | The same metadata |
 | `/mcp` | bearer token | The MCP endpoint, stateless, with JSON responses |
