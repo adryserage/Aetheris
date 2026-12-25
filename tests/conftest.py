@@ -2,9 +2,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
 
 from aetheris import registry
 from aetheris.domain import Agent, Playbook, Rule
+
+# The same examples on every run, and no time limit per example: a busy machine fails nothing.
+settings.register_profile("aetheris", derandomize=True, deadline=None)
+settings.load_profile("aetheris")
 
 # A key shaped like an AWS access key. Split so this file holds no matching literal, and not
 # AWS's documented sample (AKIA...EXAMPLE), which the scan ignores.

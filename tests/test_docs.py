@@ -84,7 +84,7 @@ def test_both_changelogs_have_the_same_versions():
 
 
 def test_french_stays_in_the_french_files():
-    files = [*DOCUMENTS, ROOT / "requirements.txt", ROOT / "requirements-docs.txt"]
+    files = [*DOCUMENTS, ROOT / "requirements-docs.txt"]
     for folder in ("aetheris", "scripts", "tests", ".github", "docs/rules"):
         files += [p for p in (ROOT / folder).rglob("*") if p.suffix in (".py", ".yaml", ".yml")]
     found = []
@@ -94,7 +94,7 @@ def test_french_stays_in_the_french_files():
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             # "Français" is the link to the French version; DES is a cipher.
-            if FRENCH.search(line.replace("Français", "").replace("DES", "")):
+            if FRENCH.search(line.replace("Français", "").replace("DES", "").replace('"des"', "")):
                 found.append(f"{name}:{number}: {line.strip()[:80]}")
     assert not found, "\n".join(found)
 

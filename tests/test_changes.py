@@ -5,6 +5,7 @@ import pytest
 
 from aetheris.changes import GitError, changed_files
 from aetheris.files import PathOutsideRootError, review_root
+from aetheris.server import plan_review
 from tests.conftest import write
 
 
@@ -13,6 +14,21 @@ def test_modified_and_untracked_files_are_listed(git_repo):
     write(git_repo, "new.py", "y = 1\n")
     write(git_repo, "pkg/deep.py", "z = 1\n")
     assert changed_files(git_repo) == ["new.py", "pkg/deep.py", "tracked.py"]
+
+
+def test_names_that_git_quotes_are_listed(git_repo):
+    names = ["caf\u00e9.py", 'a "quoted" name.py', "tab\there.py", "line\nbreak.py"]
+    for name in names:
+        write(git_repo, name, "x = 1\n")
+    assert changed_files(git_repo) == sorted(names)
+    subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
+    assert changed_files(git_repo) == sorted(names)
+
+
+def test_a_changed_link_that_leaves_the_project_is_skipped(git_repo, tmp_path):
+    (git_repo / "out.py").symlink_to(write(tmp_path, "outside.py", "x = 1\n"))
+    write(git_repo, "new.py", "x = 1\n")
+    assert plan_review("diff")["files"] == ["new.py"]
 
 
 def test_clean_repo_has_no_changes(git_repo):

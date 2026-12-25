@@ -1,4 +1,4 @@
-from aetheris.checks.secrets import find_secrets, mask_secret, redact
+from aetheris.checks.secrets import evidence, find_secrets, mask_secret
 from aetheris.server import run_checks
 from tests.conftest import FAKE_AWS_KEY, PASSWORD_LINE, write
 
@@ -27,7 +27,7 @@ def test_placeholders_and_references_are_not_secrets():
 def test_overlapping_matches_keep_one_hit_and_redact_it():
     line = f'api_key = "{FAKE_AWS_KEY}"'
     assert len(find_secrets(line)) == 1
-    assert FAKE_AWS_KEY not in redact(line)
+    assert FAKE_AWS_KEY not in evidence(line)
 
 
 def test_security_patterns_flag_sql_concatenation(repo):

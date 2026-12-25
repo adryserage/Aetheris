@@ -1,7 +1,9 @@
 """Shared plumbing for the deterministic checks."""
 
+import ast
 import re
-from collections.abc import Callable, Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from aetheris.files import (
     MAX_FILE_BYTES,
     check_label,
     code_text,
+    is_html,
     is_test_file,
     language_of,
     printable,
@@ -17,6 +20,7 @@ from aetheris.files import (
 )
 
 MAX_PER_FILE_PATTERN = 20
+MAX_LINE_CHARS = 2000
 COMMENT_PREFIXES = ("//", "#", "*", "/*")
 
 
@@ -28,6 +32,7 @@ class CheckContext:
     files: list[str]
     errors: list[str] = field(default_factory=list)
     _cache: dict[str, str | None] = field(default_factory=dict)
+    _scripts: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_contents(cls, files: Iterable[tuple[str, str]]) -> "CheckContext":
@@ -53,10 +58,17 @@ class CheckContext:
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""
         content = self.read(rel)
-        return None if content is None else code_text(rel, content)
+        if content is None or not is_html(rel):
+            return content
+        if rel not in self._scripts:
+            self._scripts[rel] = code_text(rel, content)
+        return self._scripts[rel]
 
-    def code_files(self) -> list[str]:
-        return [f for f in self.files if language_of(f)]
+    def code_files(self) -> Iterator[tuple[str, str]]:
+        """(path, code) of every code file that can be read."""
+        for rel in self.files:
+            if language_of(rel) and (content := self.code(rel)) is not None:
+                yield rel, content
 
 
 RULE_IDS: dict[str, str | None] = {
@@ -144,8 +156,8 @@ class LinePattern:
     regex: re.Pattern[str]
     severity: Severity
     message: str
-    languages: frozenset[str] = frozenset()
-    ignore_case: bool = True
+    hints: tuple[str, ...]
+    languages: tuple[str, ...]
 
 
 def pattern(
@@ -153,40 +165,61 @@ def pattern(
     regex: str,
     severity: Severity,
     message: str,
+    hints: tuple[str, ...],
     languages: tuple[str, ...] = (),
     ignore_case: bool = True,
 ) -> LinePattern:
+    """hints: lower-case texts, every match holds one of them. They spare most regex searches."""
     flags = re.IGNORECASE if ignore_case else 0
-    return LinePattern(name, re.compile(regex, flags), severity, message, frozenset(languages))
+    return LinePattern(name, re.compile(regex, flags), severity, message, hints, languages)
 
 
-def is_comment(line: str) -> bool:
-    return line.strip().startswith(COMMENT_PREFIXES)
+def code_lines(content: str) -> Iterator[tuple[int, str]]:
+    """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
+    for number, line in enumerate(content.splitlines(), start=1):
+        stripped = line.strip()
+        if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
+            yield number, line
+
+
+def parse_python(content: str) -> ast.Module | None:
+    """The syntax tree, or None when Python cannot parse the file.
+
+    Code nested too deep raises MemoryError or RecursionError: one such file must not stop a
+    check for the whole project.
+    """
+    try:
+        return ast.parse(content)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
 
 
 def scan_patterns(
     ctx: CheckContext,
     agent: AgentId,
     patterns: list[LinePattern],
-    redact: Callable[[str], str],
+    evidence: Callable[[str], str],
 ) -> list[Finding]:
-    """Apply single-line patterns to every code file. Evidence is always redacted."""
+    """Apply single-line patterns to every code file. evidence must mask the secrets."""
     findings: list[Finding] = []
-    for rel in ctx.code_files():
+    for rel, content in ctx.code_files():
         language = language_of(rel)
-        content = ctx.code(rel)
-        if content is None:
-            continue
-        counts: dict[str, int] = {}
-        for number, line in enumerate(content.splitlines(), start=1):
-            if len(line) > 2000 or is_comment(line):
-                continue
-            for pat in patterns:
-                if pat.languages and language not in pat.languages:
+        lowered = content.lower()
+        active = [
+            (hint, pat)
+            for pat in patterns
+            if not pat.languages or language in pat.languages
+            for hint in pat.hints
+            if hint in lowered
+        ]
+        counts: Counter[str] = Counter()
+        for number, line in code_lines(content) if active else ():
+            lowered = line.lower()
+            # A dict: a pattern is tried once even when the line holds two of its hints.
+            for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):
+                if counts[pat.name] >= MAX_PER_FILE_PATTERN or not pat.regex.search(line):
                     continue
-                if counts.get(pat.name, 0) >= MAX_PER_FILE_PATTERN or not pat.regex.search(line):
-                    continue
-                counts[pat.name] = counts.get(pat.name, 0) + 1
+                counts[pat.name] += 1
                 findings.append(
                     make_finding(
                         pat.name,
@@ -195,7 +228,7 @@ def scan_patterns(
                         pat.message,
                         rel,
                         number,
-                        redact(line.strip())[:120],
+                        evidence(line),
                     )
                 )
     return findings

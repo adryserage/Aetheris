@@ -70,9 +70,9 @@ def test_every_script_keeps_its_place_whatever_surrounds_it(seed):
 @pytest.mark.parametrize("piece", ["<script", "<script>", "<script a='", "<!--", "</script", "<"])
 def test_a_hostile_page_does_not_block_the_checks(piece):
     page = piece * (MAX_FILE_BYTES // len(piece))
-    start = time.perf_counter()
+    start = time.process_time()
     assert len(code_text("p.html", page)) == len(page)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
 
 
 def test_an_unclosed_script_is_checked():

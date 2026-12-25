@@ -3,8 +3,8 @@
 import re
 from dataclasses import dataclass
 
-from aetheris.checks.base import CheckContext, demote_in_tests, is_comment, make_finding
-from aetheris.checks.secrets import redact
+from aetheris.checks.base import CheckContext, code_lines, demote_in_tests, make_finding
+from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 
 _ROUTE_PATTERNS = [
@@ -48,38 +48,43 @@ def _segments(path: str) -> tuple[str, ...]:
 
 
 def _matches(route: tuple[str, ...], call: tuple[str, ...]) -> bool:
-    """Route matches the call, ignoring a mount prefix on either side."""
-    shorter, longer = sorted((route, call), key=len)
-    if not shorter:
-        return False
-    tail = longer[len(longer) - len(shorter) :]
-    return all(a == b or "{}" in (a, b) for a, b in zip(shorter, tail))
+    """Route matches the call, ignoring a mount prefix on either side. Neither is empty."""
+    return all(a == b or "{}" in (a, b) for a, b in zip(reversed(route), reversed(call)))
 
 
-def _collect(ctx: CheckContext) -> tuple[list[Route], list[Route]]:
-    routes: list[Route] = []
-    calls: list[Route] = []
-    seen: set[tuple[str, int, str, str]] = set()
-    for rel in ctx.code_files():
-        content = ctx.code(rel)
-        if content is None:
-            continue
-        for number, line in enumerate(content.splitlines(), start=1):
-            if len(line) > 2000 or is_comment(line):
-                continue
-            for regex in _ROUTE_PATTERNS:
-                for match in regex.finditer(line):
-                    path = match.group("p")
-                    key = (rel, number, path, "route")
-                    if key not in seen:
-                        seen.add(key)
-                        method = match.group("m").upper()
-                        routes.append(Route(method, _segments(path), path, rel, number))
-            for regex in _CALL_PATTERNS:
-                for match in regex.finditer(line):
-                    path = match.group("p")
-                    calls.append(Route("ANY", _segments(path), path, rel, number))
-    return routes, calls
+class _Paths:
+    """Finds a path that matches another without comparing every pair."""
+
+    def __init__(self, found: list[Route]) -> None:
+        self._by_last: dict[str, set[tuple[str, ...]]] = {}
+        for segments in {r.segments for r in found if r.segments}:
+            self._by_last.setdefault(segments[-1], set()).add(segments)
+
+    def match(self, segments: tuple[str, ...]) -> bool:
+        """Two paths that match end alike, or one of them ends with a parameter."""
+        if not segments:
+            return False
+        ends = self._by_last if segments[-1] == "{}" else (segments[-1], "{}")
+        return any(_matches(segments, s) for end in ends for s in self._by_last.get(end, ()))
+
+
+def _find(ctx: CheckContext, patterns: list[re.Pattern[str]]) -> list[Route]:
+    return [
+        Route(match.groupdict().get("m", "ANY").upper(), _segments(path), path, rel, number)
+        for rel, content in ctx.code_files()
+        for number, line in code_lines(content)
+        for regex in patterns
+        for match in regex.finditer(line)
+        for path in [match["p"]]
+    ]
+
+
+def _routes(ctx: CheckContext) -> list[Route]:
+    """Two patterns can match the same route: the first one counts."""
+    found: dict[tuple[str, int, str], Route] = {}
+    for route in _find(ctx, _ROUTE_PATTERNS):
+        found.setdefault((route.file, route.line, route.path), route)
+    return list(found.values())
 
 
 def _finding(name: str, severity: Severity, route: Route, message: str) -> Finding:
@@ -90,14 +95,13 @@ def _finding(name: str, severity: Severity, route: Route, message: str) -> Findi
         message,
         route.file,
         route.line,
-        redact(route.path)[:120],
+        evidence(route.path),
     )
 
 
 def api_patterns(ctx: CheckContext) -> list[Finding]:
-    routes, _ = _collect(ctx)
     findings: list[Finding] = []
-    for route in routes:
+    for route in _routes(ctx):
         if any(_VERB_SEGMENT.match(s) for s in route.segments):
             findings.append(
                 _finding(
@@ -112,12 +116,14 @@ def api_patterns(ctx: CheckContext) -> list[Finding]:
 
 
 def orphan_endpoints(ctx: CheckContext) -> list[Finding]:
-    routes, calls = _collect(ctx)
-    findings: list[Finding] = []
+    routes = _routes(ctx)
     if not routes:
-        return findings
+        return []
+    calls = _find(ctx, _CALL_PATTERNS)
+    findings: list[Finding] = []
+    called, defined = _Paths(calls), _Paths(routes)
     for route in routes:
-        if not any(_matches(route.segments, c.segments) for c in calls):
+        if not called.match(route.segments):
             findings.append(
                 _finding(
                     "orphan_endpoint",
@@ -128,8 +134,7 @@ def orphan_endpoints(ctx: CheckContext) -> list[Finding]:
                 )
             )
     for call in calls:
-        relative = call.path.startswith("/")
-        if relative and not any(_matches(r.segments, call.segments) for r in routes):
+        if call.path.startswith("/") and not defined.match(call.segments):
             findings.append(
                 _finding(
                     "orphan_call",

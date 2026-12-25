@@ -3,48 +3,69 @@
 import re
 
 from aetheris.checks.base import CheckContext, make_finding, pattern, scan_patterns
-from aetheris.checks.secrets import redact
+from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 
+
+def _call_with(call: str, inside: str) -> str:
+    """`call[^)]*inside`, in linear time: the first call before each `)` is tried once."""
+    return rf"(?:^|\))(?:(?!{call})[^)])*+{call}[^)]*(?:{inside})"
+
+
 PATTERNS = [
-    pattern("ssn", r"\b\d{3}-\d{2}-\d{4}\b|\bssn\s*[:=]\s*[\"']?\d+", "high", "SSN-like value"),
+    pattern(
+        "ssn",
+        r"\b\d{3}-\d{2}-\d{4}\b|\bssn\s*[:=]\s*[\"']?\d+",
+        "high",
+        "SSN-like value",
+        ("-", "ssn"),
+    ),
     pattern(
         "email_literal",
-        r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}",
+        r"(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]++@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}",
         "low",
         "email address in code",
+        ("@",),
     ),
     pattern(
         "pii_logging",
-        r"(?:console\.log|print|logger?\.\w+|Log\.\w+)\s*\([^)]*"
-        r"(?:email|ssn|password|phone|card|user\.)",
+        _call_with(
+            r"(?:console\.log|print|logger?\.\w+|log\.\w+)\s*\(",
+            r"email|ssn|password|phone|card|user\.",
+        ),
         "medium",
         "personal data may reach the logs",
+        ("email", "ssn", "password", "phone", "card", "user."),
     ),
     pattern(
         "pii_logging",
-        r"log\.\w+\([^)]*(?:req|request)\.body",
+        _call_with(r"log\.\w+\(", r"(?:req|request)\.body"),
         "medium",
         "request body logged",
+        ("req",),
     ),
     pattern(
         "insecure_storage",
-        r"cookie\s*\([^)]*(?:httpOnly|secure)\s*:\s*false"
-        r"|(?:local|session)Storage\.setItem\s*\([^)]*(?:token|password|secret|auth)",
+        _call_with(r"cookie\s*\(", r"(?:httpOnly|secure)\s*:\s*false")
+        + "|"
+        + _call_with(r"(?:local|session)Storage\.setItem\s*\(", "token|password|secret|auth"),
         "medium",
         "credential kept in client storage or in a weak cookie",
+        ("cookie", "storage.setitem"),
     ),
     pattern(
         "data_retention",
         r"(?:deleteOld|cleanup|purge)\s*[:=]\s*false|retention\s*[:=]\s*(?:null|undefined|none)",
         "low",
         "retention disabled",
+        ("deleteold", "cleanup", "purge", "retention"),
     ),
     pattern(
         "tracking_without_consent_check",
         r"analytics\.track\s*\(|gtag\s*\(\s*[\"']event[\"']|mixpanel\.track\s*\(",
         "low",
         "tracking call; confirm consent is checked first",
+        ("analytics.track", "gtag", "mixpanel.track"),
     ),
 ]
 
@@ -63,29 +84,27 @@ def _luhn(digits: str) -> bool:
 
 def _card_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
-    for rel in ctx.code_files():
-        content = ctx.code(rel)
-        if content is None:
-            continue
+    for rel, content in ctx.code_files():
         for number, line in enumerate(content.splitlines(), start=1):
-            for match in _CARD.finditer(line):
-                digits = re.sub(r"\D", "", match.group(0))
-                if 13 <= len(digits) <= 16 and _luhn(digits):
-                    masked = line.strip().replace(match.group(0), digits[:4] + "********")
-                    findings.append(
-                        make_finding(
-                            "credit_card",
-                            "data_privacy",
-                            "high",
-                            "number passing the Luhn check",
-                            rel,
-                            number,
-                            redact(masked)[:120],
-                        )
-                    )
+            cards = [c for c in _CARD.findall(line) if _luhn(re.sub(r"\D", "", c))]
+            if not cards:
+                continue
+            masked = line
+            for card in sorted(set(cards), key=len, reverse=True):  # even stuck to a word
+                masked = masked.replace(card, re.sub(r"\D", "", card)[:4] + "********")
+            finding = make_finding(
+                "credit_card",
+                "data_privacy",
+                "high",
+                "number passing the Luhn check",
+                rel,
+                number,
+                evidence(masked),
+            )
+            findings += [finding] * len(cards)
     return findings
 
 
 def pii_patterns(ctx: CheckContext) -> list[Finding]:
     # Never lowered in test files: a real secret or personal data committed in a test leaks.
-    return scan_patterns(ctx, "data_privacy", PATTERNS, redact) + _card_findings(ctx)
+    return scan_patterns(ctx, "data_privacy", PATTERNS, evidence) + _card_findings(ctx)

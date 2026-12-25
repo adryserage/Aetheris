@@ -1,8 +1,8 @@
 """Manifest parsing and the OSV lookup (the only network call a check makes)."""
 
 import json
-import logging
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -12,17 +12,14 @@ import yaml
 from aetheris.checks.base import CheckContext, make_finding
 from aetheris.domain import Finding
 
-log = logging.getLogger(__name__)
-
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 15
-MAX_PACKAGES = 500
-BATCH_SIZE = 500
+MAX_PACKAGES = 500  # in one request: OSV takes up to 1000
 
 _EXACT = re.compile(r"^[0-9][\w.+\-]*$")
 _PY_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*)")
 _PY_PIN_QUOTED = re.compile(
-    r"""["']([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*)["']"""
+    r"""["']([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]"']*\])?\s*==\s*([0-9][\w.+\-]*)["']"""
 )
 
 Package = tuple[str, str, str]  # (ecosystem, name, version)
@@ -35,26 +32,21 @@ def _clean(version: object) -> str | None:
     return cleaned if _EXACT.match(cleaned) else None
 
 
+def _sections(data: Any, ecosystem: str, *sections: str) -> list[Package]:
+    return [
+        (ecosystem, name, version)
+        for section in sections
+        for name, spec in (data.get(section) or {}).items()
+        if isinstance(name, str) and (version := _clean(spec))
+    ]
+
+
 def parse_package_json(text: str) -> list[Package]:
-    data = json.loads(text)
-    out: list[Package] = []
-    for section in ("dependencies", "devDependencies"):
-        for name, spec in (data.get(section) or {}).items():
-            version = _clean(spec)
-            if version:
-                out.append(("npm", name, version))
-    return out
+    return _sections(json.loads(text), "npm", "dependencies", "devDependencies")
 
 
 def parse_pubspec(text: str) -> list[Package]:
-    data = yaml.safe_load(text) or {}
-    out: list[Package] = []
-    for section in ("dependencies", "dev_dependencies"):
-        for name, spec in (data.get(section) or {}).items():
-            version = _clean(spec)
-            if version:
-                out.append(("Pub", name, version))
-    return out
+    return _sections(yaml.safe_load(text) or {}, "Pub", "dependencies", "dev_dependencies")
 
 
 def parse_requirements(text: str) -> list[Package]:
@@ -73,7 +65,7 @@ def parse_pyproject(text: str) -> list[Package]:
     return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
 
 
-_PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError)
+_PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
 
 _PARSERS = {
     "package.json": parse_package_json,
@@ -83,26 +75,31 @@ _PARSERS = {
 }
 
 
-def manifest_parse(ctx: CheckContext) -> list[Finding]:
-    """Reports the manifests that could not be parsed (the packages feed osv_lookup)."""
-    findings: list[Finding] = []
+def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
+    """(path, its pinned packages, or why it cannot be parsed)."""
     for rel in ctx.files:
         parser = _PARSERS.get(Path(rel).name)
         content = ctx.read(rel) if parser else None
         if parser and content is not None:
             try:
-                parser(content)
+                yield rel, list(dict.fromkeys(parser(content)))
             except _PARSE_ERRORS as exc:
-                findings.append(
-                    make_finding(
-                        "manifest_parse",
-                        "dependency",
-                        "low",
-                        f"cannot parse {Path(rel).name}: {exc}"[:200],
-                        rel,
-                    )
-                )
-    return findings
+                yield rel, exc
+
+
+def manifest_parse(ctx: CheckContext) -> list[Finding]:
+    """Reports the manifests that could not be parsed (the packages feed osv_lookup)."""
+    return [
+        make_finding(
+            "manifest_parse",
+            "dependency",
+            "low",
+            f"cannot parse {Path(rel).name}: {found}"[:200],
+            rel,
+        )
+        for rel, found in _manifests(ctx)
+        if isinstance(found, Exception)
+    ]
 
 
 def query_osv(payload: dict[str, Any]) -> dict[str, Any]:
@@ -113,51 +110,37 @@ def query_osv(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _collect_packages(ctx: CheckContext) -> list[tuple[str, Package]]:
-    seen: set[tuple[str, Package]] = set()
-    ordered: list[tuple[str, Package]] = []
-    for rel in ctx.files:
-        parser = _PARSERS.get(Path(rel).name)
-        content = ctx.read(rel) if parser else None
-        if not parser or content is None:
-            continue
-        try:
-            packages = parser(content)
-        except _PARSE_ERRORS:
-            continue
-        for package in packages:
-            if (rel, package) not in seen:
-                seen.add((rel, package))
-                ordered.append((rel, package))
-    return ordered
-
-
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
-    entries = _collect_packages(ctx)[:MAX_PACKAGES]
+    entries = [
+        (rel, package)
+        for rel, found in _manifests(ctx)
+        if not isinstance(found, Exception)
+        for package in found
+    ][:MAX_PACKAGES]
+    if not entries:
+        return []
+    queries = [
+        {"package": {"name": name, "ecosystem": eco}, "version": version}
+        for _, (eco, name, version) in entries
+    ]
+    try:
+        results = query_osv({"queries": queries}).get("results", [])
+    except (requests.RequestException, ValueError) as exc:
+        ctx.errors.append(f"osv_lookup: OSV unreachable ({type(exc).__name__}); not checked")
+        return []
     findings: list[Finding] = []
-    for start in range(0, len(entries), BATCH_SIZE):
-        chunk = entries[start : start + BATCH_SIZE]
-        queries = [
-            {"package": {"name": name, "ecosystem": eco}, "version": version}
-            for _, (eco, name, version) in chunk
-        ]
-        try:
-            results = query_osv({"queries": queries}).get("results", [])
-        except (requests.RequestException, ValueError) as exc:
-            ctx.errors.append(f"osv_lookup: OSV unreachable ({type(exc).__name__}); not checked")
-            return findings
-        for (rel, (_, name, version)), result in zip(chunk, results):
-            ids = [v.get("id", "?") for v in (result or {}).get("vulns", [])]
-            if ids:
-                shown = ", ".join(ids[:5]) + (f" (+{len(ids) - 5} more)" if len(ids) > 5 else "")
-                findings.append(
-                    make_finding(
-                        "osv_lookup",
-                        "dependency",
-                        "high",
-                        f"{name}@{version} has known vulnerabilities: {shown}; "
-                        "see https://osv.dev/vulnerability/<id> for severity and the fixed version",
-                        rel,
-                    )
+    for (rel, (_, name, version)), result in zip(entries, results):
+        ids = [v.get("id", "?") for v in (result or {}).get("vulns", [])]
+        if ids:
+            shown = ", ".join(ids[:5]) + (f" (+{len(ids) - 5} more)" if len(ids) > 5 else "")
+            findings.append(
+                make_finding(
+                    "osv_lookup",
+                    "dependency",
+                    "high",
+                    f"{name}@{version} has known vulnerabilities: {shown}; "
+                    "see https://osv.dev/vulnerability/<id> for severity and the fixed version",
+                    rel,
                 )
+            )
     return findings
