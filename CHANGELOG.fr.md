@@ -9,6 +9,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-25
+
 ### 🐛 Corrections
 
 - La revue d'un diff inclut les fichiers dont git met le nom entre guillemets, par exemple à cause d'un accent : ils étaient écartés sans rien dire (#121).
@@ -1477,7 +1479,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v6.1.3...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.0.0...HEAD
+[7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
 [6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
 [6.1.1]: https://github.com/adryserage/aetheris/compare/v6.1.0...v6.1.1
