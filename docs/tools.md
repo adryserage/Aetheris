@@ -59,6 +59,7 @@ Files are sorted with code files first, then dependency manifests, then other fi
 
 Limits and errors:
 
+- With the scope `diff`, the files of a submodule, of a repository inside the project or of a linked folder are left out: git reports the folder, not its files.
 - At most 500 files (`max_files`). Past that, `truncated` is `true`.
 - Files over 1 MiB, binary files, lock files, minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
 - A path outside the project root is refused. So is a `root` that is not the top folder of a git worktree of the project, or of a repository inside the project.
@@ -95,8 +96,8 @@ Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`,
 - `findings` is sorted by severity, then file, then line, and capped at 200. `finding_count` is the full count.
 - `checked_files` counts the files selected. `hidden_git_repository` also looks at the folders outside that selection (see [Agents](agents.md#what-each-check-reports)).
 - `truncated` is `true` when more than 500 files were in scope or the findings were capped.
-- A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when the OSV service cannot be reached.
-- `dependency` sends package names, ecosystems and versions to the OSV API. It looks up at most 500 packages, with a 15 second timeout per request. See [Security](security.md).
+- A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when the OSV service cannot be reached, or when there are more packages than it looks up.
+- `dependency` sends package names, ecosystems and versions to the OSV API. It looks up each package once, 500 at most, with a 15 second timeout per request. See [Security](security.md).
 
 The checks of each agent are listed in [Agents](agents.md).
 

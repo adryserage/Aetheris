@@ -1,5 +1,6 @@
 """No file sent to the checks may stop one, slow it down or hide a finding."""
 
+import ast
 import re
 import time
 
@@ -97,6 +98,12 @@ HOSTILE = {
     "routes and calls": "fetch('/b');\n" * (SIZE // 26) + "app.get('/a',x);\n" * (SIZE // 34),
     "loops over the item": "for a in b:\n" + "  for x in a:\n    y=1\n" * (SIZE // 24),
     "nested loops": "".join(" " * i + "for a in b:\n" for i in range(int((SIZE * 2) ** 0.5))),
+    "name of an import": "import a" + ".b" * (SIZE // 2),
+    "name of a relative import": "from ..a" + ".b" * (SIZE // 2) + " import c",
+    "name of an import with other letters": "import a\u00b7" + ".b\u00b7" * (SIZE // 3),
+    "keywords stuck together": "#" + "\u00b7from" * (SIZE // 5),
+    "keywords in a name": ("from." * 199 + " x\n") * (SIZE // 1000),
+    "name of an import over many lines": "import x, a" + ".\\\n b" * (SIZE // 5),
     "cards": (FAKE_CARD + " ") * (SIZE // 20),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
@@ -157,6 +164,39 @@ def test_blocks_are_the_ones_found_by_counting_from_each_brace(content):
         end = start + inside.index(0) if 0 in inside else len(content) - 1
         assert block.end == end
         assert block.nested == max(inside[: end - start + 1]) - 1
+
+
+PLAIN_BRANCH = re.compile(
+    r"\bif\s*\(|\belse\s+if\b|\bwhile\s*\(|\bfor\s*\(|\bcase\s+|\bcatch\s*\(|&&|\|\||"
+    r"(?<=\s)\?(?=\s[^:\n]{1,500}\s:\s)"
+)
+BRANCH_PIECES = ["if", "else", "while", "for", "case", "catch", "&&", "||", "?", ":", "(", " "]
+
+
+@given(st.lists(st.sampled_from([*BRANCH_PIECES, " ", "a", "_", "\n", "\u00e9"]), max_size=30))
+def test_branches_are_the_ones_of_the_plain_regex(pieces):
+    text = "".join(pieces)
+    plain = [match.span() for match in PLAIN_BRANCH.finditer(text)]
+    assert [match.span() for match in metrics._BRANCH.finditer(text)] == plain
+
+
+@given(st.text(alphabet="ab \t\n\r\x0b\x0c\x1c\x85\u2028\u2029"))
+def test_lines_have_the_numbers_python_gives_them(text):
+    code = f'a = """{text}"""\n{UNSAFE}'
+    assert [f["line"] for f in findings("security", {"a.py": code})] == [
+        ast.parse(code).body[1].lineno
+    ]
+
+
+def test_code_after_a_line_separator_is_scanned():
+    for separator in "\u2028\u2029":
+        found = findings("security", {"a.js": f"\n// x{separator}{UNSAFE}"})
+        assert [(f["rule_id"], f["line"]) for f in found] == [("SEC-004", 2)]
+
+
+def test_a_long_dotted_text_does_not_stop_the_parsing():
+    code = "# " + ".a" * 300 + "\ndef f():\n    pass\n"
+    assert [f.name for f in metrics.compute_metrics(code, "python").functions] == ["f"]
 
 
 def test_no_real_function_is_left_out():

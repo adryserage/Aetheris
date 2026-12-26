@@ -61,7 +61,6 @@ Details: https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md
 class JsonClient:
     """A client configured through a JSON file holding an `mcpServers` table."""
 
-    id: str
     name: str
     user_config: Callable[[], Path]
     project_config: Callable[[Path], Path] | None
@@ -84,13 +83,11 @@ def _claude_desktop_config() -> Path:
 
 JSON_CLIENTS = {
     "cursor": JsonClient(
-        id="cursor",
         name="Cursor",
         user_config=lambda: Path.home() / ".cursor" / "mcp.json",
         project_config=lambda root: root / ".cursor" / "mcp.json",
     ),
     "claude-desktop": JsonClient(
-        id="claude-desktop",
         name="Claude Desktop",
         user_config=_claude_desktop_config,
         project_config=None,
@@ -115,9 +112,16 @@ def _read_config(path: Path) -> dict[str, object]:
 
 
 def _write_config(path: Path, data: dict[str, object]) -> None:
+    """Replace the file in one step. It can hold the keys of other servers: its mode is kept."""
+    path = path.resolve()  # a link to a dotfiles folder stays a link
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.unlink(missing_ok=True)
+    if path.exists():
+        tmp.touch(mode=0o600)
     tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if path.exists():
+        shutil.copymode(path, tmp)
     tmp.replace(path)
 
 

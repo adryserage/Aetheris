@@ -16,10 +16,18 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Des chemins qui se recouvrent (`["src", "src/api"]`) donnent chaque fichier une seule fois : ses constats ne sont plus comptés en double (#121).
 - Un fichier Python ou un manifeste trop imbriqué n'arrête plus un contrôle pour tout le projet, ce qui cachait les constats des autres fichiers (#121).
 - Quand une ligne contient plusieurs numéros de carte, la preuve les masque tous, et plus un seul (#121).
+- `aetheris install` et `aetheris uninstall` gardent les droits du fichier de configuration du client, qui peut contenir les clés d'autres serveurs : un fichier privé devenait lisible par tous les utilisateurs du poste. Une configuration qui est un lien symbolique le reste (#129).
+- Les `.gitignore` donnent le même résultat que git, même imbriqués : une règle comme `!a.log` dans un sous-dossier ramène un fichier qu'un dossier parent ignore (#129).
+- La revue d'un diff ne prend plus tous les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié pour des changements (#129).
+- Les numéros de ligne restent justes après un saut de page ou un caractère U+2028 (#129).
+- `django==4.2.*` n'est plus cherché comme la version `4.2.`, et la réponse dit quand seuls les 500 premiers paquets ont été cherchés (#129).
+- Les ternaires imbriqués, et les conditions placées dans un ternaire, comptent tous dans la complexité du code de type JavaScript (#129).
+- Le mode hébergé dit à l'assistant qu'une requête est limitée à 4 Mio en tout, et plus seulement 1 Mio par fichier (#129).
 
 ### ⚡ Performance
 
 - Les contrôles prennent environ deux fois moins de temps sur du code ordinaire, et un fichier fait pour les ralentir n'en bloque plus aucun : le temps suit la taille du fichier, et non son carré (#121).
+- Sur un grand projet, les fichiers sont listés environ 4 fois plus vite et les métriques du code de type JavaScript prennent environ le quart du temps (#129).
 
 ### 🗑️ Retraits
 

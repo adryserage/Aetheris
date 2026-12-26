@@ -65,3 +65,15 @@ def test_a_repository_hidden_in_committed_files_never_runs_a_command(git_repo, t
     with pytest.raises(GitError):
         changed_files(trap)
     assert not marker.exists()
+
+
+def test_the_files_of_a_changed_folder_are_not_changes(git_repo, tmp_path):
+    """git lists a submodule, a repository inside the project and a link to a folder as one name."""
+    write(git_repo, "pkg/old.py", "x = 1\n")
+    subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(git_repo), "commit", "-q", "-m", "pkg"], check=True)
+    subprocess.run(["git", "clone", "-q", str(git_repo), str(git_repo / "nested")], check=True)
+    (git_repo / "link").symlink_to("pkg")
+    write(git_repo, "new.py", "x = 1\n")
+    assert changed_files(git_repo) == ["link", "nested/", "new.py"]
+    assert plan_review("diff")["files"] == ["new.py"]

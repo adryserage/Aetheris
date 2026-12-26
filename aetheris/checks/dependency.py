@@ -17,7 +17,7 @@ OSV_TIMEOUT_SECONDS = 15
 MAX_PACKAGES = 500  # in one request: OSV takes up to 1000
 
 _EXACT = re.compile(r"^[0-9][\w.+\-]*$")
-_PY_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*)")
+_PY_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*+)(?!\*)")
 _PY_PIN_QUOTED = re.compile(
     r"""["']([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]"']*\])?\s*==\s*([0-9][\w.+\-]*)["']"""
 )
@@ -116,22 +116,32 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
         for rel, found in _manifests(ctx)
         if not isinstance(found, Exception)
         for package in found
-    ][:MAX_PACKAGES]
-    if not entries:
+    ]
+    packages = list(dict.fromkeys(package for _, package in entries))
+    if not packages:
         return []
+    if len(packages) > MAX_PACKAGES:
+        ctx.errors.append(
+            f"osv_lookup: {len(packages)} packages, only the first {MAX_PACKAGES} were looked up"
+        )
+        del packages[MAX_PACKAGES:]
     queries = [
         {"package": {"name": name, "ecosystem": eco}, "version": version}
-        for _, (eco, name, version) in entries
+        for eco, name, version in packages
     ]
     try:
         results = query_osv({"queries": queries}).get("results", [])
     except (requests.RequestException, ValueError) as exc:
         ctx.errors.append(f"osv_lookup: OSV unreachable ({type(exc).__name__}); not checked")
         return []
+    found_ids = {
+        package: [v.get("id", "?") for v in (result or {}).get("vulns", [])]
+        for package, result in zip(packages, results)
+    }
     findings: list[Finding] = []
-    for (rel, (_, name, version)), result in zip(entries, results):
-        ids = [v.get("id", "?") for v in (result or {}).get("vulns", [])]
-        if ids:
+    for rel, package in entries:
+        _, name, version = package
+        if ids := found_ids.get(package):
             shown = ", ".join(ids[:5]) + (f" (+{len(ids) - 5} more)" if len(ids) > 5 else "")
             findings.append(
                 make_finding(

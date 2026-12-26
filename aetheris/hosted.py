@@ -37,14 +37,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from aetheris.server import build_server
+from aetheris.server import MAX_BODY_BYTES, build_server
 
 SESSION_PATH = "/api/auth/mcp/get-session"
 VERDICT_SECONDS = 60.0
 MAX_VERDICTS = 1000
 SESSION_TIMEOUT_SECONDS = 10.0
 MIN_KEY_LENGTH = 32
-MAX_BODY_BYTES = 4 * 1024 * 1024
 
 log = logging.getLogger("aetheris")
 
@@ -134,7 +133,7 @@ def _expiry(raw: Any) -> float | None:
         if isinstance(raw, (int, float)):
             return float(raw) / 1000  # a JavaScript timestamp, in milliseconds
         when = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return float("nan")
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)

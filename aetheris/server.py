@@ -10,10 +10,11 @@ returns one with its attribution block, which must travel with any reproduction.
 import functools
 import json
 import logging
+import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, Literal
 
 import anyio
@@ -45,6 +46,7 @@ from aetheris.synthesis import synthesize
 
 MAX_FINDINGS = 200
 MAX_SENT_FILES = 100
+MAX_BODY_BYTES = 4 * 1024 * 1024  # one HTTP request, enforced by aetheris.hosted
 log = logging.getLogger("aetheris")
 
 _STEPS = (
@@ -62,8 +64,8 @@ HOSTED_NEXT_STEPS = (
     + _STEPS.format(
         run=(
             f"run_checks(agent, files) with the path and full content of each file (at most "
-            f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call; split larger "
-            "reviews into several calls)"
+            f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call, and "
+            f"{MAX_BODY_BYTES // 2**20} MiB in all; split larger reviews into several calls)"
         )
     )
 )
@@ -141,7 +143,7 @@ def _playbooks_for(agent: str, scope: str, files: list[str]) -> list[dict[str, s
     ]
 
 
-def _ordered(agents: Any) -> list[AgentId]:
+def _ordered(agents: Iterable[AgentId]) -> list[AgentId]:
     wanted = set(agents)
     ordered = [a for a in AGENT_IDS if a in wanted and a != "qa_synthesis"]
     return ordered + (["qa_synthesis"] if "qa_synthesis" in wanted else [])
@@ -209,8 +211,11 @@ def plan_review(
     """
     top = review_root(root)
     if scope == "diff":
-        # The user did not name these files: a changed link that leaves the project is skipped.
-        changed = [f for f in changed_files(top, base) if is_in_root(top, f)]
+        # The user did not name these files. Skipped: a changed link that leaves the project, and
+        # folders (a submodule, a repository inside this one, a link), whose files did not change.
+        changed = [
+            f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
+        ]
         selection = select_files(top, changed)
     elif scope == "paths":
         if not paths:
@@ -359,7 +364,7 @@ def run_checks(
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:
     """Run the deterministic checks of one agent on the files you send (path and full content).
 
-    At most 100 files of 1 MiB each per call. Secrets are masked in the evidence.
+    At most 100 files of 1 MiB each per call, and 4 MiB in all. Secrets are masked in the evidence.
     """
     _within_limit(files)
     started = time.monotonic()

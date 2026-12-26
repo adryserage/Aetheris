@@ -2,7 +2,13 @@
 
 import re
 
-from aetheris.checks.base import CheckContext, make_finding, pattern, scan_patterns
+from aetheris.checks.base import (
+    CheckContext,
+    make_finding,
+    numbered_lines,
+    pattern,
+    scan_patterns,
+)
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 
@@ -85,7 +91,7 @@ def _luhn(digits: str) -> bool:
 def _card_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
-        for number, line in enumerate(content.splitlines(), start=1):
+        for number, line in numbered_lines(content):
             cards = [c for c in _CARD.findall(line) if _luhn(re.sub(r"\D", "", c))]
             if not cards:
                 continue

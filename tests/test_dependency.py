@@ -65,3 +65,25 @@ def test_broken_manifest_is_reported(repo, monkeypatch):
     monkeypatch.setattr(dependency, "query_osv", lambda p: {"results": []})
     messages = [f["message"] for f in run_checks("dependency")["findings"]]
     assert any("cannot parse package.json" in m for m in messages)
+
+
+def test_a_wildcard_pin_is_not_an_exact_version():
+    assert parse_requirements("django==4.2.*\n") == []
+    assert parse_pyproject('dependencies = ["django==4.2.*"]') == []
+
+
+def test_a_package_is_looked_up_once_and_the_limit_is_told(repo, monkeypatch):
+    write(repo, "a/requirements.txt", "".join(f"p{i}==1.0\n" for i in range(4)))
+    write(repo, "b/requirements.txt", "p0==1.0\n")
+    monkeypatch.setattr(dependency, "MAX_PACKAGES", 3)
+    sent = []
+
+    def fake_osv(payload):
+        sent.extend(q["package"]["name"] for q in payload["queries"])
+        return {"results": [{"vulns": [{"id": "GHSA-xxxx"}]}, {}, {}]}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    result = run_checks("dependency")
+    assert sent == ["p0", "p1", "p2"]
+    assert [f["file"] for f in result["findings"]] == ["a/requirements.txt", "b/requirements.txt"]
+    assert result["errors"] == ["osv_lookup: 4 packages, only the first 3 were looked up"]

@@ -3,7 +3,12 @@
 import re
 from dataclasses import dataclass
 
-from aetheris.checks.base import MAX_LINE_CHARS, CheckContext, make_finding
+from aetheris.checks.base import (
+    MAX_LINE_CHARS,
+    CheckContext,
+    make_finding,
+    numbered_lines,
+)
 from aetheris.domain import Finding, Severity
 
 _CONFIDENCE_RANK = {"high": 0, "medium": 1}
@@ -177,7 +182,7 @@ def secret_scan(ctx: CheckContext) -> list[Finding]:
         active = [entry for entry in _COMPILED if entry[0] in lowered]
         if not active:
             continue
-        for number, line in enumerate(content.splitlines(), start=1):
+        for number, line in numbered_lines(content):
             if len(line) > MAX_LINE_CHARS or line.isspace():
                 continue
             hits = find_secrets(line, active)
