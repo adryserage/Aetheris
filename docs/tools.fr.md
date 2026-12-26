@@ -59,6 +59,7 @@ Les fichiers de code viennent d'abord, puis les manifestes de dépendances, puis
 
 Limites et erreurs :
 
+- Avec la portée `diff`, les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié sont laissés de côté : git signale le dossier, pas ses fichiers.
 - 500 fichiers au plus (`max_files`). Au-delà, `truncated` vaut `true`.
 - Les fichiers de plus de 1 Mio, les fichiers binaires, les fichiers de verrouillage, les fichiers minifiés et ceux qu'excluent `.gitignore` ou les exclusions par défaut (comme `node_modules`, `.git`, `dist`, `build`, `vendor`) sont ignorés.
 - Un chemin hors de la racine du projet est refusé. Un `root` qui n'est pas le dossier principal d'un worktree git du projet, ou d'un dépôt rangé dans le projet, l'est aussi.
@@ -95,8 +96,8 @@ Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`,
 - `findings` est trié par gravité, puis fichier, puis ligne, et limité à 200. `finding_count` donne le nombre total.
 - `checked_files` compte les fichiers choisis. `hidden_git_repository` regarde aussi les dossiers hors de ce choix (voir [Agents](agents.md#ce-que-signale-chaque-controle)).
 - `truncated` vaut `true` quand plus de 500 fichiers étaient concernés ou que les résultats ont été limités.
-- Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi que le service OSV ne répond pas.
-- `dependency` envoie des noms de paquets, des écosystèmes et des versions à l'API d'OSV. Il cherche 500 paquets au plus, avec un délai de 15 secondes par requête. Voir [Sécurité](security.md).
+- Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi que le service OSV ne répond pas, ou qu'il y a plus de paquets qu'il n'en cherche.
+- `dependency` envoie des noms de paquets, des écosystèmes et des versions à l'API d'OSV. Il cherche chaque paquet une seule fois, 500 au plus, avec un délai de 15 secondes par requête. Voir [Sécurité](security.md).
 
 Les contrôles de chaque agent sont listés dans [Agents](agents.md).
 

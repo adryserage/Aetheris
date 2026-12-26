@@ -2,11 +2,18 @@
 
 import ast
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from aetheris.checks.base import CheckContext, make_finding, parse_python
+from aetheris.checks.base import (
+    COMMENT_PREFIXES,
+    CheckContext,
+    make_finding,
+    parse_python,
+    split_lines,
+    unix_newlines,
+)
 from aetheris.domain import Finding, Severity
 from aetheris.files import language_of
 
@@ -15,41 +22,32 @@ NESTING_LIMIT = 4
 FUNCTION_LENGTH_LIMIT = 80
 DUPLICATE_WINDOW = 5
 MAX_FUNCTION_SCAN_CHARS = 300_000
-# Functions inside functions: no real code goes this deep. Each body is scanned, so without a
-# limit unclosed functions make the time grow with the square of the size.
-MAX_ENCLOSING_FUNCTIONS = 60
 
 _SKIP_NAMES = {"if", "for", "while", "switch", "catch", "return", "else", "new", "synchronized"}
 # Bounded and possessive: a file full of unfinished headers must not take quadratic time.
 _PARAMS = r"\([^)]{0,10000}+\)"
 _TO_BRACE = r"[^{;]{0,5000}+\{"
 _BRACE_FUNCTION_STARTS = [
-    re.compile(r"\bfunction\s*+(?:\*\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
+    re.compile(r"function(?<!\w.{8})\s*+(?:\*\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
     re.compile(
-        r"\b(?:const|let|var)\s++(\w++)\s*+=\s*+(?:async\s++)?(?:function\s*+)?"
+        r"(?:const(?<!\w.{5})|let(?<!\w...)|var(?<!\w...))\s++(\w++)\s*+=\s*+(?:async\s++)?(?:function\s*+)?"
         + _PARAMS
         + r"\s*+(?:=>)?\s*+\{"
     ),
-    re.compile(r"\bfn\s++(\w++)" + _TO_BRACE),
-    re.compile(r"\bfunc\s++(?:" + _PARAMS + r"\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
+    re.compile(r"fn(?<!\w..)\s++(\w++)" + _TO_BRACE),
+    re.compile(r"func(?<!\w.{4})\s++(?:" + _PARAMS + r"\s*+)?(\w++)\s*+" + _PARAMS + _TO_BRACE),
     re.compile(
         r"^[ \t]*+(?:(?:public|private|protected|static|final|async|override|abstract)\s++){0,8}"
         r"[\w<>\[\],.?]++\s++(\w++)\s*+\([^);{]{0,10000}+\)\s*+(?:throws [\w, .]++)?\{",
         re.M,
     ),
 ]
-_BRACE_COMPLEXITY = [
-    r"\bif\s*\(",
-    r"\belse\s+if\b",
-    r"\bwhile\s*\(",
-    r"\bfor\s*\(",
-    r"\bcase\s+",
-    r"\bcatch\s*\(",
-    r"&&",
-    r"\|\|",
-    r"\s\?\s[^:\n]{1,500}\s:\s",
-]
-_BRACE_COMPLEXITY_RE = re.compile("|".join(_BRACE_COMPLEXITY))
+# Every branch starts with its own letter or sign, checked first: with a leading \b or \s the
+# regex engine would try each position of the file.
+_BRANCH = re.compile(
+    r"(?:if(?<!\w..)\s*\(|else(?<!\w....)\s+if\b|while(?<!\w.....)\s*\(|for(?<!\w...)\s*\("
+    r"|case(?<!\w....)\s+|catch(?<!\w.....)\s*\(|&&|\|\||\?(?<=\s.)(?=\s[^:\n]{1,500}\s:\s))"
+)
 _BRACE = re.compile(r"[{}]")
 
 _PY_NESTING = (
@@ -141,21 +139,20 @@ def _python_metrics(content: str) -> FileMetrics | None:
         for s in scopes
         if isinstance(s.node, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
+    lines, lines_of_code = _count_lines(content)
     return FileMetrics(
-        lines=len(content.splitlines()),
-        code_lines=_code_lines(content),
+        lines=lines,
+        code_lines=lines_of_code,
         complexity=1 + sum(s.complexity - 1 for s in scopes),
         max_nesting=max([scopes[0].nesting] + [f.nesting for f in functions]),
         functions=sorted(functions, key=lambda f: f.line),
     )
 
 
-def _code_lines(content: str) -> int:
-    return sum(
-        1
-        for line in content.splitlines()
-        if line.strip() and not line.strip().startswith(("#", "//", "*", "/*"))
-    )
+def _count_lines(content: str) -> tuple[int, int]:
+    """(lines, lines that are neither blank nor a comment)."""
+    lines = [line.strip() for line in split_lines(content)]
+    return len(lines), sum(1 for li in lines if li and not li.startswith(COMMENT_PREFIXES))
 
 
 @dataclass
@@ -193,7 +190,14 @@ def _blocks(content: str) -> tuple[dict[int, _Block], int]:
     return blocks, best
 
 
-def _brace_functions(content: str, blocks: dict[int, _Block]) -> list[FunctionMetrics]:
+def _between(positions: list[int], start: int, end: int) -> int:
+    """How many of the sorted positions are in [start, end]."""
+    return bisect_right(positions, end) - bisect_left(positions, start)
+
+
+def _brace_functions(
+    content: str, blocks: dict[int, _Block], branches: list[int]
+) -> list[FunctionMetrics]:
     if len(content) > MAX_FUNCTION_SCAN_CHARS:
         return []
     found: dict[int, tuple[str, int]] = {}
@@ -203,25 +207,16 @@ def _brace_functions(content: str, blocks: dict[int, _Block]) -> list[FunctionMe
             if name not in _SKIP_NAMES:
                 found.setdefault(match.end() - 1, (name, match.start()))
     newlines = [match.start() for match in re.finditer("\n", content)] if found else []
-    functions: list[FunctionMetrics] = []
-    enclosing: list[int] = []  # where the functions around this one end
-    for brace, (name, start) in sorted(found.items()):
-        block = blocks[brace]
-        while enclosing and enclosing[-1] < brace:
-            enclosing.pop()
-        if len(enclosing) >= MAX_ENCLOSING_FUNCTIONS:
-            continue
-        enclosing.append(block.end)
-        body = content[brace : block.end + 1]
-        functions.append(
-            FunctionMetrics(
-                name=name,
-                line=bisect_left(newlines, start) + 1,
-                length=body.count("\n") + 1,
-                complexity=1 + len(_BRACE_COMPLEXITY_RE.findall(body)),
-                nesting=block.nested,
-            )
+    functions = [
+        FunctionMetrics(
+            name=name,
+            line=bisect_left(newlines, start) + 1,
+            length=_between(newlines, brace, blocks[brace].end) + 1,
+            complexity=1 + _between(branches, brace, blocks[brace].end),
+            nesting=blocks[brace].nested,
         )
+        for brace, (name, start) in sorted(found.items())
+    ]
     return sorted(functions, key=lambda f: f.line)
 
 
@@ -230,19 +225,22 @@ def compute_metrics(content: str, language: str | None) -> FileMetrics:
         result = _python_metrics(content)
         if result is not None:
             return result
+    content = unix_newlines(content)
+    lines, lines_of_code = _count_lines(content)
     blocks, max_nesting = _blocks(content)
+    branches = [match.start() for match in _BRANCH.finditer(content)]
     return FileMetrics(
-        lines=len(content.splitlines()),
-        code_lines=_code_lines(content),
-        complexity=1 + len(_BRACE_COMPLEXITY_RE.findall(content)),
+        lines=lines,
+        code_lines=lines_of_code,
+        complexity=1 + len(branches),
         max_nesting=max_nesting,
-        functions=[] if language == "python" else _brace_functions(content, blocks),
+        functions=[] if language == "python" else _brace_functions(content, blocks, branches),
     )
 
 
 def find_duplicate_blocks(content: str) -> list[tuple[int, int, int]]:
     """(start, end, first_seen_start) of repeated windows of non-trivial lines."""
-    kept = [(n, line.strip()) for n, line in enumerate(content.splitlines(), 1)]
+    kept = [(n, line.strip()) for n, line in enumerate(split_lines(content), 1)]
     kept = [(n, text) for n, text in kept if len(text) > 3]
     seen: dict[tuple[str, ...], int] = {}
     blocks: list[tuple[int, int, int]] = []

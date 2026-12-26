@@ -16,6 +16,13 @@ def test_python_function_metrics():
     assert compute_metrics(DEEP, "python").functions[0].nesting == 5
 
 
+def test_any_newline_gives_the_same_metrics():
+    code = "\n// a\nfunction f(a) {\n  if (a) {\n    b();\n  }\n}\n"
+    for newline in ("\r", "\r\n"):
+        found = compute_metrics(code.replace("\n", newline), "javascript")
+        assert found == compute_metrics(code, "javascript")
+
+
 def test_elif_chain_does_not_count_as_nesting():
     code = "def h(x):\n    if x == 1:\n        pass\n" + "    elif x == 2:\n        pass\n" * 6
     assert compute_metrics(code, "python").functions[0].nesting == 1
@@ -49,3 +56,12 @@ def test_metrics_agent_reports_info_per_file(repo):
     write(repo, "m.py", "def f():\n    return 1\n")
     finding = run_checks("metrics")["findings"][0]
     assert finding["severity"] == "info" and "functions=1" in finding["message"]
+
+
+def test_nested_functions_and_ternaries_are_all_counted():
+    depth = 70
+    code = "function f(a) {\n" * depth + "x = a ? b && c : d ? e : f;\n" + "}\n" * depth
+    functions = compute_metrics(code, "javascript").functions
+    assert [f.line for f in functions] == list(range(1, depth + 1))
+    assert {f.complexity for f in functions} == {4}
+    assert functions[0].length == 2 * depth + 1 and functions[0].nesting == depth - 1

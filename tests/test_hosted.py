@@ -114,6 +114,12 @@ def test_valid_session_passes_and_expired_session_is_refused():
     assert response.headers["www-authenticate"].endswith(', error="invalid_token"')
 
 
+def test_an_expiry_too_large_to_read_is_refused():
+    session = (200, {"userId": "u1", "accessTokenExpiresAt": 10**400})
+    with client_for(FakeExecutor(session)) as client:
+        assert rpc(client, "initialize", INITIALIZE, token="t").status_code == 401
+
+
 def test_executor_failure_refuses_without_being_cached():
     executor = FakeExecutor((503, None), ConnectionError("down"), (200, {"userId": "u1"}))
     with client_for(executor) as client:

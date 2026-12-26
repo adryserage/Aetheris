@@ -174,12 +174,38 @@ def pattern(
     return LinePattern(name, re.compile(regex, flags), severity, message, hints, languages)
 
 
+def unix_newlines(content: str) -> str:
+    return content.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split_lines(content: str) -> list[str]:
+    """The lines as editors and Python count them. str.splitlines also cuts at form feeds and
+    at U+2028: every line number after one would be wrong."""
+    lines = unix_newlines(content).split("\n")
+    if not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def numbered_lines(content: str) -> Iterator[tuple[int, str]]:
+    """(number, text) of the lines that are not empty, in several parts when one holds a U+2028:
+    for JavaScript it ends a line, so code can hide behind it in a comment."""
+    for number, line in enumerate(split_lines(content), start=1):
+        for part in line.splitlines():
+            yield number, part
+
+
 def code_lines(content: str) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
-    for number, line in enumerate(content.splitlines(), start=1):
+    for number, line in numbered_lines(content):
         stripped = line.strip()
         if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
             yield number, line
+
+
+# Python joins the parts of an imported name one by one: `import a.b.b...` over 1 MiB takes minutes.
+_GAP = r"(?:[ \t\f]|\\(?:\r\n?|\n))*+"
+_ENDLESS_NAME = re.compile(rf"(?:\bimport|\bfrom|,){_GAP}\w*+(?:{_GAP}\.{_GAP}\w++){{200}}")
 
 
 def parse_python(content: str) -> ast.Module | None:
@@ -188,6 +214,8 @@ def parse_python(content: str) -> ast.Module | None:
     Code nested too deep raises MemoryError or RecursionError: one such file must not stop a
     check for the whole project.
     """
+    if _ENDLESS_NAME.search(content):
+        return None
     try:
         return ast.parse(content)
     except (SyntaxError, ValueError, RecursionError, MemoryError):

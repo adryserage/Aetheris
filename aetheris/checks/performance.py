@@ -10,11 +10,12 @@ from aetheris.checks.base import (
     make_finding,
     pattern,
     scan_patterns,
+    split_lines,
 )
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 
-_LOOP = re.compile(r"^(?:for|while)\b|^for\s+await\b")
+_LOOP = re.compile(r"^(?:for|while)\b")
 # An inner loop over a literal or a module constant has a fixed size: no quadratic cost.
 _FIXED_SIZE_LOOP = re.compile(
     r"^for\b.*?\b(?:in|of)\s+"
@@ -100,7 +101,7 @@ def _loop_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
         stack: list[_Loop] = []
-        lines = content.splitlines()
+        lines = split_lines(content)
         for number, line in code_lines(content):
             stripped = line.strip()
             indent = len(line) - len(line.lstrip())

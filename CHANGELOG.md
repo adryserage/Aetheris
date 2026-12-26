@@ -16,10 +16,18 @@ and a small change raises the last number of the version, a security fix the mid
 - Paths that overlap (`["src", "src/api"]`) list each file once, so its findings are no longer counted twice (#121).
 - A Python file or a manifest nested too deep no longer stops a check for the whole project, which hid the findings of the other files (#121).
 - When a line holds several card numbers, the evidence masks all of them, not only one (#121).
+- `aetheris install` and `aetheris uninstall` keep the permissions of the client's configuration, which can hold the keys of other servers: a private file became readable by every user of the machine. A configuration that is a symbolic link stays one (#129).
+- `.gitignore` files give the same result as git, nested ones included: a rule such as `!a.log` in a subfolder brings back a file that a parent folder ignores (#129).
+- A diff review no longer takes every file of a submodule, of a repository inside the project or of a linked folder for a change (#129).
+- Line numbers stay right after a form feed or a U+2028 character (#129).
+- `django==4.2.*` is no longer looked up as version `4.2.`, and the answer says when only the first 500 packages were looked up (#129).
+- Nested ternaries, and conditions inside a ternary, all count in the complexity of JavaScript-like code (#129).
+- Hosted mode tells the assistant that a request is limited to 4 MiB in all, not only to 1 MiB per file (#129).
 
 ### ⚡ Performance
 
 - The checks take about half the time on ordinary code, and a file made to slow them down no longer blocks one: the time grows with the size of the file, not with its square (#121).
+- On a large project, files are listed about 4 times faster and the metrics of JavaScript-like code take about a quarter of the time (#129).
 
 ### 🗑️ Removed
 
