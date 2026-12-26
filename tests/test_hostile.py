@@ -99,6 +99,10 @@ HOSTILE = {
     "loops over the item": "for a in b:\n" + "  for x in a:\n    y=1\n" * (SIZE // 24),
     "nested loops": "".join(" " * i + "for a in b:\n" for i in range(int((SIZE * 2) ** 0.5))),
     "name of an import": "import a" + ".b" * (SIZE // 2),
+    "name of a relative import": "from ..a" + ".b" * (SIZE // 2) + " import c",
+    "name of an import with other letters": "import a\u00b7" + ".b\u00b7" * (SIZE // 3),
+    "keywords stuck together": "#" + "\u00b7from" * (SIZE // 5),
+    "keywords in a name": ("from." * 199 + " x\n") * (SIZE // 1000),
     "name of an import over many lines": "import x, a" + ".\\\n b" * (SIZE // 5),
     "cards": (FAKE_CARD + " ") * (SIZE // 20),
 } | {

@@ -205,7 +205,11 @@ def code_lines(content: str) -> Iterator[tuple[int, str]]:
 
 # Python joins the parts of an imported name one by one: `import a.b.b...` over 1 MiB takes minutes.
 _GAP = r"(?:[ \t\f]|\\(?:\r\n?|\n))*+"
-_ENDLESS_NAME = re.compile(rf"(?:\bimport|\bfrom|,){_GAP}\w*+(?:{_GAP}\.{_GAP}\w++){{200}}")
+_LETTERS = r"\w\x80-\U0010ffff"  # names also hold signs that \w leaves out, such as U+00B7
+_ENDLESS_NAME = re.compile(
+    rf"(?:(?<![{_LETTERS}.])(?:import|from)|,){_GAP}(?:\.{_GAP})*+[{_LETTERS}]*+"
+    rf"(?:{_GAP}\.{_GAP}[{_LETTERS}]++){{200}}"
+)
 
 
 def parse_python(content: str) -> ast.Module | None:
