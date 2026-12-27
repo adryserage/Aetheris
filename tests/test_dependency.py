@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import CHECKS, dependency, depsdev, scorecard, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -20,6 +20,7 @@ from aetheris.server import (
     run_checks,
 )
 from tests.conftest import nothing_to_say, write
+from tests.test_packages import commit
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +32,7 @@ def advisories_without_details(monkeypatch):
     )
     monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
-    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})  # no repository
+    monkeypatch.setitem(CHECKS["dependency"], "scorecard_lookup", lambda ctx: [])
     monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
 
 
@@ -572,3 +573,74 @@ def test_the_files_you_name_are_split_the_same_way():
     plan = plan_sent_files([NamedFile(path="web/package-lock.json"), NamedFile(path="web/a.ts")])
     assert (plan["files"], plan["lockfiles"]) == (["web/a.ts"], ["web/package-lock.json"])
     assert "dependency" in [a["id"] for a in plan["agents"]]
+
+
+# --- Only what changed since the base ---
+
+
+def npm_lock(padding=0, **versions):
+    packages = {f"node_modules/{name}": {"version": v} for name, v in versions.items()}
+    return json.dumps({"packages": packages}) + " " * padding
+
+
+@pytest.mark.parametrize("folder", ["", "web/"])
+@pytest.mark.parametrize("padding", [0, MAX_FILE_BYTES])
+def test_only_the_changed_packages_of_a_lockfile_are_looked_up(
+    git_repo, looked_up, monkeypatch, folder, padding
+):
+    lock = write(git_repo, folder + "package-lock.json", npm_lock(padding, same="1.0.0", up="1.0"))
+    commit(git_repo)
+    lock.write_text(npm_lock(padding, same="1.0.0", up="2.0", new="3.0.0"))
+    monkeypatch.setenv("AETHERIS_ROOT", str(git_repo / folder))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert looked_up == [("up", "2.0"), ("new", "3.0.0")]
+    commit(git_repo)
+    looked_up.clear()
+    assert run_checks("dependency", base="HEAD~1...HEAD")["errors"] == []
+    assert looked_up == [("up", "2.0"), ("new", "3.0.0")]
+
+
+def test_without_a_base_the_whole_lockfile_is_looked_up(git_repo, looked_up):
+    write(git_repo, "package-lock.json", npm_lock(a="1.0.0"))
+    commit(git_repo)
+    run_checks("dependency", base="HEAD")
+    assert looked_up == []
+    run_checks("dependency")
+    assert looked_up == [("a", "1.0.0")]
+
+
+@pytest.mark.parametrize("before", [None, "{broken", "[]", "\0"])
+def test_a_lockfile_new_or_unreadable_at_the_base_is_looked_up_whole(git_repo, looked_up, before):
+    if before is not None:
+        write(git_repo, "package-lock.json", before)
+        commit(git_repo)
+    write(git_repo, "package-lock.json", npm_lock(a="1.0.0", b="2.0.0"))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert looked_up == [("a", "1.0.0"), ("b", "2.0.0")]
+
+
+def test_a_manifest_changed_without_its_lockfile(git_repo, looked_up):
+    write(git_repo, "package.json", '{"dependencies": {"a": "^1.0.0", "old": "1.0.0"}}')
+    write(git_repo, "package-lock.json", npm_lock(a="1.2.0"))
+    commit(git_repo)
+    declared = '{"dependencies": {"a": "^1.1.0", "old": "1.0.0", "new": "2.0.0"}}'
+    write(git_repo, "package.json", declared)
+    run_checks("dependency", base="HEAD")
+    assert looked_up == [("new", "2.0.0")]
+
+
+def test_a_python_name_written_another_way_is_not_a_change(git_repo, looked_up):
+    write(git_repo, "requirements.txt", "Foo_Bar==1.0\n")
+    commit(git_repo)
+    write(git_repo, "requirements.txt", "foo-bar==1.0\nx==2.0\n")
+    run_checks("dependency", base="HEAD")
+    assert looked_up == [("x", "2.0")]
+
+
+@pytest.mark.parametrize("base", ["nope", "--output=x"])
+def test_an_unknown_base_is_never_a_clean_result(git_repo, looked_up, base):
+    write(git_repo, "requirements.txt", "a==1.0\n")
+    result = run_checks("dependency", base=base)
+    assert looked_up == [] and result["findings"] == []
+    assert [e.partition(":")[0] for e in result["errors"]] == ["osv_lookup", "depsdev_lookup"]
+    assert all("GitError" in error for error in result["errors"])

@@ -33,8 +33,8 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks, or in [VulnCheck KEV](https://www.vulncheck.com/kev) if you [set a token](#vulncheck-kev-optional). `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `dependency` / `unverified_package` | `unverified_package` (DEP-014): a direct dependency of `package.json`, `pyproject.toml` or `requirements.txt` that does not exist on npm or PyPI (`high`), whose name is one letter away from a popular package while it is new or little used (`high`), or that is only new or almost unused (`low`) |
-| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`): a package its registry marks as deprecated or archived, with the reason given. `license_conflict` (DEP-015, `medium` or `info`): a package under the GPL or AGPL. `unknown_license` (DEP-015, `info`): no licence, a non-standard one, or several without saying how they combine. `unchecked_packages` (DEP-011, `info`): the packages deps.dev does not cover or does not know |
-| `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`): a direct npm or PyPI dependency whose repository scores under 3 out of 10 on [OpenSSF Scorecard](https://scorecard.dev), with the score, its date and the three weakest controls |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`): a package its registry marks as deprecated or archived, with the reason given. `license_conflict` (DEP-015, `medium` or `info`): a package under the GPL or AGPL. `refused_license` (DEP-015, `medium`): a package whose licence your [policy](#licence-policy) refuses or does not allow. `unknown_license` (DEP-015, `info`): no licence, a non-standard one, or several without saying how they combine. `unchecked_packages` (DEP-011, `info`): the packages deps.dev does not cover or does not know |
+| `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`): a direct npm or PyPI dependency whose repository scores under 3 out of 10 on [OpenSSF Scorecard](https://scorecard.dev), with the score, its date and the three weakest controls. `unmaintained_package` (DEP-009, `info`): the direct dependencies whose `Maintained` control is at 0, in one finding per manifest. `unchecked_packages` (DEP-011, `info`): the direct dependencies without a known GitHub repository or without a score |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -48,6 +48,8 @@ The checks that read code line by line skip lines over 2,000 characters, and all
 `unvalidated_input` only reports the obvious cases. It says nothing when the handler tests, converts or validates its input (zod, class-validator, a JSON schema, a FastAPI model), when the handler is not written in the route itself (JavaScript), or when the value comes from another file: your assistant judges those. In the same way, `command_injection` leaves out a command that arrives as a parameter.
 
 Some checks only see the files you pass. `circular_imports` and `orphan_endpoints` need the files that import each other or call each other, so run them on a directory or the whole repository, not on one file.
+
+With `base`, the git revision `plan_review` gives, `osv_lookup`, `depsdev_lookup` and `scorecard_lookup` only look up the packages that a file did not hold in the same version at that revision. The others are neither reported nor sent. A file that is new, or that cannot be read at that revision, is checked whole. An unknown revision goes to `errors`. Without `base`, and always in hosted mode, every package is checked.
 
 `osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, every lockfile you review, and those of the closest folder that has one, from the folder of the manifest up: `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` or `pdm.lock`, up to 32 MiB. Every package of the lockfile is looked up in its installed version, indirect dependencies included, and the finding names the lockfile. In hosted mode, send the lockfile with the manifest. Lockfiles are read since version 7.0.0: earlier versions only look up what the manifest declares.
 
@@ -86,7 +88,31 @@ The licence of a package is compared with the one your project declares: the fir
 | No licence, or one that is not recognized, such as `SEE LICENSE IN` | `info` |
 | GPL or AGPL | Not reported. The versions of these licences are not compared |
 
-`MIT OR GPL-3.0` is not reported, because you can choose MIT, and neither are the LGPL nor a GPL with an exception, such as Classpath. Development dependencies are not reported for their licence, but a package is only left out when the files prove that nothing else needs it. Two limits: a `poetry.lock` with neither `groups` nor `category` does not say which packages serve development, so they all count as installed. Version 1 of `yarn.lock` does not list the workspaces: Aetheris finds them from the patterns of the `package.json` next to it. When it cannot find them all (a `**` pattern, or `packages/*` in hosted mode), every package of that lockfile counts as installed.
+`MIT OR GPL-3.0` is not reported, because you can choose MIT, and neither are the LGPL nor a GPL with an exception, such as Classpath. Development dependencies are not reported for their licence, even with a policy, but a package is only left out when the files prove that nothing else needs it. Two limits: a `poetry.lock` with neither `groups` nor `category` does not say which packages serve development, so they all count as installed. Version 1 of `yarn.lock` does not list the workspaces: Aetheris finds them from the patterns of the `package.json` next to it. When it cannot find them all (a `**` pattern, or `packages/*` in hosted mode), every package of that lockfile counts as installed.
+
+#### Licence policy
+
+To decide yourself, list licences in an `aetheris.toml` file at the root of the project:
+
+```toml
+[licenses]
+refused = ["AGPL-3.0", "GPL-3.0"]
+allowed = ["MIT", "Apache-2.0"]
+```
+
+Both lists are optional and hold [SPDX identifiers](https://spdx.org/licenses/), in upper or lower case. `GPL-3.0` also covers `GPL-3.0-only`, `GPL-3.0-or-later` and `GPL-3.0+`. The first line that applies decides:
+
+| Licence of the package | Finding |
+| --- | --- |
+| In `refused`, even if `allowed` has it too | `refused_license`, `medium` |
+| Missing, not standard, or unclear | `unknown_license`, `info`, even with an `allowed` list |
+| In `allowed` | None |
+| Not in `allowed`, when the list exists | `refused_license`, `medium` |
+| Any other, without an `allowed` list | The comparison with the licence of your project, above |
+
+`MIT OR GPL-3.0` is refused only if both are, and `MIT AND GPL-3.0` as soon as one is. An exception, such as Classpath, does not lift a refusal. The finding gives the licence and the list it breaks. It is not legal advice. When the file cannot be read, or holds an unknown key or a wrong value, `errors` says that the policy is not applied, and the other findings stay.
+
+With `base`, the policy only applies to the packages added or changed. After you change it, run a review without `base`. In hosted mode, send `aetheris.toml` with the dependency files.
 
 Aetheris uses the stable `v3` API, one request per package. On December 27, 2026, 1,000 npm packages took 5.8 seconds with 16 requests at a time, against 3.0 seconds with the batches of `v3alpha`, which can change without notice.
 
@@ -101,11 +127,14 @@ The threshold is 3 out of 10 (`MIN_SCORE`), measured on December 27, 2026 on the
 
 Of the 145 repositories under 3, 138 have a `Maintained` control at 0. The message names the three weakest controls and, at the same score, those with the highest risk according to Scorecard. A control Scorecard could not evaluate is left out.
 
-No finding does not mean a good score. Nothing is reported about:
+`unmaintained_package` names the direct dependencies whose `Maintained` control is at 0, whatever their score: Scorecard saw almost no activity over 90 days, or the repository is archived or new. About a third of the most used packages are in this case, and many are simply finished, so there is one `info` finding per manifest.
 
-- a repository Scorecard does not scan, or gives no conclusive score. Scorecard tells upper case from lower case, so a package that writes its repository in another case counts as not scanned;
-- a package that declares no repository, or one outside GitHub, and Dart packages, which deps.dev does not cover;
-- a dependency without a known version. The version is the one of the closest lockfile, the highest when it holds several. Without a lockfile, it is the one `osv_lookup` reads in the manifest, or the exact version in the tables of Poetry.
+No finding does not mean a good score. `unchecked_packages` names the direct dependencies without data:
+
+- those whose repository Scorecard does not scan, or gives no conclusive score. Scorecard tells upper case from lower case, so a package that writes its repository in another case counts as not scanned;
+- those that declare no repository, or one outside GitHub, and those deps.dev does not know.
+
+When a service does not answer, `errors` says so. `scorecard_lookup` reports nothing about Dart packages, which `depsdev_lookup` lists, nor about a dependency without a known version. The version is the one of the closest lockfile, the highest when it holds several. Without a lockfile, it is the one `osv_lookup` reads in the manifest, or the exact version in the tables of Poetry.
 
 Direct dependencies are those of `dependencies`, `devDependencies` and `optionalDependencies` in `package.json`, those of `pyproject.toml` with its extras, groups and the tables of Poetry and uv, and every exact pin of `requirements.txt`, where nothing tells direct ones from the others. What comes from the project itself or from an address is left out: members of a workspace, folders and Git repositories. The lockfile says where each dependency comes from. Without one, the workspace declared in `package.json`, `pnpm-workspace.yaml` or `[tool.uv.workspace]` gives its members, even those you do not review. When you review a lockfile alone, the manifest next to it is read.
 
@@ -154,6 +183,7 @@ A preset is a named set of agents. Pass its name as `preset` to `plan_review`.
 | `compliance-gdpr`, `compliance-hipaa`, `compliance-pci` | `data_privacy`, `qa_synthesis` |
 | `type-safety` | `type_safety`, `code_quality`, `qa_synthesis` |
 | `api-review` | `api_contract`, `security`, `qa_synthesis` |
+| `dependency-review` | `dependency`, `qa_synthesis` |
 | `ai-generated-code` | `security`, `api_contract`, `dependency`, `qa_synthesis` |
 
 ## Languages

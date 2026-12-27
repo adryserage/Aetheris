@@ -19,9 +19,13 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Les paquets qui n'ont pas pu être vérifiés sur ces points, comme ceux de Dart, sont listés (`unchecked_packages`, DEP-011) (#149).
 - L'agent `dependency` donne un résultat `info` pour chaque dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez OpenSSF Scorecard, avec le score, sa date et les contrôles les plus faibles (nouvelle règle DEP-016) (#150).
 - Facultatif : avec `VULNCHECK_API_TOKEN`, le jeton d'un compte VulnCheck gratuit, une dépendance qui a une vulnérabilité que VulnCheck KEV liste comme exploitée est aussi `critical`, et le résultat nomme sa source. Sans lui, rien ne change, et le mode hébergé l'ignore (#152).
+- Nouveau préréglage `dependency-review` : une seule passe sur les manifestes et les fichiers de verrouillage changés donne les vulnérabilités, les licences refusées et les paquets dépréciés ou sans activité (#143).
+- Un fichier `aetheris.toml` à la racine du projet peut lister les licences que vous refusez et celles que vous permettez. Un paquet qui enfreint cette politique est signalé avec sa licence (`refused_license`, DEP-015), et une licence inconnue ne compte jamais comme permise (#143).
+- L'agent `dependency` nomme les dépendances directes dont le contrôle `Maintained` est à 0 chez OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), et celles sans dépôt GitHub ou sans score (`unchecked_packages`, DEP-011) (#143).
 
 ### 🔄 Changements
 
+- Avec `base`, tout l'agent `dependency` ne signale et n'envoie que les paquets ajoutés ou changés depuis cette révision, et non plus tout le fichier de verrouillage (#143).
 - L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip, uv et PDM de votre machine (#142).
 - Les versions exactes des tables de Poetry dans `pyproject.toml` sont cherchées aussi, y compris pour les vulnérabilités (#149).
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).

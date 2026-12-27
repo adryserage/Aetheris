@@ -80,7 +80,11 @@ def test_a_manifest_too_deep_is_reported_and_the_others_are_looked_up(monkeypatc
         dependency, "query_osv", lambda p: sent.extend(p["queries"]) or {"results": [{}]}
     )
     files = {"package.json": "[" * DEEP, "requirements.txt": "requests==2.0.0\n"}
-    assert [f["file"] for f in findings("dependency", files)] == ["package.json"]
+    found = [(f["file"], f["message"].split(":")[0]) for f in findings("dependency", files)]
+    assert found == [
+        ("package.json", "manifest_parse"),
+        ("requirements.txt", "unchecked_packages"),  # it declares no repository
+    ]
     assert [q["package"]["name"] for q in sent] == ["requests"]
 
 

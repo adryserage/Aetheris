@@ -18,6 +18,7 @@ from aetheris.checks.development import development_packages
 from aetheris.domain import Finding
 from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_report
 from tests.conftest import write
+from tests.test_packages import commit
 
 REASON = "request has been deprecated, see https://github.com/request/request/issues/3142"
 
@@ -1001,3 +1002,236 @@ def test_matching_counts_the_characters_before_it_builds_a_path(repo, monkeypatc
     assert ctx.matching(["w/*/" + "x" * 200 + "/package.json"]) is None
     assert ctx.matching(patterns()) is None
     assert len(asked) < 200  # it stops asking once there is too much
+
+
+# --- The policy of the project ---
+
+
+def policy(repo, **lists):
+    lines = [f"{key} = {json.dumps(names)}" for key, names in lists.items()]
+    write(repo, "aetheris.toml", "\n".join(["[licenses]", *lines]))
+
+
+REFUSED, NOT_ALLOWED, UNKNOWN_ONE = "refused", "allowed", "unknown"
+
+
+@pytest.mark.parametrize(
+    "lists, licenses, expected",
+    [
+        ({"refused": ["GPL-3.0"]}, ["GPL-3.0"], REFUSED),
+        ({"refused": ["GPL-3.0"]}, ["GPL-3.0-only"], REFUSED),
+        ({"refused": ["GPL-3.0"]}, ["GPL-3.0-or-later"], REFUSED),
+        ({"refused": ["GPL-3.0"]}, ["GPL-3.0+"], REFUSED),
+        ({"refused": ["gpl-3.0"]}, ["GPL-3.0-only"], REFUSED),
+        ({"refused": ["GPLv3"]}, ["GPL-3.0-only"], REFUSED),
+        ({"refused": ["GPL-3"]}, ["GPL-3.0-only"], REFUSED),
+        ({"refused": ["LGPLv2.1+"]}, ["LGPL-2.1-or-later"], REFUSED),
+        ({"refused": ["GPL-3.0-only"]}, ["GPL-3.0"], REFUSED),
+        ({"refused": ["GPL-3.0+"]}, ["GPL-3.0-or-later"], REFUSED),
+        ({"refused": ["LGPL-3.0-only"]}, ["LGPL-3.0-or-later"], None),
+        ({"refused": ["LGPL-3.0"]}, ["LGPL-2.1"], None),
+        ({"refused": ["MPL-2.0"]}, ["MPL-2.0"], REFUSED),
+        ({"refused": ["MIT"]}, ["MIT"], REFUSED),
+        ({"refused": ["MIT"]}, ["MIT-0"], None),
+        ({"refused": ["GPL-3.0"]}, ["MIT OR GPL-3.0"], None),
+        ({"refused": ["GPL-3.0"]}, ["MIT AND GPL-3.0"], REFUSED),
+        ({"refused": ["MPL-2.0"]}, ["MPL-2.0 AND LicenseRef-x"], REFUSED),
+        ({"refused": ["MIT"]}, ["MIT OR LicenseRef-x"], UNKNOWN_ONE),
+        ({"refused": ["GPL-2.0"]}, ["GPL-2.0 WITH Classpath-exception-2.0"], REFUSED),
+        ({"refused": ["GPL-2.0"]}, ["GPL-2.0-with-classpath-exception"], REFUSED),
+        ({"refused": ["GPL-2.0-only"]}, ["GPL-2.0-with-classpath-exception"], REFUSED),
+        ({"refused": ["GPL-2.0"]}, ["GPL-2.0 WITH something"], UNKNOWN_ONE),
+        ({"refused": ["LicenseRef-x"]}, ["LicenseRef-x"], REFUSED),
+        ({"refused": ["Apache-2.0"]}, ["MIT", "Apache-2.0"], UNKNOWN_ONE),
+        ({"refused": ["MIT", "Apache-2.0"]}, ["MIT", "Apache-2.0"], REFUSED),
+        ({"allowed": ["MIT"]}, ["MIT"], None),
+        ({"allowed": ["mit"]}, ["MIT OR GPL-3.0"], None),
+        ({"allowed": ["MIT"]}, ["ISC"], NOT_ALLOWED),
+        ({"allowed": ["MIT"]}, ["MIT AND ISC"], NOT_ALLOWED),
+        ({"allowed": ["MIT"]}, ["GPL-3.0-only"], NOT_ALLOWED),
+        ({"allowed": ["GPL-3.0"]}, ["GPL-3.0-only"], None),
+        ({"allowed": ["GPL-3.0"]}, ["GPL-3.0-only AND LicenseRef-x"], UNKNOWN_ONE),
+        ({"allowed": ["MIT"]}, [], UNKNOWN_ONE),
+        ({"allowed": ["MIT"]}, ["non-standard"], UNKNOWN_ONE),
+        ({"allowed": ["LicenseRef-x"]}, ["LicenseRef-x"], UNKNOWN_ONE),
+        ({"allowed": ["MIT"], "refused": ["MIT"]}, ["MIT"], REFUSED),
+        ({"allowed": ["MIT"], "refused": ["GPL-3.0"]}, ["ISC"], NOT_ALLOWED),
+        ({"allowed": ["MIT"], "refused": ["GPL-3.0"]}, ["MIT OR GPL-3.0"], None),
+        ({"allowed": ["MIT"], "refused": ["GPL-3.0"]}, ["ISC OR GPL-3.0"], NOT_ALLOWED),
+        ({}, ["MIT"], None),
+    ],
+)
+def test_the_policy_of_the_project(repo, deps, lists, licenses, expected):
+    deps.answers["a"] = {"licenses": licenses}
+    package_json(repo, a="1.0.0")
+    policy(repo, **lists)
+    shown = ", ".join(licenses)
+    wanted = {
+        None: [],
+        REFUSED: [
+            (
+                "DEP-015",
+                "medium",
+                f"refused_license: a@1.0.0 is under {shown}, which the project refuses "
+                "(`refused` in aetheris.toml)",
+            )
+        ],
+        NOT_ALLOWED: [
+            (
+                "DEP-015",
+                "medium",
+                f"refused_license: a@1.0.0 is under {shown}, which is not in the licences the "
+                "project allows (`allowed` in aetheris.toml)",
+            )
+        ],
+    }
+    if expected == UNKNOWN_ONE:
+        [(rule, severity, message)] = found()
+        assert (rule, severity) == ("DEP-015", "info")
+        assert message.startswith("unknown_license: a@1.0.0 ")
+    else:
+        assert found() == wanted[expected]
+
+
+@pytest.mark.parametrize("text", ["", "[licenses]", '[licenses]\nrefused = ["MPL-2.0"]'])
+def test_what_the_policy_does_not_name_is_compared_with_the_project(repo, deps, text):
+    deps.answers |= {
+        "a": {"licenses": ["GPL-3.0-only"]},
+        "b": {"licenses": []},
+        "c": {"licenses": ["GPL-3.0-only AND LicenseRef-x"]},
+    }
+    package_json(repo, a="1.0.0", b="1.0.0", c="1.0.0")
+    write(repo, "aetheris.toml", text)
+    assert [(s, m.split(" ")[0], m.split(" ")[1]) for _, s, m in found()] == [
+        ("medium", "license_conflict:", "a@1.0.0"),
+        ("medium", "license_conflict:", "c@1.0.0"),
+        ("info", "unknown_license:", "b@1.0.0"),
+    ]
+
+
+def test_the_policy_leaves_the_development_dependencies_out(repo, deps):
+    deps.answers["a"] = {"licenses": ["GPL-3.0-only"]}
+    package_json(repo, dev={"a": "1.0.0"})
+    policy(repo, refused=["GPL-3.0"])
+    assert found() == []
+
+
+def test_the_policy_holds_for_python_and_folders_too(repo, deps):
+    deps.answers["a"] = {"licenses": ["LGPL-3.0"]}
+    write(repo, "api/requirements.txt", "a==1.0\n")
+    policy(repo, refused=["LGPL-3.0"])
+    policy(repo / "api", refused=[])  # only the one of the root is read
+    assert [f[2].split(":")[0] for f in found()] == ["refused_license"]
+
+
+@pytest.mark.parametrize(
+    "text, why",
+    [
+        ("[licenses", "aetheris.toml: "),
+        ("a" + ".b" * 60 + " = 1", "a key has too many parts"),
+        ("licenses = 1", "`licenses` is not a table"),
+        ('[licences]\nrefused = ["MIT"]', "unknown key `licences`"),
+        ('[licenses]\nrefuse = ["MIT"]', "unknown key `refuse`"),
+        ('[licenses]\nrefused = "MIT"', "`refused` is not a list of SPDX identifiers"),
+        ("[licenses]\nallowed = [1]", "`allowed` is not a list of SPDX identifiers"),
+        ('[licenses]\nrefused = ["MIT OR ISC"]', "`refused` is not a list of SPDX identifiers"),
+        ('[licenses]\nrefused = ["MIT", ""]', "`refused` is not a list of SPDX identifiers"),
+        ("\0", "binary, unreadable or too large"),
+    ],
+)
+def test_a_policy_that_cannot_be_applied_is_told(repo, deps, text, why):
+    deps.answers["a"] = {"licenses": ["GPL-3.0-only"], "isDeprecated": True}
+    package_json(repo, a="1.0.0")
+    write(repo, "aetheris.toml", text)
+    result = run_checks("dependency")
+    [error] = result["errors"]
+    assert error.startswith("depsdev_lookup: aetheris.toml: ") and why in error
+    assert error.endswith("The licence policy is not applied")
+    kinds = sorted(f["message"].split(":")[0] for f in result["findings"])
+    assert kinds == ["deprecated_package", "license_conflict"]
+
+
+def test_the_policy_in_hosted_mode(deps):
+    deps.answers["a"] = {"licenses": ["MPL-2.0"]}
+    files = [
+        SentFile(path="package.json", content='{"dependencies": {"a": "1.0.0"}}'),
+        SentFile(path="aetheris.toml", content='[licenses]\nrefused = ["MPL-2.0"]'),
+    ]
+    result = check_sent_files("dependency", files)
+    assert result["errors"] == []
+    assert [f["message"].split(":")[0] for f in result["findings"]] == ["refused_license"]
+    assert check_sent_files("dependency", files[:1])["findings"] == []
+    assert not any("aetheris" in url or "MPL" in url for url in deps.urls)
+
+
+NAMES_OR_KNOWN = IDENTIFIERS | st.sampled_from(["MIT", "GPL-3.0-only", "GPLv3", "MPL-2.0", "none"])
+LISTS = st.lists(NAMES_OR_KNOWN, max_size=4)
+
+
+@given(NAMES_OR_KNOWN, LISTS, st.none() | LISTS)
+def test_no_policy_hides_an_unknown_or_a_refused_licence(name, refused, allowed):
+    def kind(refused):
+        rules = depsdev.Policy(
+            depsdev._entries(refused, "refused"),
+            None if allowed is None else depsdev._entries(allowed, "allowed"),
+        )
+        return depsdev._licence_finding({"licenses": [name]}, None, rules)[0]
+
+    assert kind([*refused, name]) == "refused_license"
+    if licence_level(name) == UNKNOWN:
+        assert kind(refused) in ("unknown_license", "refused_license")
+
+
+# --- Only what changed since the base ---
+
+
+def test_only_the_changed_packages_are_asked(git_repo, deps):
+    deps.answers |= {
+        name: {"licenses": ["GPL-3.0-only"], "isDeprecated": True} for name in ("old", "new")
+    }
+    package_json(git_repo, old="1.0.0", up="1.0.0")
+    commit(git_repo)
+    package_json(git_repo, old="1.0.0", up="2.0.0", new="1.0.0")
+    result = run_checks("dependency", base="HEAD")
+    assert result["errors"] == []
+    assert [f["message"].split(" ")[1] for f in result["findings"]] == ["new@1.0.0"] * 2
+    assert sorted(url.partition("/packages/")[2] for url in deps.urls) == [
+        "new/versions/1.0.0",
+        "up/versions/2.0.0",
+    ]
+    assert len(run_checks("dependency")["findings"]) == 4
+
+
+@pytest.mark.parametrize("before", ["name: app\n", "[", None])
+def test_the_dart_packages_added_since_the_base(git_repo, deps, before):
+    old = "dependencies:\n  ranged: any\n  http: ^1.0.0\n"
+    write(git_repo, "pubspec.yaml", old if before == "name: app\n" else before or "")
+    if before is None:
+        (git_repo / "pubspec.yaml").unlink()
+    write(git_repo, "other.txt", "x")
+    commit(git_repo)
+    write(git_repo, "pubspec.yaml", old + "  added: any\n  path: ^2.0.0\n")
+    result = run_checks("dependency", base="HEAD")
+    assert result["errors"] == []
+    [finding] = result["findings"]
+    names = finding["message"].partition("Dart: ")[2].split(", ")
+    every = ["added", "http", "path", "ranged"]
+    assert sorted(names) == (["added", "path"] if before == "name: app\n" else every)
+
+
+def test_the_unchanged_packages_of_a_dart_lockfile_are_not_named(git_repo, deps):
+    def lock(**versions):
+        return "packages:\n" + "".join(
+            f'  {name}:\n    dependency: "direct main"\n    source: hosted\n    version: "{v}"\n'
+            for name, v in versions.items()
+        )
+
+    write(git_repo, "pubspec.yaml", "dependencies:\n  http: ^1.0.0\n")
+    write(git_repo, "pubspec.lock", lock(http="1.0.0"))
+    commit(git_repo)
+    write(git_repo, "pubspec.lock", lock(http="1.0.0", meta="1.1.0"))
+    [finding] = run_checks("dependency", base="HEAD")["findings"]
+    assert finding["file"] == "pubspec.lock"
+    assert finding["message"].endswith(
+        "1 not checked for deprecation and licence. " "deps.dev does not cover Dart: meta"
+    )

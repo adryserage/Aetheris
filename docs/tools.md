@@ -35,7 +35,7 @@ No arguments. Returns:
 - `agents`: for each agent, `id`, `name`, `summary`, `rule_count`, `checks` (names) and `playbook_count`.
 - `presets`: for each preset, a `description` and its `agents`.
 
-The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review` and `ai-generated-code`.
+The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review`, `dependency-review` and `ai-generated-code`.
 
 ## plan_review
 
@@ -91,7 +91,7 @@ Returns `id`, `task`, `agents`, `steps` and `attribution` (`title`, `author`, `s
 | `agent` | agent id | required | |
 | `paths` | list of strings | the whole repository | Files or directories inside the project root |
 | `root` | string | the project root | Top folder of a git worktree of the project. Relative `paths` start from it |
-| `base` | string | none | Git revision of the review, as `plan_review` gives it. `unverified_package` then only checks the packages added since. Without it, or in another check, everything is checked |
+| `base` | string | none | Git revision of the review, as `plan_review` gives it. The checks of `dependency` then only look up the packages added or changed since. Without it, or for another agent, everything is checked |
 
 Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`, `errors` and `truncated`. For `qa_synthesis`, which has no checks, it also returns a `note`.
 

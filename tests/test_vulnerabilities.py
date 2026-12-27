@@ -18,7 +18,7 @@ from urllib3.connection import HTTPConnection, HTTPSConnection
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
-from aetheris.checks import CHECKS, dependency, depsdev, scorecard, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
 from aetheris.checks.vulnerabilities import version_key
 from aetheris.domain import EPSS_FIX_NOW, Finding
 from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_report
@@ -94,7 +94,7 @@ def services(repo, monkeypatch):
     monkeypatch.setattr(vulnerabilities, "get_json", fake.get_json)
     monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
-    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})  # no repository
+    monkeypatch.setitem(CHECKS["dependency"], "scorecard_lookup", lambda ctx: [])
     write(repo, "requirements.txt", "")
     return fake
 

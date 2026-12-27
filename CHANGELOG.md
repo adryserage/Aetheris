@@ -19,9 +19,13 @@ and a small change raises the last number of the version, a security fix the mid
 - The packages that could not be checked for this, such as Dart ones, are listed (`unchecked_packages`, DEP-011) (#149).
 - The `dependency` agent gives an `info` finding for each direct npm or PyPI dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard, with the score, its date and the weakest controls (new rule DEP-016) (#150).
 - Optional: with `VULNCHECK_API_TOKEN`, the token of a free VulnCheck account, a dependency with a vulnerability that VulnCheck KEV lists as exploited is `critical` too, and the finding names its source. Without it nothing changes, and hosted mode ignores it (#152).
+- New preset `dependency-review`: one pass over the changed manifests and lockfiles gives the vulnerabilities, the refused licences and the deprecated or unmaintained packages (#143).
+- An `aetheris.toml` file at the root of the project can list the licences you refuse and those you allow. A package that breaks the policy is reported with its licence (`refused_license`, DEP-015), and an unknown licence never counts as allowed (#143).
+- The `dependency` agent names the direct dependencies whose `Maintained` control is at 0 on OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), and those without a GitHub repository or a score (`unchecked_packages`, DEP-011) (#143).
 
 ### 🔄 Changed
 
+- With `base`, the whole `dependency` agent only reports, and only sends, the packages added or changed since that revision, no longer the whole lockfile (#143).
 - The `dependency` agent calls four more services, only for packages outside the list of popular ones that ships with Aetheris: the npm and PyPI registries, the npm downloads API and pypistats.org. They get package names, never those of a private registry. To know these, the agent reads the npm, Yarn, pnpm, Bun, pip, uv and PDM settings of your machine (#142).
 - The exact versions in the Poetry tables of `pyproject.toml` are looked up too, for vulnerabilities as well (#149).
 - The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).

@@ -135,6 +135,10 @@ PRESETS: dict[str, Preset] = {
         description="API contract and REST compliance",
         agents=("api_contract", "security", "qa_synthesis"),
     ),
+    "dependency-review": Preset(
+        description="Vulnerabilities, licences and health of the dependencies",
+        agents=("dependency", "qa_synthesis"),
+    ),
     "ai-generated-code": Preset(
         description="Usual flaws of code written by AI assistants",
         agents=("security", "api_contract", "dependency", "qa_synthesis"),

@@ -17,6 +17,7 @@ from aetheris.cache import Cache, lookup
 from aetheris.checks.base import CheckContext, make_finding
 from aetheris.checks.dependency import (
     PARSE_ERRORS,
+    Before,
     lockfiles_of,
     manifests,
     package_key,
@@ -26,6 +27,7 @@ from aetheris.checks.dependency import (
 from aetheris.checks.development import development_packages
 from aetheris.checks.vulnerabilities import Package, get_json, is_valid, read_each
 from aetheris.domain import Finding, Severity
+from aetheris.files import printable
 
 VERSION_URL = "https://api.deps.dev/v3/systems/{}/packages/{}/versions/{}"
 MAX_REQUESTS = 5000  # in one run: about 30 seconds
@@ -48,7 +50,8 @@ _VERSION = re.compile(r"\d[\w.+!\-]{0,100}", re.ASCII)
 # --- Licences -------------------------------------------------------------------------------
 
 # From the least to the most demanding: OR takes the lowest, AND the highest.
-FINE, WEAK, UNKNOWN, STRONG = range(4)
+# REFUSED only comes from the policy of the project: unlike STRONG, no exception lowers it.
+FINE, WEAK, UNKNOWN, STRONG, REFUSED = range(5)
 
 # Only the forms that exist, deprecated and usual ones included: another one is not a known licence.
 _SUFFIX = r"(?:-only|-or-later|\+)?"
@@ -176,7 +179,7 @@ def licence_level(expression: str, level_of: Callable[[str], int] = _dependency_
 def _together(levels: Iterable[int]) -> int:
     """The level of several licences listed without saying how they combine."""
     found = set(levels)
-    return UNKNOWN if not found or (STRONG in found and len(found) > 1) else max(found)
+    return UNKNOWN if not found or (len(found) > 1 and max(found) >= STRONG) else max(found)
 
 
 class Licence(NamedTuple):
@@ -265,6 +268,84 @@ class _Licences:
             if found := self.read[path]:
                 return found if found.level != UNKNOWN else None
         return None
+
+
+# --- The policy of the project ---------------------------------------------------------------
+
+POLICY_FILE = "aetheris.toml"
+_POLICY_ENTRY = re.compile(r"[\w.+:\-]{1,100}", re.ASCII)
+_GNU = re.compile(r"^([al]?gpl)-?v?(\d)(\.\d)?(?=$|[-+])")
+_VARIANT = re.compile(r"-only$|-or-later$")
+_WITH_EXCEPTION = re.compile(r"-with-.*-exception$")
+
+
+def _spdx(name: str) -> str:
+    """One spelling for each licence: `GPLv3+` is `gpl-3.0-or-later`."""
+    name = _GNU.sub(lambda m: f"{m[1]}-{m[2]}{m[3] or '.0'}", name.lower(), count=1)
+    return f"{name[:-1]}-or-later" if name.endswith("+") else name
+
+
+def _is_listed(name: str, entries: frozenset[str]) -> bool:
+    """`GPL-3.0` in a list covers all its variants. In a package, it means `GPL-3.0-only`."""
+    name = _spdx(name)
+    plain = _WITH_EXCEPTION.sub("", name)
+    return not entries.isdisjoint({name, plain, _VARIANT.sub("", plain), f"{plain}-only"})
+
+
+class Policy(NamedTuple):
+    refused: frozenset[str] = frozenset()
+    allowed: frozenset[str] | None = None  # None: every licence that is not refused
+
+    def _level(self, licences: list[str], allowed: frozenset[str] | None) -> int:
+        def level_of(name: str) -> int:
+            if _is_listed(name, self.refused):
+                return REFUSED
+            if _dependency_level(name) == UNKNOWN:
+                return UNKNOWN
+            return FINE if allowed is None or _is_listed(name, allowed) else REFUSED
+
+        return _together(licence_level(licence, level_of) for licence in licences)
+
+    def judge(self, licences: list[str]) -> tuple[int, str]:
+        """(FINE, UNKNOWN or REFUSED, the rule that a refused licence breaks)."""
+        if self._level(licences, None) == REFUSED:
+            return REFUSED, f"which the project refuses (`refused` in {POLICY_FILE})"
+        why = f"which is not in the licences the project allows (`allowed` in {POLICY_FILE})"
+        return self._level(licences, self.allowed), why
+
+
+def _entries(value: object, key: str) -> frozenset[str]:
+    if not isinstance(value, list) or not all(
+        isinstance(entry, str) and _POLICY_ENTRY.fullmatch(entry) for entry in value
+    ):
+        raise ValueError(f"`{key}` is not a list of SPDX identifiers")
+    return frozenset(map(_spdx, value))
+
+
+def _policy(ctx: CheckContext) -> Policy:
+    """What the project declares. A mistake is told: it must not look like a policy without any."""
+    if not ctx.has_file(POLICY_FILE):
+        return Policy()
+    try:
+        text = ctx.read(POLICY_FILE)
+        if text is None:
+            raise ValueError("binary, unreadable or too large")
+        data = read_toml(text)
+        table = data.get("licenses", {})
+        if not isinstance(table, dict):
+            raise ValueError("`licenses` is not a table")
+        if unknown := sorted(
+            (data.keys() - {"licenses"}) | (table.keys() - {"refused", "allowed"})
+        ):
+            raise ValueError(f"unknown key `{_short(unknown[0], 100)}`")
+        lists = {key: _entries(value, key) for key, value in table.items()}
+    except PARSE_ERRORS as exc:
+        why = printable(_short(str(exc), 200))
+        ctx.errors.append(
+            f"depsdev_lookup: {POLICY_FILE}: {why}. The licence policy is not applied"
+        )
+        return Policy()
+    return Policy(**lists)
 
 
 # --- deps.dev -------------------------------------------------------------------------------
@@ -366,11 +447,17 @@ def _deprecation(answer: dict[str, Any]) -> str | None:
     return answer["deprecatedReason"] or status["reason"] or "no reason given"
 
 
-def _licence_finding(answer: dict[str, Any], project: Licence | None) -> tuple[str, Severity, str]:
+def _licence_finding(
+    answer: dict[str, Any], project: Licence | None, policy: Policy
+) -> tuple[str, Severity, str]:
     """(name of the finding, severity, message), the name empty when there is nothing to say."""
     licences = answer["licenses"]
-    level = _together(map(licence_level, licences))
     shown = _short(", ".join(licences), MAX_LICENCE)
+    level, rule = policy.judge(licences)
+    if level == REFUSED:
+        return "refused_license", "medium", f"is under {shown}, {rule}"
+    if policy.allowed is None:  # else the list decides, whatever the licence of the project
+        level = max(level, _together(map(licence_level, licences)))
     if level == UNKNOWN:
         if not licences:
             text = "has no licence in its registry"
@@ -400,6 +487,7 @@ def _file_findings(
     known: dict[str, dict[str, Any] | None],
     project: Licence | None,
     development: set[Package],
+    policy: Policy,
 ) -> list[Finding]:
     """One finding for each package and problem, whatever the number of its versions."""
     versions: dict[tuple[str, Severity, str, str], list[str]] = defaultdict(list)
@@ -413,7 +501,7 @@ def _file_findings(
             versions["deprecated_package", "medium", name, ""].append(package[2])
             reasons[name].append(reason)
         if package not in development:
-            kind, severity, text = _licence_finding(answer, project)
+            kind, severity, text = _licence_finding(answer, project, policy)
             if kind:
                 versions[kind, severity, name, text].append(package[2])
     findings = []
@@ -426,49 +514,66 @@ def _file_findings(
     return findings
 
 
+def _pubspec(text: str | None) -> dict[Any, Any]:
+    data = yaml.safe_load(text or "") or {}
+    return {
+        name: spec
+        for section in ("dependencies", "dev_dependencies")
+        for name, spec in (data.get(section) or {}).items()
+    }
+
+
 def _dart_names(
-    ctx: CheckContext, rel: str, packages: list[Package], locked: dict[str, set[str]]
+    ctx: CheckContext,
+    rel: str,
+    packages: list[Package],
+    locked: dict[str, set[str]],
+    before: Before,
 ) -> list[str]:
     """Also those declared as a range that no lockfile holds: deps.dev has none of them anyway."""
     names = [name for ecosystem, name, _ in packages if ecosystem == "Pub"]
     if rel.rpartition("/")[2] == "pubspec.yaml":
         listed = {name for lock in lockfiles_of(ctx, rel) for name in locked.get(lock, ())}
-        data = yaml.safe_load(ctx.read(rel) or "") or {}
+        try:
+            old = _pubspec(before.read(rel))
+        except PARSE_ERRORS:  # every name is then an addition
+            old = {}
         names += [
             str(name)
-            for section in ("dependencies", "dev_dependencies")
-            for name, spec in (data.get(section) or {}).items()
+            for name, spec in _pubspec(ctx.read(rel)).items()
             if name not in listed
+            and (name not in old or old[name] != spec)
             and not (isinstance(spec, dict) and spec.keys() & {"sdk", "git", "path"})
         ]
     return list(dict.fromkeys(names))
 
 
-def _unchecked(rel: str, dart: list[str], unknown: list[str]) -> list[Finding]:
-    if not (total := len(dart) + len(unknown)):
+def unchecked(rel: str, subject: str, groups: dict[str, list[str]]) -> list[Finding]:
+    """One finding that names the packages without data, by reason."""
+    if not (total := sum(map(len, groups.values()))):
         return []
     parts = []
     left = MAX_NAMES
-    for reason, names in (
-        ("deps.dev does not cover Dart", dart),
-        ("deps.dev does not know", unknown),
-    ):
+    for reason, names in groups.items():
         if shown := names[:left]:
             left -= len(shown)
             parts.append(f"{reason}: {', '.join(_short(name, 100) for name in shown)}")
     more = f" (+{total - MAX_NAMES} more)" if total > MAX_NAMES else ""
-    message = f"{total} not checked for deprecation and licence. {'; '.join(parts)}{more}"
+    message = f"{total} not checked for {subject}. {'; '.join(parts)}{more}"
     return [make_finding("unchecked_packages", "dependency", "info", message, rel)]
 
 
 def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
-    files = [(rel, found) for rel, found in manifests(ctx) if not isinstance(found, Exception)]
+    policy = _policy(ctx)
+    before = Before(ctx)
+    whole = [(rel, found) for rel, found in manifests(ctx) if not isinstance(found, Exception)]
+    names = {rel: {name for _, name, _ in packages} for rel, packages in whole}
+    files = [(rel, before.added(rel, packages)) for rel, packages in whole]
     known = _known(ctx, [p for _, packages in files for p in packages if _is_supported(p)])
     licences = _Licences(ctx)
-    names = {rel: {name for _, name, _ in packages} for rel, packages in files}
     findings = []
     for rel, packages in files:
-        dart = _dart_names(ctx, rel, packages, names)
+        dart = _dart_names(ctx, rel, packages, names, before)
         covered = [package for package in packages if package[0] in SYSTEMS]
         unknown = [
             f"{package[1]}@{package[2]}"
@@ -478,6 +583,7 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
         if covered:
             project = licences.of(rel, covered[0][0])
             development = development_packages(ctx, rel, covered)
-            findings += _file_findings(rel, covered, known, project, development)
-        findings += _unchecked(rel, dart, unknown)
+            findings += _file_findings(rel, covered, known, project, development, policy)
+        groups = {"deps.dev does not cover Dart": dart, "deps.dev does not know": unknown}
+        findings += unchecked(rel, "deprecation and licence", groups)
     return findings

@@ -13,9 +13,11 @@ import requests
 import yaml
 
 from aetheris.cache import Cache, lookup
+from aetheris.changes import content_at, tree_of
 from aetheris.checks.base import CheckContext, make_finding, unix_newlines
 from aetheris.checks.vulnerabilities import Package, package_name, rank_packages
 from aetheris.domain import Finding
+from aetheris.files import MAX_LOCKFILE_BYTES
 
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 15
@@ -347,6 +349,34 @@ def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] |
         return exc
 
 
+class Before:
+    """The files as they were at ctx.base. Without a base, or a disk, it holds none of them."""
+
+    def __init__(self, ctx: CheckContext) -> None:
+        self._root = ctx.root if ctx.base else None
+        self._base = ctx.base or ""
+        self._tree = ""
+
+    def read(self, rel: str) -> str | None:
+        if self._root is None:
+            return None
+        self._tree = self._tree or tree_of(self._root, self._base)
+        limit = MAX_LOCKFILE_BYTES if Path(rel).name in _LOCK_PARSERS else None
+        return content_at(self._root, self._tree, rel, limit)
+
+    def packages(self, rel: str) -> list[Package]:
+        """Those of a manifest or a lockfile, none when it was missing or cannot be read."""
+        text, name = self.read(rel), Path(rel).name
+        parser = _LOCK_PARSERS.get(name) or _PARSERS[name]
+        found = _parse(parser, unix_newlines(text)) if text is not None else []
+        return [] if isinstance(found, Exception) else found
+
+    def added(self, rel: str, packages: list[Package]) -> list[Package]:
+        """The packages the file did not hold in the same version."""
+        held = {(package_key(p), p[2]) for p in self.packages(rel)} if packages else set()
+        return [p for p in packages if (package_key(p), p[2]) not in held]
+
+
 def manifest_parse(ctx: CheckContext) -> list[Finding]:
     """Reports the manifests that could not be parsed (the packages feed the lookups)."""
     return [
@@ -437,11 +467,12 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
 
 
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
+    before = Before(ctx)
     entries = [
         (rel, package)
         for rel, found in manifests(ctx)
         if not isinstance(found, Exception)
-        for package in found
+        for package in before.added(rel, found)
     ]
     packages = list(dict.fromkeys(package for _, package in entries))
     if not packages:

@@ -35,7 +35,7 @@ Aucun argument. Rend :
 - `agents` : pour chaque agent, `id`, `name`, `summary`, `rule_count`, `checks` (les noms) et `playbook_count`.
 - `presets` : pour chaque préréglage, une `description` et ses `agents`.
 
-Les préréglages sont `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review` et `ai-generated-code`.
+Les préréglages sont `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review`, `dependency-review` et `ai-generated-code`.
 
 ## plan_review
 
@@ -91,7 +91,7 @@ Rend `id`, `task`, `agents`, `steps` et `attribution` (`title`, `author`, `sourc
 | `agent` | identifiant d'agent | obligatoire | |
 | `paths` | liste de chaînes | le dépôt entier | Fichiers ou dossiers dans la racine du projet |
 | `root` | chaîne | la racine du projet | Dossier principal d'un worktree git du projet. Les `paths` relatifs en partent |
-| `base` | chaîne | aucune | Révision git de la revue, telle que `plan_review` la donne. `unverified_package` ne vérifie alors que les paquets ajoutés depuis. Sans elle, ou pour un autre contrôle, tout est vérifié |
+| `base` | chaîne | aucune | Révision git de la revue, telle que `plan_review` la donne. Les contrôles de `dependency` ne cherchent alors que les paquets ajoutés ou changés depuis. Sans elle, ou pour un autre agent, tout est vérifié |
 
 Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`, `errors` et `truncated`. Pour `qa_synthesis`, qui n'a aucun contrôle, il rend aussi une `note`.
 

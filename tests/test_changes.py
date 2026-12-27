@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+from aetheris import changes
 from aetheris.changes import GitError, changed_files
 from aetheris.files import PathOutsideRootError, review_root
 from aetheris.server import plan_review
@@ -65,6 +66,14 @@ def test_a_repository_hidden_in_committed_files_never_runs_a_command(git_repo, t
     with pytest.raises(GitError):
         changed_files(trap)
     assert not marker.exists()
+
+
+def test_a_larger_limit_can_be_asked(git_repo, monkeypatch):
+    monkeypatch.setattr(changes, "MAX_FILE_BYTES", 2)
+    tree = changes.tree_of(git_repo, "HEAD")
+    assert changes.content_at(git_repo, tree, "tracked.py") is None
+    assert changes.content_at(git_repo, tree, "tracked.py", 5) is None
+    assert changes.content_at(git_repo, tree, "tracked.py", 6) == "x = 1\n"
 
 
 def test_the_files_of_a_changed_folder_are_not_changes(git_repo, tmp_path):
