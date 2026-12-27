@@ -45,6 +45,8 @@ MAX_SHOWN = 5
 # The VulnCheck archive: 7 MB in December 2026, and 104 MB once unzipped.
 MAX_DOWNLOAD = 64 * 1024 * 1024
 MAX_UNZIPPED = 512 * 1024 * 1024
+# The loggers that write the address of a request, which is signed for the archive.
+URL_LOGGERS = ("urllib3.connectionpool", "urllib3.connection", "urllib3.util.retry")
 
 Package = tuple[str, str, str]  # (ecosystem, name, version)
 
@@ -210,27 +212,50 @@ def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
     return {"catalog": listed}, ""
 
 
+class _QuietAdapter(requests.adapters.HTTPAdapter):
+    """Connections that ignore http.client.HTTPConnection.debuglevel, which prints what is sent."""
+
+    def get_connection_with_tls_context(self, *args: Any, **kwargs: Any) -> Any:
+        pool: Any = super().get_connection_with_tls_context(*args, **kwargs)
+        pool.ConnectionCls = type("QuietConnection", (pool.ConnectionCls,), {"debuglevel": 0})
+        return pool
+
+
+def _refuse_redirect(response: requests.Response, **_: Any) -> None:
+    """It could leave https. Even when it follows none, requests reads its whole body, unbounded."""
+    if 300 <= response.status_code < 400:
+        response.close()
+        raise requests.TooManyRedirects("redirect refused")
+
+
 def _download(url: str, headers: dict[str, str] | None = None) -> bytes:
-    """At most MAX_DOWNLOAD bytes. No redirect: it could leave https."""
-    log = logging.getLogger("urllib3.connectionpool")
+    """At most MAX_DOWNLOAD bytes, with nothing logged or printed: what is sent is secret."""
 
     def silent(_: logging.LogRecord) -> bool:
         return False
 
-    log.addFilter(silent)  # it logs the whole address, which is signed
+    for name in URL_LOGGERS:
+        logging.getLogger(name).addFilter(silent)
     try:
-        with requests.get(
-            url, headers=headers, timeout=TIMEOUT_SECONDS, stream=True, allow_redirects=False
-        ) as response:
-            response.raise_for_status()
-            data = bytearray()
-            for chunk in response.iter_content(1024 * 1024):
-                data += chunk
-                if len(data) > MAX_DOWNLOAD:
-                    raise ValueError("too large")
-            return bytes(data)
+        with requests.Session() as session:
+            session.mount("https://", _QuietAdapter())
+            with session.get(
+                url,
+                headers=headers,
+                timeout=TIMEOUT_SECONDS,
+                stream=True,
+                hooks={"response": _refuse_redirect},
+            ) as response:
+                response.raise_for_status()
+                data = bytearray()
+                for chunk in response.iter_content(1024 * 1024):
+                    data += chunk
+                    if len(data) > MAX_DOWNLOAD:
+                        raise ValueError("too large")
+                return bytes(data)
     finally:
-        log.removeFilter(silent)
+        for name in URL_LOGGERS:
+            logging.getLogger(name).removeFilter(silent)
 
 
 def _unzip(data: bytes) -> bytes:

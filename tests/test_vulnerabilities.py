@@ -1,5 +1,6 @@
 """Severity, CVE, fixed version, CISA KEV, VulnCheck KEV, EPSS and the cache of these answers."""
 
+import http.client
 import io
 import json
 import logging
@@ -7,11 +8,13 @@ import multiprocessing
 import sqlite3
 import time
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 import requests
 from hypothesis import given
 from hypothesis import strategies as st
+from urllib3.connection import HTTPConnection, HTTPSConnection
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
@@ -388,34 +391,77 @@ def vulncheck_entry(*cves, ransomware="Unknown", added="2024-06-07T00:00:00Z"):
 
 
 class VulnCheck:
-    """The API and the storage of its archive, below `requests`: what is sent is really built."""
+    """The API and the storage of its archive, in place of the sockets.
+
+    requests, urllib3 and http.client are the real ones, and http.client prints what it sends.
+    """
 
     def __init__(self):
         self.answer = (200, json.dumps({"data": [{"url": SIGNED_URL}]}).encode())
         self.archive = (200, zipped([vulncheck_entry("CVE-1999-0002")]))
+        self.more_headers = b""
         self.sent = []
+        self.body_read = 0
 
-    def send(self, _, request, **kwargs):
-        self.sent.append(request)
-        token = request.headers.get("Authorization")
-        (token or "").encode("latin-1")  # as http.client does
-        # What urllib3 logs, with the whole address.
-        logging.getLogger("urllib3.connectionpool").debug("GET %s", request.url)
-        status, body = self.answer if request.url == vulnerabilities.VULNCHECK_URL else self.archive
-        if isinstance(body, Exception):
-            raise body
-        response = requests.Response()
-        response.status_code, response.raw = status, io.BytesIO(body)
-        response.url, response.request = request.url, request
-        response.headers["Location"] = "http://files.example.com/plain"  # only read with a 3xx
-        return response
+    def connect(self, connection):
+        connection.sock = Socket(self, connection)
+        connection.is_verified = True
+
+
+class Socket:
+    def __init__(self, service, connection):
+        self.service = service
+        self.scheme = "https" if isinstance(connection, HTTPSConnection) else "http"
+
+    def sendall(self, data):
+        first, *lines = data.decode("latin-1").removesuffix("\r\n\r\n").split("\r\n")
+        headers = dict(line.split(": ", 1) for line in lines)
+        url = f"{self.scheme}://{headers['Host']}{first.split()[1]}"
+        self.service.sent.append(SimpleNamespace(url=url, headers=headers, line=first))
+        is_api = url == vulnerabilities.VULNCHECK_URL
+        self.status, self.body = self.service.answer if is_api else self.service.archive
+        if isinstance(self.body, Exception):
+            raise self.body
+
+    def makefile(self, *_):
+        head = f"HTTP/1.1 {self.status} Some reason\r\nContent-Length: {len(self.body)}\r\n"
+        if 300 <= self.status < 400:
+            head += "Location: http://files.example.com/plain\r\n"
+        answer = Answer(head.encode() + self.service.more_headers + b"\r\n" + self.body)
+        answer.service = self.service
+        return answer
+
+    def settimeout(self, _):
+        pass
+
+    def close(self):
+        pass
+
+
+class Answer(io.BytesIO):
+    """Counts what is read of the body: http.client reads the headers line by line."""
+
+    def read(self, *args):
+        data = super().read(*args)
+        self.service.body_read += len(data)
+        return data
+
+    def read1(self, *args):
+        return self.read(*args)
+
+    def readinto(self, buffer):
+        size = super().readinto(buffer)
+        self.service.body_read += size
+        return size
 
 
 @pytest.fixture
 def vulncheck(services, monkeypatch):
     fake = VulnCheck()
     monkeypatch.setattr(requests.Session, "request", REQUEST)
-    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", lambda *a, **k: fake.send(*a, **k))
+    for connection in (HTTPConnection, HTTPSConnection):
+        monkeypatch.setattr(connection, "connect", lambda self: fake.connect(self))
+    monkeypatch.setattr(http.client.HTTPConnection, "debuglevel", 1)
     monkeypatch.setenv("VULNCHECK_API_TOKEN", TOKEN)
     return fake
 
@@ -522,7 +568,8 @@ def test_the_token_only_goes_to_the_api(exploited):
     )
     assert storage.url == SIGNED_URL and "Authorization" not in storage.headers
     assert TOKEN not in str(storage.headers)
-    assert "CVE" not in api.url + storage.url and api.body is storage.body is None
+    assert "CVE" not in api.url + storage.url
+    assert api.line.startswith("GET ") and storage.line.startswith("GET ")
 
 
 def _answer(url):
@@ -532,7 +579,7 @@ def _answer(url):
 SENT = f"{TOKEN} {SIGNED_URL}"
 FAILURES = {
     "refused": ("answer", (401, SENT.encode())),
-    "no network": ("answer", (0, requests.ConnectionError(SENT))),
+    "no network": ("answer", (0, OSError(SENT))),
     "not JSON": ("answer", (200, SENT.encode())),
     "no address": ("answer", (200, b'{"data": []}')),
     "address of another type": ("answer", _answer([SIGNED_URL])),
@@ -541,7 +588,7 @@ FAILURES = {
     "too large an answer": ("answer", (200, b" " * 3000)),
     "expired address": ("archive", (403, SENT.encode())),
     "redirected": ("archive", (302, b"")),
-    "archive not reached": ("archive", (0, requests.ConnectionError(SENT))),
+    "archive not reached": ("archive", (0, OSError(SENT))),
     "no archive": ("archive", (200, SENT.encode())),
     "damaged archive": ("archive", (200, zipped([1] * 50).replace(b"PK\x01\x02", b"PK\x01\x03"))),
     "damaged data": ("archive", (200, zipped(b"[]" * 20, method=0).replace(b"[][]", b"[[[["))),
@@ -600,16 +647,37 @@ def test_a_token_that_cannot_be_sent_leaks_nothing(
     assert leaks(result, offline, capfd, caplog) == []
 
 
+@pytest.mark.parametrize("more_headers", [b"", b"no separator\r\n"])  # urllib3 warns of the second
+@pytest.mark.parametrize("proxy", ["", "http://proxy.example.com:3128"])
 def test_a_success_leaks_nothing_and_urllib3_logs_again_after(
-    exploited, offline, monkeypatch, capfd, caplog
+    exploited, offline, monkeypatch, capfd, caplog, proxy, more_headers
 ):
     caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("HTTPS_PROXY", proxy)
+    exploited.more_headers = more_headers
     monkeypatch.setenv("VULNCHECK_API_TOKEN", f"  {TOKEN}\n")  # spaces around it do not count
     result = run_checks("dependency")
     assert result["errors"] == [] and result["findings"][0]["severity"] == "critical"
     assert offline.is_dir() and leaks(result, offline, capfd, caplog) == []
-    logging.getLogger("urllib3.connectionpool").debug("another request")
-    assert "another request" in caplog.text
+    for name in vulnerabilities.URL_LOGGERS:
+        logging.getLogger(name).debug("another request")
+    assert caplog.text.count("another request") == len(vulnerabilities.URL_LOGGERS)
+    # The trace of http.client is only off for these two downloads.
+    requests.get("https://other.example.com/", timeout=1)
+    assert "other.example.com" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("status", [300, 302, 307])
+@pytest.mark.parametrize("where", ["answer", "archive"])
+def test_the_body_of_a_redirect_is_never_read(exploited, where, status):
+    _, valid = getattr(exploited, where)
+    setattr(exploited, where, (status, valid))
+    before = 0 if where == "answer" else len(exploited.answer[1])
+    result = run_checks("dependency")
+    assert "VulnCheck KEV catalog unreadable (TooManyRedirects)" in result["errors"][0]
+    assert result["findings"][0]["rule_id"] == "DEP-001"
+    assert exploited.body_read == before
+    assert len(exploited.sent) == (1 if where == "answer" else 2)
 
 
 def test_the_vulncheck_catalog_is_downloaded_once_a_day(exploited, monkeypatch):
