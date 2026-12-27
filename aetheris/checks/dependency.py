@@ -32,14 +32,14 @@ _PY_PIN_QUOTED = re.compile(
 _Ids = dict[Package, list[str]]
 
 
-def _clean(version: object, operators: str = "^~=v ") -> str | None:
+def clean_version(version: object, operators: str = "^~=v ") -> str | None:
     if not isinstance(version, str):
         return None
     cleaned = version.strip().lstrip(operators)
     return cleaned if _EXACT.match(cleaned) else None
 
 
-_EXACT_ONLY = "=v "
+EXACT_ONLY = "=v "
 
 
 def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list[Package]:
@@ -47,7 +47,7 @@ def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list
         (ecosystem, name, version)
         for section in sections
         for name, spec in (data.get(section) or {}).items()
-        if isinstance(name, str) and (version := _clean(spec, operators))
+        if isinstance(name, str) and (version := clean_version(spec, operators))
     ]
 
 
@@ -72,25 +72,40 @@ def parse_requirements(text: str) -> list[Package]:
     return out
 
 
-# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
-_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
-_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
+# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them. The text is
+# read from left to right as TOML does, so that no string or comment hides a key, or looks like one.
+_KEY_PART = r"(?:[\w-]++|\"(?:[^\"\\\n]|\\[^\n])*+\"?+|'[^'\n]*+'?+)"
+_TOML_TOKEN = re.compile(
+    r"\"\"\"(?:[^\"\\]|\\[\s\S]|\"(?!\"\"))*+(?:\"{3,5}+)?+"
+    r"|'''(?:[^']|'(?!''))*+(?:'{3,5}+)?+"
+    r"|\#[^\n]*+"
+    rf"|(?P<endless>(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}})"
+    rf"|{_KEY_PART}(?:[ \t]*+\.[ \t]*+{_KEY_PART})*+"
+)
 
 
 def read_toml(text: str) -> dict[str, Any]:
-    if _ENDLESS_KEY.search(text):
+    if any(token["endless"] for token in _TOML_TOKEN.finditer(text)):
         raise ValueError("a key has too many parts")
     return tomllib.loads(text)
 
 
+def table_of(value: object) -> dict[str, Any]:
+    """A table of a manifest, or an empty one for anything else written in its place."""
+    return value if isinstance(value, dict) else {}
+
+
 def poetry_tables(data: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
     """(the dependencies, whether they only serve development) of each table of Poetry."""
-    poetry = (data.get("tool") or {}).get("poetry") or {}
-    groups = (poetry.get("group") or {}).items()
+    poetry = table_of(table_of(data.get("tool")).get("poetry"))
+    groups = table_of(poetry.get("group")).items()
     return [
-        (poetry.get("dependencies") or {}, False),
-        (poetry.get("dev-dependencies") or {}, True),
-        *((group.get("dependencies") or {}, name != "main") for name, group in groups),
+        (table_of(poetry.get("dependencies")), False),
+        (table_of(poetry.get("dev-dependencies")), True),
+        *(
+            (table_of(table_of(group).get("dependencies")), name != "main")
+            for name, group in groups
+        ),
     ]
 
 
@@ -103,7 +118,7 @@ def _poetry_pins(text: str) -> list[Package]:
             for table, _ in tables
             for name, specs in table.items()
             for spec in (specs if isinstance(specs, list) else [specs])
-            if name != "python" and (version := _clean(_poetry_version(spec), "= "))
+            if name != "python" and (version := clean_version(_poetry_version(spec), "= "))
         ]
     except PARSE_ERRORS:  # the pins written elsewhere in the file are still read
         return []
@@ -128,7 +143,7 @@ def npm_entries(text: str) -> list[tuple[Package, dict[str, Any]]]:
 
     def add(name: str, entry: dict[str, Any]) -> None:
         local = entry.get("link") or str(entry.get("resolved")).startswith(("git", "file:"))
-        if not local and (version := _clean(entry.get("version"))):
+        if not local and (version := clean_version(entry.get("version"))):
             out.append((("npm", name, version), entry))
 
     if "packages" in data:
@@ -169,19 +184,34 @@ _PUB_PACKAGE = re.compile(
     re.M,
 )
 TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
+_TOML_NAME = re.compile(rf"name = {TOML_STRING}\n")
 _TOML_PACKAGE = re.compile(rf"name = {TOML_STRING}\nversion = {TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
 _TOML_LOCAL = re.compile(r"^(?:source *= *\{ *(?! |registry\b)|(?:path|git) *= *[\"'])", re.M)
 _POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype *= *[\"'](?!legacy\b)", re.M)
 
 
+def _python_blocks(text: str) -> Iterator[tuple[str, str, bool]]:
+    """(text, own keys, whether it comes from the project or a git repository) of each package."""
+    for block in f"\n{text}".split("\n[[package]]\n")[1:]:
+        own_keys = block.partition("\n[")[0]
+        is_local = bool(_TOML_LOCAL.search(own_keys) or _POETRY_LOCAL.search(block))
+        yield block, own_keys, is_local
+
+
 def python_entries(text: str) -> Iterator[tuple[Package, str]]:
     """Each package of a Python lockfile that comes from an index, with its own keys."""
-    for block in f"\n{text}".split("\n[[package]]\n")[1:]:
-        match = _TOML_PACKAGE.match(block)
-        own_keys = block.partition("\n[")[0]
-        if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
+    for block, own_keys, is_local in _python_blocks(text):
+        if not is_local and (match := _TOML_PACKAGE.match(block)):
             yield ("PyPI", match[1] or match[2], match[3] or match[4]), own_keys
+
+
+def python_local_names(text: str) -> list[str]:
+    return [
+        match[1] or match[2]
+        for block, _, is_local in _python_blocks(text)
+        if is_local and (match := _TOML_NAME.match(block))
+    ]
 
 
 def parse_python_lock(text: str) -> list[Package]:
@@ -206,7 +236,7 @@ def _with(ecosystem: str, *regexes: re.Pattern[str]) -> Callable[[str], list[Pac
         (ecosystem, match[1], version)
         for regex in regexes
         for match in regex.finditer(text)
-        if (version := _clean(match[2]))
+        if (version := clean_version(match[2]))
     ]
 
 
@@ -289,7 +319,7 @@ def manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exceptio
         if parser and content is not None:
             declared = _parse(parser, content)
             if locks and not isinstance(declared, Exception):
-                exact = set(parser(content, operators=_EXACT_ONLY))
+                exact = set(parser(content, operators=EXACT_ONLY))
                 declared = [
                     p
                     for p in declared

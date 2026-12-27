@@ -17,12 +17,14 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - L'agent `dependency` signale les paquets npm et PyPI que leur registre marque comme dépréciés ou archivés, avec la raison donnée (`deprecated_package`, DEP-009) (#149).
 - Il signale aussi un paquet sous GPL ou AGPL dans un projet sous licence permissive ou propriétaire, et liste en `info` les licences absentes ou non standard (`license_conflict` et `unknown_license`, nouvelle règle DEP-015). Les dépendances de développement sont laissées de côté (#149).
 - Les paquets qui n'ont pas pu être vérifiés sur ces points, comme ceux de Dart, sont listés (`unchecked_packages`, DEP-011) (#149).
+- L'agent `dependency` donne un résultat `info` pour chaque dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez OpenSSF Scorecard, avec le score, sa date et les contrôles les plus faibles (nouvelle règle DEP-016) (#150).
 
 ### 🔄 Changements
 
 - L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip, uv et PDM de votre machine (#142).
 - Les versions exactes des tables de Poetry dans `pyproject.toml` sont cherchées aussi, y compris pour les vulnérabilités (#149).
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
+- L'agent `dependency` demande aussi à [deps.dev](https://deps.dev) le dépôt que déclarent vos dépendances directes npm et PyPI, et n'envoie à [OpenSSF Scorecard](https://scorecard.dev) que le nom `owner/repo` de ces dépôts (#150).
 
 ## [7.1.0] - 2026-12-27
 

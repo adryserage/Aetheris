@@ -141,7 +141,7 @@ def _status(ranges: list[Events], version: _VersionKey) -> tuple[bool, str | Non
 # --- Advisories -----------------------------------------------------------------------------
 
 
-def _dicts(value: object) -> list[dict[str, Any]]:
+def dicts(value: object) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
@@ -178,7 +178,7 @@ def _functions(specific: dict[str, Any]) -> list[str]:
         return [name for item in items if (name := _text(item, MAX_FUNCTION_CHARS))]
 
     found = names(_dict(specific.get("affects")).get("functions"))
-    for imported in _dicts(specific.get("imports")):
+    for imported in dicts(specific.get("imports")):
         if path := _text(imported.get("path"), MAX_FUNCTION_CHARS):
             # Without symbols, the whole Go package is vulnerable.
             symbols = names(imported.get("symbols"))
@@ -206,15 +206,15 @@ def _trim(advisory: object) -> dict[str, Any]:
             {
                 "package": {"ecosystem": package.get("ecosystem"), "name": package.get("name")},
                 "ranges": [
-                    {"events": _dicts(found.get("events"))}
-                    for found in _dicts(affected.get("ranges"))
+                    {"events": dicts(found.get("events"))}
+                    for found in dicts(affected.get("ranges"))
                     if found.get("type") != "GIT"
                 ],
                 "ecosystem_specific": {
                     "affects": {"functions": _functions(_dict(affected.get("ecosystem_specific")))}
                 },
             }
-            for affected in _dicts(advisory.get("affected"))
+            for affected in dicts(advisory.get("affected"))
             for package in [_dict(affected.get("package"))]
         ],
     }
@@ -252,7 +252,7 @@ def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
                 "dateAdded": str(entry.get("dateAdded")),
                 "ransomware": entry.get("knownRansomwareCampaignUse") == "Known",
             }
-            for entry in _dicts(_dict(get_json(KEV_URL)).get("vulnerabilities"))
+            for entry in dicts(_dict(get_json(KEV_URL)).get("vulnerabilities"))
             if isinstance(entry.get("cveID"), str)
         }
         if not listed:
@@ -277,7 +277,7 @@ def _read_epss(cves: list[str]) -> tuple[dict[str, Any], str]:
     for start in range(0, len(cves), EPSS_BATCH):
         batch = cves[start : start + EPSS_BATCH]
         try:
-            rows = _dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
+            rows = dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
         except _FETCH_ERRORS as exc:
             return found, f"osv_lookup: EPSS unreachable ({type(exc).__name__})"
         scores = {

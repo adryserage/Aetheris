@@ -2,11 +2,11 @@
 
 # Dependencies rules
 
-Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, for deprecation and licence conflicts through deps.dev, and reviews how dependencies are pinned and sourced.
+Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, for deprecation and licence conflicts through deps.dev, for the security practices of their repository through OpenSSF Scorecard, and reviews how dependencies are pinned and sourced.
 
 - Agent id: `dependency`
-- Rules: 15 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
-- Deterministic checks: `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup`
+- Rules: 16 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
+- Deterministic checks: `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup`, `scorecard_lookup`
 
 ## DEP-001: Dependency with a known vulnerability
 
@@ -121,3 +121,11 @@ For each dependency the change adds, confirm that the name is the one the projec
 - Languages: all
 
 Report each installed package under a strong copyleft licence (GPL, AGPL) when the project's manifest declares a permissive or proprietary one, and as info when it declares none or a weak copyleft one. Report a missing or non-standard licence as info, to read by hand. Not violations: a choice that includes another licence (`MIT OR GPL-3.0`), a GPL with a linking exception, the LGPL, and development dependencies. This finding is not legal advice: say that whether the licences conflict depends on how the project uses and distributes the package.
+
+## DEP-016: Direct dependency with a low OpenSSF Scorecard
+
+- Severity: info
+- Languages: all
+- References: CWE-1104, OWASP A06:2021, OWASP A03:2025
+
+Report each direct dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard, with the score, its date and the weakest controls. Keep the warning that the package declares this repository and that nothing proves the link. A low score alone is not a flaw: suggest a look at the project, not a removal. Never present a repository that was not scanned as risky or as safe.

@@ -190,6 +190,7 @@ RULE_IDS: dict[str, str | None] = {
     "license_conflict": "DEP-015",
     "unknown_license": "DEP-015",
     "unchecked_packages": "DEP-011",
+    "low_scorecard": "DEP-016",
     "file_metrics": None,
     "complexity": "CQ-004",
     "nesting": "CQ-005",

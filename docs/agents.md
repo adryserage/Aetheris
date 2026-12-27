@@ -10,7 +10,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 15 | `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 16 | `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup`, `scorecard_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | none | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -34,6 +34,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `dependency` / `unverified_package` | `unverified_package` (DEP-014): a direct dependency of `package.json`, `pyproject.toml` or `requirements.txt` that does not exist on npm or PyPI (`high`), whose name is one letter away from a popular package while it is new or little used (`high`), or that is only new or almost unused (`low`) |
 | `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`): a package its registry marks as deprecated or archived, with the reason given. `license_conflict` (DEP-015, `medium` or `info`): a package under the GPL or AGPL. `unknown_license` (DEP-015, `info`): no licence, a non-standard one, or several without saying how they combine. `unchecked_packages` (DEP-011, `info`): the packages deps.dev does not cover or does not know |
+| `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`): a direct npm or PyPI dependency whose repository scores under 3 out of 10 on [OpenSSF Scorecard](https://scorecard.dev), with the score, its date and the three weakest controls |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -88,6 +89,27 @@ The licence of a package is compared with the one your project declares: the fir
 `MIT OR GPL-3.0` is not reported, because you can choose MIT, and neither are the LGPL nor a GPL with an exception, such as Classpath. Development dependencies are not reported for their licence, but a package is only left out when the files prove that nothing else needs it. Two limits: a `poetry.lock` with neither `groups` nor `category` does not say which packages serve development, so they all count as installed. Version 1 of `yarn.lock` does not list the workspaces: Aetheris finds them from the patterns of the `package.json` next to it. When it cannot find them all (a `**` pattern, or `packages/*` in hosted mode), every package of that lockfile counts as installed.
 
 Aetheris uses the stable `v3` API, one request per package. On December 27, 2026, 1,000 npm packages took 5.8 seconds with 16 requests at a time, against 3.0 seconds with the batches of `v3alpha`, which can change without notice.
+
+`scorecard_lookup` also needs network access. [OpenSSF Scorecard](https://scorecard.dev) scans about 1.3 million GitHub repositories each week and scores their security practices from 0 to 10: maintenance, code review, dangerous CI workflows. A package without any known vulnerability can still have a low score. The check asks [deps.dev](https://deps.dev) for the repository each direct dependency declares, then Scorecard for the score of that repository. The finding is `info` and costs no points in the report. The package declares its repository and nothing proves the link, which the message says.
+
+The threshold is 3 out of 10 (`MIN_SCORE`), measured on December 27, 2026 on the 1,000 most used packages of npm and of PyPI. Among those whose repository is scanned:
+
+| Packages | Under 3 | Under 3.5 | Under 4 | Under 5 |
+| --- | --- | --- | --- | --- |
+| npm (799) | 14.4% | 22.0% | 44.1% | 60.3% |
+| PyPI (671) | 4.2% | 12.4% | 20.6% | 39.6% |
+
+Of the 145 repositories under 3, 138 have a `Maintained` control at 0. The message names the three weakest controls and, at the same score, those with the highest risk according to Scorecard. A control Scorecard could not evaluate is left out.
+
+No finding does not mean a good score. Nothing is reported about:
+
+- a repository Scorecard does not scan, or gives no conclusive score. Scorecard tells upper case from lower case, so a package that writes its repository in another case counts as not scanned;
+- a package that declares no repository, or one outside GitHub, and Dart packages, which deps.dev does not cover;
+- a dependency without a known version. The version is the one of the closest lockfile, the highest when it holds several. Without a lockfile, it is the one `osv_lookup` reads in the manifest, or the exact version in the tables of Poetry.
+
+Direct dependencies are those of `dependencies`, `devDependencies` and `optionalDependencies` in `package.json`, those of `pyproject.toml` with its extras, groups and the tables of Poetry and uv, and every exact pin of `requirements.txt`, where nothing tells direct ones from the others. What comes from the project itself or from an address is left out: members of a workspace, folders and Git repositories. The lockfile says where each dependency comes from. Without one, the workspace declared in `package.json`, `pnpm-workspace.yaml` or `[tool.uv.workspace]` gives its members, even those you do not review. When you review a lockfile alone, the manifest next to it is read.
+
+The data of Scorecard is under [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/), and that of deps.dev under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Which playbooks apply
 

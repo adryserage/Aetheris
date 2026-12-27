@@ -36,9 +36,9 @@ MAX_LICENCE = 200
 _MAX_LICENCES = 20
 _MAX_DEPTH = 20
 
-_SYSTEMS = {"npm": "npm", "PyPI": "pypi"}
+SYSTEMS = {"npm": "npm", "PyPI": "pypi"}
 # quote() leaves the dots: a name made of them would change the path of the request.
-_NAMES = {
+NAMES = {
     "npm": re.compile(r"(?:@(?!\.+/)[\w.~\-]{1,100}/)?(?!\.+$)[\w.~\-]{1,214}", re.ASCII),
     "PyPI": re.compile(r"[A-Za-z0-9][\w.\-]{0,200}", re.ASCII),
 }
@@ -276,7 +276,7 @@ def _key(package: Package) -> str:
 
 def _is_supported(package: Package) -> bool:
     ecosystem, name, version = package
-    names = _NAMES.get(ecosystem)
+    names = NAMES.get(ecosystem)
     return bool(names and names.fullmatch(name) and _VERSION.fullmatch(version))
 
 
@@ -321,7 +321,7 @@ def _trim(answer: object) -> dict[str, Any] | None:
 
 def _ask(package: Package, session: requests.Session) -> dict[str, Any] | None:
     ecosystem, _, version = package
-    parts = (_SYSTEMS[ecosystem], package_key(package), version)
+    parts = (SYSTEMS[ecosystem], package_key(package), version)
     url = VERSION_URL.format(*(quote(part, safe="") for part in parts))
     try:
         answer = get_json(url, session=session)
@@ -469,7 +469,7 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
     findings = []
     for rel, packages in files:
         dart = _dart_names(ctx, rel, packages, names)
-        covered = [package for package in packages if package[0] in _SYSTEMS]
+        covered = [package for package in packages if package[0] in SYSTEMS]
         unknown = [
             f"{package[1]}@{package[2]}"
             for package in covered

@@ -53,6 +53,7 @@ def http_error(status):
 def deps(repo, monkeypatch):
     fake = DepsDev()
     monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
+    monkeypatch.setitem(CHECKS["dependency"], "scorecard_lookup", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", fake.get_json)
     monkeypatch.setattr(dependency, "query_osv", lambda p: {"results": [{} for _ in p["queries"]]})
     return fake

@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
-from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, scorecard, vulnerabilities
 from aetheris.checks.vulnerabilities import version_key
 from aetheris.domain import EPSS_FIX_NOW, Finding
 from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_report
@@ -87,6 +87,7 @@ def services(repo, monkeypatch):
     monkeypatch.setattr(vulnerabilities, "get_json", fake.get_json)
     monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
+    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})  # no repository
     write(repo, "requirements.txt", "")
     return fake
 
@@ -495,7 +496,7 @@ def test_very_old_answers_are_not_used_then_deleted(services, known, offline, mo
     result = run_checks("dependency")
     assert result["findings"] == [] and "2 of 2 packages not checked" in result["errors"][0]
     Cache(offline / cache_module.FILE_NAME).write("osv", {"other": []})
-    query = "SELECT key FROM answers WHERE kind != 'depsdev'"  # deps.dev answered again
+    query = "SELECT key FROM answers WHERE kind = 'osv'"  # the other services answered again
     with sqlite3.connect(offline / cache_module.FILE_NAME) as db:
         assert db.execute(query).fetchall() == [("other",)]
 

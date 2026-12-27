@@ -1,6 +1,6 @@
 agent: dependency
 name: Dependencies
-summary: Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, for deprecation and licence conflicts through deps.dev, and reviews how dependencies are pinned and sourced.
+summary: Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, for deprecation and licence conflicts through deps.dev, for the security practices of their repository through OpenSSF Scorecard, and reviews how dependencies are pinned and sourced.
 rules:
   - id: DEP-001
     title: Dependency with a known vulnerability
@@ -164,3 +164,14 @@ rules:
       that whether the licences conflict depends on how the project uses and distributes the package.
     languages: []
     references: []
+  - id: DEP-016
+    title: Direct dependency with a low OpenSSF Scorecard
+    severity: info
+    check: >-
+      Report each direct dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard,
+      with the score, its date and the weakest controls. Keep the warning that the package declares
+      this repository and that nothing proves the link. A low score alone is not a flaw: suggest a
+      look at the project, not a removal. Never present a repository that was not scanned as risky
+      or as safe.
+    languages: []
+    references: [CWE-1104, "OWASP A06:2021", "OWASP A03:2025"]

@@ -44,3 +44,7 @@ The dependency checks report package data (deprecation and licences) from deps.d
 (https://deps.dev), an Open Source Insights service by Google, licensed under the
 Creative Commons Attribution 4.0 International license (CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/). This product does not include that data.
+
+The scorecard_lookup check reports scores from OpenSSF Scorecard (https://scorecard.dev), under
+the Community Data License Agreement - Permissive, Version 2.0 (https://cdla.dev/permissive-2-0/),
+and asks deps.dev for the repository of each package. This product does not include that data.
