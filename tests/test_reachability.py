@@ -11,6 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import reachability, registry
+from aetheris.checks import vulnerabilities
 from aetheris.checks.vulnerabilities import MAX_FUNCTION_CHARS, MAX_FUNCTIONS, _trim
 from aetheris.server import (
     HOSTED_NEXT_STEPS,
@@ -560,6 +561,21 @@ def test_a_vulnerability_in_cisa_kev_is_never_lowered(osv):
     osv.kev["CVE-2021-23337"] = {}
     osv.add(advisory("GHSA-b", aliases=["CVE-2022-2222"]), advisory("GHSA-c"))
     assert lowered(osv) == [(True, False), (False, True), (None, True)]
+
+
+def test_a_vulnerability_only_vulncheck_lists_is_never_lowered(repo, osv, monkeypatch):
+    monkeypatch.setenv("VULNCHECK_API_TOKEN", "vulncheck_" + "f00dfeed")
+    monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
+    write(repo, "a.js", CALLS_TEMPLATE)
+
+    def answer(listed, problem=""):
+        monkeypatch.setattr(vulnerabilities, "_read_vulncheck", lambda _: (listed, problem))
+        result = check_reachability(**LODASH)
+        return [(f["exploited"], f["can_lower"]) for f in result["vulnerabilities"]]
+
+    assert answer({"catalog": {"CVE-2021-23337": {"dateAdded": "2024-06-07"}}}) == [(True, False)]
+    assert answer({"catalog": {"CVE-1999-0002": {"dateAdded": "2024-06-07"}}}) == [(False, True)]
+    assert answer({}, "unreadable") == [(None, False)]
 
 
 def test_an_unreadable_catalog_a_malicious_package_or_an_unread_advisory_lowers_nothing(osv):

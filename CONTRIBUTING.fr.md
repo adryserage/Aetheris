@@ -88,7 +88,7 @@ Les contrôles sont du code déterministe dans [`aetheris/checks/`](aetheris/che
 
 - construire chaque résultat avec `make_finding`, et relier le nom du contrôle à sa règle dans `RULE_IDS` (`aetheris/checks/base.py`) ;
 - ne lire les fichiers que par `CheckContext.read` ou `CheckContext.code` (`aetheris/checks/base.py`), qui lisent dans le dossier du projet ou, en mode hébergé, les contenus envoyés par le client. Seule exception : `aetheris/checks/registries.py`, qui lit aussi les réglages de registre de la machine ;
-- ne faire aucun appel réseau, sauf ceux d'`osv_lookup` (OSV, CISA KEV, EPSS), d'`unverified_package` (npm, PyPI, pypistats), de `depsdev_lookup` (deps.dev) et de `scorecard_lookup` (deps.dev, OpenSSF Scorecard) dans l'agent des dépendances, et ceux de `check_reachability` (les mêmes qu'`osv_lookup`), qui passent tous par le cache (`lookup` dans `aetheris/cache.py`) ;
+- ne faire aucun appel réseau, sauf ceux d'`osv_lookup` (OSV, CISA KEV, EPSS, et VulnCheck KEV quand l'utilisateur règle un jeton), d'`unverified_package` (npm, PyPI, pypistats), de `depsdev_lookup` (deps.dev) et de `scorecard_lookup` (deps.dev, OpenSSF Scorecard) dans l'agent des dépendances, et ceux de `check_reachability` (les mêmes qu'`osv_lookup`), qui passent tous par le cache (`lookup` dans `aetheris/cache.py`) ;
 - ne jamais écrire sur stdout, qui transporte le protocole MCP ;
 - venir avec des tests qui tournent hors ligne.
 

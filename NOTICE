@@ -45,6 +45,10 @@ The dependency checks report package data (deprecation and licences) from deps.d
 Creative Commons Attribution 4.0 International license (CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/). This product does not include that data.
 
+When the user sets VULNCHECK_API_TOKEN, this product uses data from VulnCheck KEV,
+the VulnCheck Known Exploited Vulnerabilities catalog (https://www.vulncheck.com/kev).
+That data comes from VulnCheck and is not distributed with this product.
+
 The scorecard_lookup check reports scores from OpenSSF Scorecard (https://scorecard.dev), under
 the Community Data License Agreement - Permissive, Version 2.0 (https://cdla.dev/permissive-2-0/),
 and asks deps.dev for the repository of each package. This product does not include that data.

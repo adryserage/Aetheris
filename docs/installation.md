@@ -78,6 +78,26 @@ In a JSON client, add an `env` table to the entry:
 }
 ```
 
+## Adding VulnCheck KEV (optional)
+
+Aetheris needs no key. If you have a [VulnCheck](https://www.vulncheck.com) account, which is free, its token adds [VulnCheck KEV](https://www.vulncheck.com/kev) to the catalog of CISA: see [what it adds](agents.md#vulncheck-kev-optional). Set `VULNCHECK_API_TOKEN` in the `env` table of your client:
+
+```json
+{
+  "mcpServers": {
+    "aetheris": {
+      "command": "uvx",
+      "args": ["adryserage-aetheris"],
+      "env": { "VULNCHECK_API_TOKEN": "your-token" }
+    }
+  }
+}
+```
+
+Keep the token out of a configuration file that you commit. Aetheris sends it to `api.vulncheck.com` only, and never writes it in a finding, an error, a log or the cache.
+
+The whole catalog is downloaded, about 7 MB, so VulnCheck learns nothing about your project. Reading it takes about 2 seconds and up to 500 MB of memory, once every 24 hours, or on each run if you turned the cache off. [Hosted mode](hosted.md) ignores the token.
+
 ## Updating, and running a version not released yet
 
 `uvx` keeps the version it downloaded first. To move to the latest release, run this once, then restart your client:
@@ -120,3 +140,4 @@ Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a 
 | A path is refused | It is outside the project root. See [Choosing the project directory](#choosing-the-project-directory). |
 | `osv_lookup`, `depsdev_lookup` or `scorecard_lookup` reports an error | OSV, CISA, FIRST, deps.dev or OpenSSF Scorecard could not be reached. The message says what is missing, or how old the data used is. The other checks still ran; run the `dependency` agent again later. |
 | `unverified_package` reports an error | npm, PyPI or a download counter did not answer (run the `dependency` agent again later), or some packages can come from a private registry and were not looked up, which is expected. |
+| `VulnCheck KEV catalog unreadable` | With `HTTPError`, VulnCheck most likely refused the token: check `VULNCHECK_API_TOKEN`, or remove it to turn the option off. The other sources still answered. |

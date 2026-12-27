@@ -18,6 +18,7 @@ and a small change raises the last number of the version, a security fix the mid
 - It also reports a GPL or AGPL package in a project under a permissive or proprietary licence, and lists the missing or non-standard licences as `info` (`license_conflict` and `unknown_license`, new rule DEP-015). Development dependencies are left out (#149).
 - The packages that could not be checked for this, such as Dart ones, are listed (`unchecked_packages`, DEP-011) (#149).
 - The `dependency` agent gives an `info` finding for each direct npm or PyPI dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard, with the score, its date and the weakest controls (new rule DEP-016) (#150).
+- Optional: with `VULNCHECK_API_TOKEN`, the token of a free VulnCheck account, a dependency with a vulnerability that VulnCheck KEV lists as exploited is `critical` too, and the finding names its source. Without it nothing changes, and hosted mode ignores it (#152).
 
 ### 🔄 Changed
 

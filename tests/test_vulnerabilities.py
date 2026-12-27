@@ -1,14 +1,20 @@
-"""Severity, CVE, fixed version, CISA KEV, EPSS and the cache of these answers."""
+"""Severity, CVE, fixed version, CISA KEV, VulnCheck KEV, EPSS and the cache of these answers."""
 
+import http.client
+import io
 import json
+import logging
 import multiprocessing
 import sqlite3
 import time
+import zipfile
+from types import SimpleNamespace
 
 import pytest
 import requests
 from hypothesis import given
 from hypothesis import strategies as st
+from urllib3.connection import HTTPConnection, HTTPSConnection
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
@@ -19,6 +25,7 @@ from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_r
 from tests.conftest import nothing_to_say, write
 
 HOUR = 3600
+REQUEST = requests.Session.request  # the real one: no test reaches the network
 
 
 def advisory(id, package="lodash", events=None, severity=None, aliases=(), ecosystem="npm"):
@@ -366,6 +373,351 @@ def test_nothing_is_downloaded_without_a_cve(repo, services):
     message = only_finding()["message"]
     assert "Priority: plan (low severity, no CVE known, so no EPSS or CISA KEV data)" in message
     assert set(services.calls) == {"osv", "advisory"}
+
+
+# --- VulnCheck KEV ---
+
+TOKEN = "vulncheck_" + "f00dfeed"
+SIGNED_URL = "https://files.example.com/vulncheck-kev.zip?X-Amz-Signature=" + "5ec2e7"
+SECRETS = ("f00dfeed", "5ec2e7", "X-Amz-Signature")
+
+
+def zipped(content, name="vulncheck_known_exploited_vulnerabilities.json", method=8):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", method) as archive:
+        archive.writestr(name, content if isinstance(content, bytes) else json.dumps(content))
+    return data.getvalue()
+
+
+def vulncheck_entry(*cves, ransomware="Unknown", added="2024-06-07T00:00:00Z"):
+    return {"cve": list(cves), "date_added": added, "knownRansomwareCampaignUse": ransomware}
+
+
+class VulnCheck:
+    """The API and the storage of its archive, in place of the sockets.
+
+    requests, urllib3 and http.client are the real ones, and http.client prints what it sends.
+    """
+
+    def __init__(self):
+        self.answer = (200, json.dumps({"data": [{"url": SIGNED_URL}]}).encode())
+        self.archive = (200, zipped([vulncheck_entry("CVE-1999-0002")]))
+        self.more_headers = b""
+        self.sent = []
+        self.body_read = 0
+
+    def connect(self, connection):
+        connection.sock = Socket(self, connection)
+        connection.is_verified = True
+
+
+class Socket:
+    def __init__(self, service, connection):
+        self.service = service
+        self.scheme = "https" if isinstance(connection, HTTPSConnection) else "http"
+
+    def sendall(self, data):
+        first, *lines = data.decode("latin-1").removesuffix("\r\n\r\n").split("\r\n")
+        headers = dict(line.split(": ", 1) for line in lines)
+        url = f"{self.scheme}://{headers['Host']}{first.split()[1]}"
+        self.service.sent.append(SimpleNamespace(url=url, headers=headers, line=first))
+        is_api = url == vulnerabilities.VULNCHECK_URL
+        self.status, self.body = self.service.answer if is_api else self.service.archive
+        if isinstance(self.body, Exception):
+            raise self.body
+
+    def makefile(self, *_):
+        head = f"HTTP/1.1 {self.status} Some reason\r\nContent-Length: {len(self.body)}\r\n"
+        if 300 <= self.status < 400:
+            head += "Location: http://files.example.com/plain\r\n"
+        answer = Answer(head.encode() + self.service.more_headers + b"\r\n" + self.body)
+        answer.service = self.service
+        return answer
+
+    def settimeout(self, _):
+        pass
+
+    def close(self):
+        pass
+
+
+class Answer(io.BytesIO):
+    """Counts what is read of the body: http.client reads the headers line by line."""
+
+    def read(self, *args):
+        data = super().read(*args)
+        self.service.body_read += len(data)
+        return data
+
+    def read1(self, *args):
+        return self.read(*args)
+
+    def readinto(self, buffer):
+        size = super().readinto(buffer)
+        self.service.body_read += size
+        return size
+
+
+@pytest.fixture
+def vulncheck(services, monkeypatch):
+    fake = VulnCheck()
+    monkeypatch.setattr(requests.Session, "request", REQUEST)
+    for connection in (HTTPConnection, HTTPSConnection):
+        monkeypatch.setattr(connection, "connect", lambda self: fake.connect(self))
+    monkeypatch.setattr(http.client.HTTPConnection, "debuglevel", 1)
+    monkeypatch.setenv("VULNCHECK_API_TOKEN", TOKEN)
+    return fake
+
+
+@pytest.fixture
+def exploited(repo, services, vulncheck):
+    """A package with a CVE that only VulnCheck KEV lists."""
+    services.add(advisory("A-1", severity="LOW", aliases=["CVE-2020-1111"]))
+    services.epss = {"CVE-2020-1111": ("0.01", "0.5")}
+    vulncheck.archive = (200, zipped([vulncheck_entry("CVE-2020-1111", ransomware="Known")]))
+    install(repo, lodash="1.0.0")
+    return vulncheck
+
+
+def test_a_vulnerability_only_vulncheck_lists_is_critical_and_names_it(exploited):
+    result = run_checks("dependency")
+    assert result["errors"] == [] and len(result["findings"]) == 1
+    finding = result["findings"][0]
+    assert (finding["rule_id"], finding["severity"]) == ("DEP-013", "critical")
+    assert finding["message"].startswith(
+        "known_exploited: actively exploited (VulnCheck KEV): "
+        "CVE-2020-1111 added 2024-06-07, used by ransomware. lodash@1.0.0"
+    )
+    assert "Priority: fix now" in finding["message"] and "CISA" not in finding["message"]
+
+
+@pytest.mark.parametrize("value", [None, "", " \t\n"])
+def test_without_a_token_nothing_changes(services, exploited, monkeypatch, capfd, caplog, value):
+    def set_token(token):
+        if token is None:
+            monkeypatch.delenv("VULNCHECK_API_TOKEN")
+        else:
+            monkeypatch.setenv("VULNCHECK_API_TOKEN", token)
+
+    assert run_checks("dependency")["findings"][0]["severity"] == "critical"
+    exploited.sent.clear()
+    services.calls.clear()
+    capfd.readouterr()
+    set_token(value)
+    for _ in range(2):  # with the catalog of the first run in the cache, then without a cache
+        result = run_checks("dependency")
+        assert result["errors"] == []
+        assert [(f["rule_id"], f["severity"]) for f in result["findings"]] == [("DEP-001", "low")]
+        assert result["findings"][0]["message"] == (
+            "osv_lookup: lodash@1.0.0 has known vulnerabilities (1): "
+            "CVE-2020-1111 (low, no fixed version listed). "
+            "Priority: plan (EPSS 1% (percentile 50), not listed in CISA KEV)"
+        )
+        monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
+    assert services.calls == ["osv", "advisory", "kev", "epss"]
+    assert exploited.sent == [] and capfd.readouterr() == ("", "") and caplog.text == ""
+
+
+def test_cisa_comes_first_when_both_list_a_vulnerability(repo, services, vulncheck):
+    services.kev["CVE-2020-1111"] = {"dateAdded": "2021-12-10"}
+    # One flaw with a CVE of each catalog, and another that only VulnCheck lists.
+    services.add(advisory("A-1", severity="LOW", aliases=["CVE-2020-1111", "CVE-2020-2222"]))
+    services.epss = {"CVE-2020-1111": ("0.01", "0.5"), "CVE-2020-2222": ("0.9", "0.9")}
+    vulncheck.archive = (200, zipped([vulncheck_entry("CVE-2020-1111", "CVE-2020-2222")]))
+    install(repo, lodash="1.0.0")
+    with_token = only_finding()
+    assert with_token["message"].startswith(
+        "known_exploited: actively exploited (CISA KEV): CVE-2020-1111 added 2021-12-10. lodash"
+    )
+    assert "VulnCheck" not in with_token["message"]
+
+
+def test_each_source_is_named_with_its_own_vulnerabilities(repo, services, vulncheck):
+    services.kev["CVE-2020-1111"] = {"dateAdded": "2021-12-10"}
+    services.add(
+        advisory("A-1", severity="LOW", aliases=["CVE-2020-1111"]),
+        advisory("A-2", severity="LOW", aliases=["CVE-2020-2222"]),
+    )
+    services.epss = {"CVE-2020-1111": ("0.01", "0.5"), "CVE-2020-2222": ("0.9", "0.9")}
+    vulncheck.archive = (200, zipped([vulncheck_entry("CVE-2020-1111", "CVE-2020-2222")]))
+    install(repo, lodash="1.0.0")
+    assert only_finding()["message"].startswith(
+        "known_exploited: actively exploited (CISA KEV): CVE-2020-1111 added 2021-12-10. "
+        "actively exploited (VulnCheck KEV): CVE-2020-2222 added 2024-06-07. lodash@1.0.0"
+    )
+
+
+def test_a_vulnerability_in_neither_catalog_says_so(exploited):
+    exploited.archive = (200, zipped([vulncheck_entry("CVE-1999-0002")]))
+    message = only_finding()["message"]
+    assert "Priority: plan (" in message
+    assert "not listed in CISA KEV or VulnCheck KEV)" in message
+
+
+def test_vulncheck_still_answers_when_cisa_does_not(services, exploited):
+    services.down.add("kev")
+    result = run_checks("dependency")
+    assert "actively exploited (VulnCheck KEV): CVE-2020-1111" in result["findings"][0]["message"]
+    assert "CISA KEV not checked" in result["findings"][0]["message"]
+    assert len(result["errors"]) == 1 and "CISA KEV catalog unreadable" in result["errors"][0]
+
+
+@pytest.mark.parametrize("machine", [None, "default", "machine api.vulncheck.com"])
+def test_the_token_only_goes_to_the_api(exploited, tmp_path, monkeypatch, machine):
+    if machine:  # requests would send this password in place of the token
+        monkeypatch.setenv(
+            "NETRC", str(write(tmp_path, "netrc", f"{machine} login a password b\n"))
+        )
+    run_checks("dependency")
+    api, storage = exploited.sent
+    assert (api.url, api.headers["Authorization"]) == (
+        vulnerabilities.VULNCHECK_URL,
+        f"Bearer {TOKEN}",
+    )
+    assert storage.url == SIGNED_URL and "Authorization" not in storage.headers
+    assert TOKEN not in str(storage.headers)
+    assert "CVE" not in api.url + storage.url
+    assert api.line.startswith("GET ") and storage.line.startswith("GET ")
+
+
+def _answer(url):
+    return (200, json.dumps({"data": [{"url": url}]}).encode())
+
+
+SENT = f"{TOKEN} {SIGNED_URL}"
+FAILURES = {
+    "refused": ("answer", (401, SENT.encode())),
+    "no network": ("answer", (0, OSError(SENT))),
+    "not JSON": ("answer", (200, SENT.encode())),
+    "no address": ("answer", (200, b'{"data": []}')),
+    "address of another type": ("answer", _answer([SIGNED_URL])),
+    "address without TLS": ("answer", _answer(SIGNED_URL.replace("https", "http"))),
+    "invalid address": ("answer", _answer("https://[" + SIGNED_URL)),
+    "too large an answer": ("answer", (200, b" " * 3000)),
+    "expired address": ("archive", (403, SENT.encode())),
+    "redirected": ("archive", (302, b"")),
+    "archive not reached": ("archive", (0, OSError(SENT))),
+    "no archive": ("archive", (200, SENT.encode())),
+    "damaged archive": ("archive", (200, zipped([1] * 50).replace(b"PK\x01\x02", b"PK\x01\x03"))),
+    "damaged data": ("archive", (200, zipped(b"[]" * 20, method=0).replace(b"[][]", b"[[[["))),
+    "two files": ("archive", (200, b"")),
+    "other compression": ("archive", (200, zipped("[]", method=zipfile.ZIP_BZIP2))),
+    "too large an archive": ("archive", (200, b"PK" * 3000)),
+    "too large once unzipped": ("archive", (200, zipped([" " * 300_000]))),
+    "nested too deep": ("archive", (200, zipped(b"[" * 190_000))),
+    "archive without JSON": ("archive", (200, zipped(SENT.encode()))),
+    "empty catalog": ("archive", (200, zipped([]))),
+    "catalog without a CVE": ("archive", (200, zipped([vulncheck_entry(SENT)]))),
+}
+
+
+def leaks(result, offline, capfd, caplog):
+    out, err = capfd.readouterr()
+    kept = b"".join(p.read_bytes() for p in offline.rglob("*") if p.is_file())
+    places = [json.dumps(result), out, err, caplog.text, kept.decode("latin-1")]
+    return [s for s in SECRETS for place in places if s in place]
+
+
+@pytest.mark.parametrize("failure", FAILURES)
+def test_a_failure_is_told_and_leaks_nothing(
+    services, exploited, offline, monkeypatch, capfd, caplog, failure
+):
+    monkeypatch.setattr(vulnerabilities, "MAX_DOWNLOAD", 2000)
+    monkeypatch.setattr(vulnerabilities, "MAX_UNZIPPED", 200_000)
+    caplog.set_level(logging.DEBUG)
+    where, answer = FAILURES[failure]
+    if failure == "two files":
+        data = io.BytesIO(zipped([vulncheck_entry("CVE-2020-1111")]))
+        with zipfile.ZipFile(data, "a") as archive:
+            archive.writestr("other.json", "[]")
+        answer = (200, data.getvalue())
+    setattr(exploited, where, answer)
+    result = run_checks("dependency")
+    assert len(result["errors"]) == 1
+    assert result["errors"][0].startswith("osv_lookup: VulnCheck KEV catalog unreadable (")
+    finding = result["findings"][0]
+    assert (finding["rule_id"], finding["severity"]) == ("DEP-001", "low")
+    assert "Priority: unknown (" in finding["message"]
+    assert "VulnCheck KEV not checked" in finding["message"]
+    assert leaks(result, offline, capfd, caplog) == []
+    assert all(request.url.startswith("https://") for request in exploited.sent)
+
+
+@pytest.mark.parametrize("token", [f"a\n{TOKEN}", f"a\r\nHost: {TOKEN}", f"{TOKEN}\u2026"])
+def test_a_token_that_cannot_be_sent_leaks_nothing(
+    exploited, offline, monkeypatch, capfd, caplog, token
+):
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("VULNCHECK_API_TOKEN", token)
+    result = run_checks("dependency")
+    assert len(result["errors"]) == 1 and "VulnCheck KEV catalog unreadable" in result["errors"][0]
+    assert result["findings"][0]["rule_id"] == "DEP-001"
+    assert leaks(result, offline, capfd, caplog) == []
+
+
+@pytest.mark.parametrize("more_headers", [b"", b"no separator\r\n"])  # urllib3 warns of the second
+@pytest.mark.parametrize("proxy", ["", "http://proxy.example.com:3128"])
+def test_a_success_leaks_nothing_and_urllib3_logs_again_after(
+    exploited, offline, monkeypatch, capfd, caplog, proxy, more_headers
+):
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("HTTPS_PROXY", proxy)
+    exploited.more_headers = more_headers
+    monkeypatch.setenv("VULNCHECK_API_TOKEN", f"  {TOKEN}\n")  # spaces around it do not count
+    result = run_checks("dependency")
+    assert result["errors"] == [] and result["findings"][0]["severity"] == "critical"
+    assert offline.is_dir() and leaks(result, offline, capfd, caplog) == []
+    for name in vulnerabilities.URL_LOGGERS:
+        logging.getLogger(name).debug("another request")
+    assert caplog.text.count("another request") == len(vulnerabilities.URL_LOGGERS)
+    # The trace of http.client is only off for these two downloads.
+    requests.get("https://other.example.com/", timeout=1)
+    assert "other.example.com" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("status", [300, 302, 307])
+@pytest.mark.parametrize("where", ["answer", "archive"])
+def test_the_body_of_a_redirect_is_never_read(exploited, where, status):
+    _, valid = getattr(exploited, where)
+    setattr(exploited, where, (status, valid))
+    before = 0 if where == "answer" else len(exploited.answer[1])
+    result = run_checks("dependency")
+    assert "VulnCheck KEV catalog unreadable (TooManyRedirects)" in result["errors"][0]
+    assert result["findings"][0]["rule_id"] == "DEP-001"
+    assert exploited.body_read == before
+    assert len(exploited.sent) == (1 if where == "answer" else 2)
+
+
+def test_the_vulncheck_catalog_is_downloaded_once_a_day(exploited, monkeypatch):
+    first = run_checks("dependency")
+    assert run_checks("dependency") == first and len(exploited.sent) == 2
+    later(monkeypatch, 25)
+    assert run_checks("dependency") == first and len(exploited.sent) == 4
+    later(monkeypatch, 72)
+    exploited.answer = (401, b"")
+    result = run_checks("dependency")
+    assert result["findings"] == first["findings"]
+    assert "VulnCheck KEV catalog unreadable (HTTPError); data up to" in result["errors"][0]
+
+
+def test_hosted_mode_never_uses_the_token_of_the_server(services, exploited):
+    files = [SentFile(path="package.json", content='{"dependencies": {"lodash": "1.0.0"}}')]
+    result = check_sent_files("dependency", files)
+    assert result["errors"] == [] and result["findings"][0]["severity"] == "low"
+    assert "VulnCheck" not in json.dumps(result) and exploited.sent == []
+
+
+@given(entries=_json, flips=st.lists(st.tuples(st.integers(0, 400), st.integers(0, 255))))
+def test_a_hostile_archive_gives_a_catalog_or_an_error(entries, flips):
+    data = bytearray(zipped([vulncheck_entry("CVE-2020-1234"), entries]))
+    for place, value in flips:
+        data[place % len(data)] = value
+    answers = {vulnerabilities.VULNCHECK_URL: _answer(SIGNED_URL)[1], SIGNED_URL: bytes(data)}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(vulnerabilities, "_download", lambda url, **_: answers[url])
+        found, problem = vulnerabilities._read_vulncheck(TOKEN)
+    assert bool(found) != bool(problem)
+    assert all(cve.startswith("CVE-") for cve in found.get("catalog", ()))
 
 
 # --- EPSS ---

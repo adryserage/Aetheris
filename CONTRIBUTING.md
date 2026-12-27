@@ -88,7 +88,7 @@ Checks are deterministic code in [`aetheris/checks/`](aetheris/checks). They mus
 
 - build every finding with `make_finding`, and map the check name to its rule in `RULE_IDS` (`aetheris/checks/base.py`);
 - read files only through `CheckContext.read` or `CheckContext.code` (`aetheris/checks/base.py`), which read inside the project directory or, in hosted mode, the contents the client sent. The one exception is `aetheris/checks/registries.py`, which also reads the registry settings of the machine;
-- make no network call, except those of `osv_lookup` (OSV, CISA KEV, EPSS), `unverified_package` (npm, PyPI, pypistats), `depsdev_lookup` (deps.dev) and `scorecard_lookup` (deps.dev, OpenSSF Scorecard) in the dependency agent, and those of `check_reachability` (the same as `osv_lookup`), which all go through the cache (`lookup` in `aetheris/cache.py`);
+- make no network call, except those of `osv_lookup` (OSV, CISA KEV, EPSS, and VulnCheck KEV when the user sets a token), `unverified_package` (npm, PyPI, pypistats), `depsdev_lookup` (deps.dev) and `scorecard_lookup` (deps.dev, OpenSSF Scorecard) in the dependency agent, and those of `check_reachability` (the same as `osv_lookup`), which all go through the cache (`lookup` in `aetheris/cache.py`);
 - never print to stdout, which carries the MCP protocol;
 - come with tests that run offline.
 

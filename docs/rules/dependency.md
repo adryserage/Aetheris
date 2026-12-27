@@ -14,7 +14,7 @@ Checks declared third-party packages for known vulnerabilities through OSV, CISA
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Before you lower it, call check_reachability for the package. Lower it to low only on a `not_reachable` verdict proven by a file and a line, say so in the message, and keep the finding. Never lower a vulnerability in CISA KEV. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
+Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Before you lower it, call check_reachability for the package. Lower it to low only on a `not_reachable` verdict proven by a file and a line, say so in the message, and keep the finding. Never lower a vulnerability in CISA KEV or VulnCheck KEV. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
 
 ## DEP-002: Vulnerable version with no fix available
 
@@ -105,7 +105,7 @@ Look for CI steps that use a third-party action by branch (`uses: owner/action@m
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and each one affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
+Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and each one affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, or of VulnCheck KEV when the user set a VulnCheck token, whatever its CVSS score, with the CVE, the catalog that lists it, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalogs is not exploited: they only list what was reported to them or confirmed.
 
 ## DEP-014: Package that does not exist, or that imitates a popular one
 

@@ -18,6 +18,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Il signale aussi un paquet sous GPL ou AGPL dans un projet sous licence permissive ou propriétaire, et liste en `info` les licences absentes ou non standard (`license_conflict` et `unknown_license`, nouvelle règle DEP-015). Les dépendances de développement sont laissées de côté (#149).
 - Les paquets qui n'ont pas pu être vérifiés sur ces points, comme ceux de Dart, sont listés (`unchecked_packages`, DEP-011) (#149).
 - L'agent `dependency` donne un résultat `info` pour chaque dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez OpenSSF Scorecard, avec le score, sa date et les contrôles les plus faibles (nouvelle règle DEP-016) (#150).
+- Facultatif : avec `VULNCHECK_API_TOKEN`, le jeton d'un compte VulnCheck gratuit, une dépendance qui a une vulnérabilité que VulnCheck KEV liste comme exploitée est aussi `critical`, et le résultat nomme sa source. Sans lui, rien ne change, et le mode hébergé l'ignore (#152).
 
 ### 🔄 Changements
 

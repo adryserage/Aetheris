@@ -505,7 +505,7 @@ def _holds(ctx: CheckContext, lock: str, ecosystem: str, wanted: str) -> bool:
 
 def _vulnerability(flaw: Flaw, current: bool) -> dict[str, Any]:
     in_kev = flaw.exploited is not None
-    checked = current and flaw.cve is not None  # the catalog only lists CVEs
+    checked = current and flaw.cve is not None  # the catalogs only list CVEs
     return {
         "ids": flaw.ids,
         "cve": flaw.cve,
@@ -543,7 +543,8 @@ _LOWER = (
     "same finding at severity low and the verdict and its proof in the message. Only when every "
     "vulnerability of the package is not_reachable with can_lower true, and "
     "vulnerability_count is the number of vulnerabilities listed. can_lower is false for a "
-    "vulnerability in CISA KEV, a malicious package, or data that could not be read or is out of date."
+    "vulnerability in CISA KEV or VulnCheck KEV, a malicious package, or data that could not be "
+    "read or is out of date."
 )
 _WRONG_NAME = (
     "If the package is imported under a name missing from import_names, call check_reachability "

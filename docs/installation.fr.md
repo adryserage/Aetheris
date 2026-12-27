@@ -78,6 +78,26 @@ Dans un client configuré en JSON, ajoutez une table `env` à l'entrée :
 }
 ```
 
+## Ajouter VulnCheck KEV (facultatif)
+
+Aetheris n'a besoin d'aucune clé. Si vous avez un compte [VulnCheck](https://www.vulncheck.com), qui est gratuit, son jeton ajoute [VulnCheck KEV](https://www.vulncheck.com/kev) au catalogue de la CISA : voir [ce qu'il apporte](agents.md#vulncheck-kev-facultatif). Réglez `VULNCHECK_API_TOKEN` dans la table `env` de votre client :
+
+```json
+{
+  "mcpServers": {
+    "aetheris": {
+      "command": "uvx",
+      "args": ["adryserage-aetheris"],
+      "env": { "VULNCHECK_API_TOKEN": "votre-jeton" }
+    }
+  }
+}
+```
+
+Ne mettez pas le jeton dans un fichier de configuration que vous commitez. Aetheris l'envoie seulement à `api.vulncheck.com`, et ne l'écrit jamais dans un résultat, une erreur, un journal ou le cache.
+
+Le catalogue est téléchargé en entier, environ 7 Mo : VulnCheck n'apprend donc rien de votre projet. Sa lecture prend environ 2 secondes et jusqu'à 500 Mo de mémoire, une fois par 24 heures, ou à chaque lancement si vous avez coupé le cache. Le [mode hébergé](hosted.md) ignore le jeton.
+
 ## Mettre à jour, et lancer une version pas encore publiée
 
 `uvx` garde la première version téléchargée. Pour passer à la dernière version publiée, lancez ceci une fois, puis redémarrez votre client :
@@ -120,3 +140,4 @@ Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris 
 | Un chemin est refusé | Il est hors de la racine du projet. Voir [Choisir le dossier du projet](#choisir-le-dossier-du-projet). |
 | `osv_lookup`, `depsdev_lookup` ou `scorecard_lookup` signale une erreur | OSV, la CISA, FIRST, deps.dev ou OpenSSF Scorecard n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |
 | `unverified_package` signale une erreur | npm, PyPI ou un compteur de téléchargements n'a pas répondu (relancez l'agent `dependency` plus tard), ou des paquets peuvent venir d'un registre privé et n'ont pas été cherchés, ce qui est normal. |
+| `VulnCheck KEV catalog unreadable` | Avec `HTTPError`, VulnCheck a sans doute refusé le jeton : vérifiez `VULNCHECK_API_TOKEN`, ou retirez-le pour couper l'option. Les autres sources ont bien répondu. |

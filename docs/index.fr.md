@@ -69,7 +69,7 @@ t:
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part
-    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour vérifier vos paquets : dans OSV, CISA KEV et EPSS pour les vulnérabilités, dans les registres npm et PyPI pour s'assurer qu'un paquet peu connu existe et sert, dans deps.dev pour les paquets dépréciés et les licences, et dans OpenSSF Scorecard pour la santé de vos dépendances directes. Les noms de vos registres privés ne sont jamais envoyés à npm ni à PyPI. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour vérifier vos paquets : dans OSV, CISA KEV, EPSS et, si vous lui donnez un jeton, VulnCheck KEV pour les vulnérabilités, dans les registres npm et PyPI pour s'assurer qu'un paquet peu connu existe et sert, dans deps.dev pour les paquets dépréciés et les licences, et dans OpenSSF Scorecard pour la santé de vos dépendances directes. Les noms de vos registres privés ne sont jamais envoyés à npm ni à PyPI. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
     inside: Votre machine
     items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
     outside: Bases publiques
