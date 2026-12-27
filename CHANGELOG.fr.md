@@ -18,10 +18,27 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Des chemins qui se recouvrent (`["src", "src/api"]`) donnent chaque fichier une seule fois : ses constats ne sont plus comptés en double (#121).
 - Un fichier Python ou un manifeste trop imbriqué n'arrête plus un contrôle pour tout le projet, ce qui cachait les constats des autres fichiers (#121).
 - Quand une ligne contient plusieurs numéros de carte, la preuve les masque tous, et plus un seul (#121).
+- `aetheris install` et `aetheris uninstall` gardent les droits du fichier de configuration du client, qui peut contenir les clés d'autres serveurs : un fichier privé devenait lisible par tous les utilisateurs du poste. Une configuration qui est un lien symbolique le reste (#129).
+- Les `.gitignore` donnent le même résultat que git, même imbriqués : une règle comme `!a.log` dans un sous-dossier ramène un fichier qu'un dossier parent ignore (#129).
+- La revue d'un diff ne prend plus tous les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié pour des changements (#129).
+- Les numéros de ligne restent justes après un saut de page ou un caractère U+2028 (#129).
+- `django==4.2.*` n'est plus cherché comme la version `4.2.`, et la réponse dit quand une partie seulement des paquets a été cherchée (#129).
+- Les ternaires imbriqués, et les conditions placées dans un ternaire, comptent tous dans la complexité du code de type JavaScript (#129).
+- Le mode hébergé dit à l'assistant qu'une requête est limitée à 4 Mio en tout, et plus seulement 1 Mio par fichier (#129).
+- Un gabarit JavaScript ou TypeScript étiqueté `sql` n'est plus signalé comme une injection SQL : ses valeurs partent en paramètres. `sql.unsafe` et les gabarits sans étiquette le sont toujours, et du SQL sûr ne cache plus une injection située plus bas dans le fichier (#131).
+- Les horodatages, les UUID, les lignes `index` de git et les décimales ne sont plus pris pour des numéros de carte : il faut la longueur, les premiers chiffres et les groupes d'une vraie carte (#131).
+- Les vulnérabilités sont cherchées pour les versions installées selon le fichier de verrouillage npm, pnpm, Yarn, Bun, uv, Poetry, PDM ou Dart, dépendances indirectes comprises, et pour 10 000 paquets au plus au lieu de 500 (#131).
+- La longueur, la complexité et l'imbrication des fonctions ignorent les accolades et les mots-clés placés dans les chaînes, les expressions régulières, les gabarits et les commentaires (#131).
+- Une revue qui ne change qu'un fichier de verrouillage lance l'agent `dependency` et cherche ses paquets : une dépendance indirecte vulnérable ne donnait ni constat ni erreur. `plan_review` donne ces fichiers dans `lockfiles`, à part de ceux que lisent les autres agents, où `npm-shrinkwrap.json` n'est plus (#132).
+- Tous les fichiers de verrouillage d'un dossier sont lus, et plus seulement le premier, tout comme un `pubspec.lock` ou un fichier de verrouillage Python écrit avec d'autres guillemets (#132).
+- Quand la base de vulnérabilités laisse des paquets sans réponse, ou n'en finit pas une, la revue le dit (#132).
+- En JavaScript, une division après une condition, un bloc ou une fonction ne cache plus aux métriques le code qui suit (#132).
+- Un gabarit étiqueté `sql` après une tabulation n'est pas signalé non plus, et `sql < a && b >` suivi d'un gabarit l'est (#132).
 
 ### ⚡ Performance
 
 - Les contrôles prennent environ deux fois moins de temps sur du code ordinaire, et un fichier fait pour les ralentir n'en bloque plus aucun : le temps suit la taille du fichier, et non son carré (#121).
+- Sur un grand projet, les fichiers sont listés environ 4 fois plus vite et les métriques du code de type JavaScript prennent environ le quart du temps (#129).
 
 ### 🗑️ Retraits
 

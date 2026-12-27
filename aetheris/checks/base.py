@@ -10,9 +10,11 @@ from pathlib import Path
 from aetheris.domain import AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
+    MAX_LOCKFILE_BYTES,
     check_label,
     code_text,
     is_html,
+    is_in_root,
     is_test_file,
     language_of,
     printable,
@@ -54,6 +56,17 @@ class CheckContext:
         if rel not in self._cache:
             self._cache[rel] = None if self.root is None else read_text(self.root, rel)
         return self._cache[rel]
+
+    def read_lockfile(self, rel: str) -> str | None:
+        """A lockfile, often over MAX_FILE_BYTES."""
+        if self.root is None:
+            return self._cache.get(rel)
+        return read_text(self.root, rel, MAX_LOCKFILE_BYTES)
+
+    def has_file(self, rel: str) -> bool:
+        if self.root is None:
+            return rel in self._cache
+        return is_in_root(self.root, rel) and (self.root / rel).is_file()
 
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""
@@ -174,12 +187,42 @@ def pattern(
     return LinePattern(name, re.compile(regex, flags), severity, message, hints, languages)
 
 
+def unix_newlines(content: str) -> str:
+    return content.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split_lines(content: str) -> list[str]:
+    """The lines as editors and Python count them. str.splitlines also cuts at form feeds and
+    at U+2028: every line number after one would be wrong."""
+    lines = unix_newlines(content).split("\n")
+    if not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def numbered_lines(content: str) -> Iterator[tuple[int, str]]:
+    """(number, text) of the lines that are not empty, in several parts when one holds a U+2028:
+    for JavaScript it ends a line, so code can hide behind it in a comment."""
+    for number, line in enumerate(split_lines(content), start=1):
+        for part in line.splitlines():
+            yield number, part
+
+
 def code_lines(content: str) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
-    for number, line in enumerate(content.splitlines(), start=1):
+    for number, line in numbered_lines(content):
         stripped = line.strip()
         if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
             yield number, line
+
+
+# Python joins the parts of an imported name one by one: `import a.b.b...` over 1 MiB takes minutes.
+_GAP = r"(?:[ \t\f]|\\(?:\r\n?|\n))*+"
+_LETTERS = r"\w\x80-\U0010ffff"  # names also hold signs that \w leaves out, such as U+00B7
+_ENDLESS_NAME = re.compile(
+    rf"(?:(?<![{_LETTERS}.])(?:import|from)|,){_GAP}(?:\.{_GAP})*+[{_LETTERS}]*+"
+    rf"(?:{_GAP}\.{_GAP}[{_LETTERS}]++){{200}}"
+)
 
 
 def parse_python(content: str) -> ast.Module | None:
@@ -188,6 +231,8 @@ def parse_python(content: str) -> ast.Module | None:
     Code nested too deep raises MemoryError or RecursionError: one such file must not stop a
     check for the whole project.
     """
+    if _ENDLESS_NAME.search(content):
+        return None
     try:
         return ast.parse(content)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
@@ -199,8 +244,13 @@ def scan_patterns(
     agent: AgentId,
     patterns: list[LinePattern],
     evidence: Callable[[str], str],
+    is_safe: Callable[[LinePattern, str, int], bool] = lambda pat, rel, number: False,
 ) -> list[Finding]:
-    """Apply single-line patterns to every code file. evidence must mask the secrets."""
+    """Apply single-line patterns to every code file. evidence must mask the secrets.
+
+    is_safe refuses a match before it counts towards the limit per file: safe code must not hide
+    the unsafe code after it.
+    """
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
         language = language_of(rel)
@@ -218,6 +268,8 @@ def scan_patterns(
             # A dict: a pattern is tried once even when the line holds two of its hints.
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):
                 if counts[pat.name] >= MAX_PER_FILE_PATTERN or not pat.regex.search(line):
+                    continue
+                if is_safe(pat, rel, number):
                     continue
                 counts[pat.name] += 1
                 findings.append(

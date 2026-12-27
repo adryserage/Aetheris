@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -139,3 +140,21 @@ def test_hanging_claude_falls_back_to_manual_command(home: Path, monkeypatch, ca
     cli.main(["install", "--client", "claude-code"])
 
     assert "run this yourself: claude mcp add" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes")
+@pytest.mark.parametrize("command", ["install", "uninstall"])
+def test_a_private_or_linked_configuration_stays_so(home: Path, command: str) -> None:
+    real = home / "dotfiles" / "mcp.json"
+    real.parent.mkdir()
+    real.write_text(json.dumps({"mcpServers": {"other": {}, "aetheris": {"command": "old"}}}))
+    real.chmod(0o600)
+    cursor_config(home).parent.mkdir()
+    cursor_config(home).symlink_to(real)
+
+    cli.main([command, "--client", "cursor"])
+
+    assert cursor_config(home).is_symlink()
+    assert real.stat().st_mode & 0o777 == 0o600
+    servers = json.loads(real.read_text())["mcpServers"]
+    assert servers.get("aetheris") == (cli.server_entry() if command == "install" else None)

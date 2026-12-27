@@ -14,6 +14,7 @@ from pathlib import Path
 from aetheris.checks.base import CheckContext, make_finding
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
+from aetheris.files import to_rel
 
 # What git reads of HEAD: its first bytes, a reference or an object id with anything after it.
 _HEAD_BYTES = 256
@@ -53,22 +54,25 @@ def _by_lower(names: Iterable[str]) -> dict[str, str]:
 
 
 def _folders(ctx: CheckContext) -> Iterator[tuple[str, dict[str, str]]]:
-    """Every folder of the project with its entries: {lower-cased name: name}.
+    """The folders that can be a repository, with their entries: {lower-cased name: name}.
+
+    Not the project itself: it can be a bare repository, the danger is one hidden inside it.
 
     On disk, .gitignore and the file limit are not applied: a committed trap can sit behind both.
     """
     if ctx.root is not None:
         for folder, dirs, files in os.walk(ctx.root):
             dirs[:] = [d for d in dirs if d.lower() != ".git"]
-            rel = os.path.relpath(folder, ctx.root).replace(os.sep, "/")
-            yield "" if rel == "." else rel + "/", _by_lower((*dirs, *files))
+            inside = Path(folder) != ctx.root
+            if inside and any(name.lower() == "head" for name in (*dirs, *files)):
+                yield to_rel(ctx.root, Path(folder)) + "/", _by_lower((*dirs, *files))
         return
     sent: dict[str, set[str]] = {}
     for path in ctx.files:
         parts = path.split("/")
         if ".git" in (p.lower() for p in parts):
             continue
-        for depth, name in enumerate(parts):
+        for depth, name in enumerate(parts[1:], start=1):
             sent.setdefault("".join(p + "/" for p in parts[:depth]), set()).add(name)
     for folder, names in sent.items():
         yield folder, _by_lower(names)
@@ -179,8 +183,7 @@ def _risk(ctx: CheckContext, folder: str, names: dict[str, str]) -> tuple[str, i
 def hidden_git_repository(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for folder, names in _folders(ctx):
-        # The project itself can be a bare repository; the danger is one hidden inside it.
-        if not folder or not _is_repository(ctx, folder, names):
+        if not _is_repository(ctx, folder, names):
             continue
         shown = folder.rstrip("/")
         risk = _risk(ctx, folder, names)

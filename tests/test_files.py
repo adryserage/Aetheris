@@ -1,7 +1,11 @@
 import os
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from aetheris.files import (
     PathOutsideRootError,
@@ -141,3 +145,30 @@ def test_other_roots_are_refused(git_repo, tmp_path, monkeypatch):
     for folder in (side, git_repo):
         with pytest.raises(PathOutsideRootError):
             review_root(str(folder))
+
+
+FOLDERS = ["", "d/", "e/", "d/e/", "e/d/", "d/e/d/"]
+RULES = ["*.log", "!a.log", "d/", "!d/", "/b.py", "!b.py", "d/*", "!d/b.py", "e", "!e", "*"]
+RULES += ["**/c.txt", "!c.txt", "!*.py", "/d/e", "c.*", "!e/", "d/**", "!d/**"]
+RULES += ["*/", "!*/", "/*", "!/*", "d/**/", "!d/**/", "/", "**/", "d/**/c.txt", "d/ ", "!d/e/"]
+
+
+@settings(max_examples=60)
+@given(st.fixed_dictionaries({f: st.lists(st.sampled_from(RULES), max_size=3) for f in FOLDERS}))
+def test_the_ignored_files_are_the_ones_git_ignores(rules):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder).resolve()
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        for place, lines in rules.items():
+            write(root, f"{place}.gitignore", "".join(line + "\n" for line in lines))
+            for name in ("a.log", "b.py", "c.txt"):
+                write(root, place + name, "x")
+        listed = ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard"]
+        expected = subprocess.run(listed, check=True, capture_output=True, text=True).stdout
+        assert sorted(select_files(root).files) == sorted(expected.splitlines())
+
+
+def test_a_folder_inside_an_ignored_one_stays_ignored_when_asked_for(repo):
+    write(repo, ".gitignore", "out/\n")
+    write(repo, "out/sub/a.py", "x = 1\n")
+    assert select_files(repo, ["out"]).files == select_files(repo, ["out/sub"]).files == []

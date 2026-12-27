@@ -2,13 +2,15 @@
 
 import os
 import re
+import stat
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-import pathspec
+from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
 
 MAX_FILE_BYTES = 1024 * 1024
+MAX_LOCKFILE_BYTES = 32 * 1024 * 1024
 MAX_FILES = 500
 
 LANGUAGES: dict[str, str] = {
@@ -40,6 +42,19 @@ LANGUAGES: dict[str, str] = {
 }
 
 MANIFESTS = ("package.json", "pubspec.yaml", "requirements.txt", "pyproject.toml")
+LOCKFILES = frozenset(
+    {
+        "npm-shrinkwrap.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "pubspec.lock",
+        "uv.lock",
+        "poetry.lock",
+        "pdm.lock",
+    }
+)
 
 EXCLUDED_DIRS = frozenset(
     {
@@ -71,7 +86,7 @@ EXCLUDED_DIRS = frozenset(
 )
 
 EXCLUDED_FILE_SUFFIXES = (".min.js", ".min.css", ".map", ".lock", ".egg", ".whl")
-EXCLUDED_FILE_NAMES = frozenset({"package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".DS_Store"})
+EXCLUDED_FILE_NAMES = frozenset({".DS_Store"})
 
 BINARY_SUFFIXES = frozenset(
     {
@@ -120,6 +135,7 @@ class PathOutsideRootError(ValueError):
 class FileSelection:
     files: list[str]
     truncated: bool
+    lockfiles: list[str]  # apart: only the dependency checks read them
 
 
 def project_root() -> Path:
@@ -302,11 +318,15 @@ def is_manifest(rel: str) -> bool:
     return Path(rel).name in MANIFESTS
 
 
-def read_text(root: Path, rel: str) -> str | None:
+def is_lockfile(rel: str) -> bool:
+    return Path(rel).name in LOCKFILES
+
+
+def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     """File content, or None when it is missing, too large or binary."""
     try:
         path = resolve_in_root(root, rel)
-        if not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+        if not path.is_file() or path.stat().st_size > limit:
             return None
         data = path.read_bytes()
     except OSError:
@@ -316,93 +336,118 @@ def read_text(root: Path, rel: str) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
-def _is_candidate(path: Path) -> bool:
-    name = path.name
+def _is_candidate(path: str) -> bool:
+    name = os.path.basename(path)
+    if name in LOCKFILES:  # whatever its size: the check says when it is too large
+        return os.path.isfile(path)
     if name in EXCLUDED_FILE_NAMES or name.endswith(EXCLUDED_FILE_SUFFIXES):
         return False
-    if path.suffix.lower() in BINARY_SUFFIXES:
+    if os.path.splitext(name)[1].lower() in BINARY_SUFFIXES:
         return False
     try:
-        return path.is_file() and path.stat().st_size <= MAX_FILE_BYTES
+        found = os.stat(path)
     except OSError:
         return False
+    return stat.S_ISREG(found.st_mode) and found.st_size <= MAX_FILE_BYTES
 
 
-def _ignore_spec(lines: list[str]) -> pathspec.PathSpec | None:
+# The rules of a .gitignore, the last one first: (rule, does it only apply to folders,
+# is it about what a folder holds, such as `sub/**`).
+_Rules = list[tuple[GitIgnoreSpecPattern, bool, bool]]
+# (length of the folder's path, its rules), from the root down.
+_Specs = tuple[tuple[int, _Rules], ...]
+
+
+def _load_gitignore(directory: str) -> _Rules:
     try:
-        return pathspec.PathSpec.from_lines("gitignore", lines)
-    except ValueError:  # such as a lone `!`: git skips the line and keeps the others
-        return None
-
-
-def _load_gitignore(directory: Path) -> pathspec.PathSpec | None:
-    gitignore = directory / ".gitignore"
-    try:
-        lines = gitignore.read_text(encoding="utf-8", errors="replace").splitlines()
+        with open(os.path.join(directory, ".gitignore"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
     except OSError:
-        return None
-    return _ignore_spec(lines) or _ignore_spec([line for line in lines if _ignore_spec([line])])
-
-
-def _walk(root: Path, start: Path, limit: int, out: dict[str, None]) -> bool:
-    """Collect candidate files under start into out. Return True when the limit cut the walk."""
-    specs: list[tuple[Path, pathspec.PathSpec]] = []
-    ancestor = start
-    chain = [ancestor]
-    while ancestor != root:
-        ancestor = ancestor.parent
-        chain.append(ancestor)
-    for directory in reversed(chain):
-        spec = _load_gitignore(directory)
-        if spec:
-            specs.append((directory, spec))
-
-    def ignored(path: Path, is_dir: bool, active: list[tuple[Path, pathspec.PathSpec]]) -> bool:
-        for base, spec in active:
-            rel = path.relative_to(base).as_posix() + ("/" if is_dir else "")
-            if spec.match_file(rel):
-                return True
-        return False
-
-    stack: list[tuple[Path, list[tuple[Path, pathspec.PathSpec]]]] = [(start, specs)]
-    while stack:
-        directory, active = stack.pop()
-        spec = _load_gitignore(directory) if directory != start else None
-        if spec:
-            active = active + [(directory, spec)]
+        return []
+    rules: _Rules = []
+    for line in lines:
+        text = line if line.endswith("\\ ") else line.rstrip(" ")
+        body = text.removesuffix("/")
         try:
-            entries = sorted(os.scandir(directory), key=lambda e: e.name)
+            rule = GitIgnoreSpecPattern(body)
+        except ValueError:  # such as a lone `!`: git skips the line and keeps the others
+            continue
+        if rule.include is not None:  # neither blank nor a comment
+            rules.insert(0, (rule, body != text, body.endswith("**")))
+    return rules
+
+
+def _ignored(rel: str, specs: _Specs) -> bool:
+    """As git does: the last rule for the path decides, in the closest .gitignore that has one.
+
+    A folder's path ends with "/". A rule for a folder also matches the paths inside it, up to a
+    "/", but says nothing about them: the walk asked about the folder before it went in.
+    """
+    for prefix, rules in reversed(specs):
+        path = rel[prefix:].removesuffix("/")
+        for rule, only_folders, about_content in rules:
+            if only_folders and not rel.endswith("/"):
+                continue
+            found = rule.match_file(path)
+            if found and (path[found.match.end() - 1] != "/" or about_content):
+                return bool(rule.include)
+    return False
+
+
+def _add(rel: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> bool:
+    """Keep a candidate file. False when there are already too many of its kind."""
+    kept = locks if is_lockfile(rel) else out
+    if len(kept) >= limit and rel not in kept:
+        return False
+    kept[rel] = None
+    return True
+
+
+def _walk(root: Path, start: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> bool:
+    """Collect candidate files under start into out and locks. Return True when the limit cut the walk.
+
+    start and the paths below are relative to root, with "/", and a folder ends with "/".
+    Strings and not Path objects: those took most of the time of a walk.
+    """
+    top = os.path.join(root, "")
+    specs: _Specs = ()
+    folder = ""
+    for name in start.split("/")[:-1]:
+        if rules := _load_gitignore(top + folder):
+            specs += ((len(folder), rules),)
+        folder += name + "/"
+        if _ignored(folder, specs):
+            return False
+    stack = [(start, specs)]
+    while stack:
+        folder, specs = stack.pop()
+        if rules := _load_gitignore(top + folder):
+            specs += ((len(folder), rules),)
+        try:
+            entries = sorted(os.scandir(top + folder), key=lambda e: e.name)
         except OSError:
             continue
-        subdirs: list[Path] = []
+        subdirs: list[tuple[str, _Specs]] = []
         for entry in entries:
-            path = Path(entry.path)
+            rel = folder + entry.name
             if entry.is_dir(follow_symlinks=False):
                 # A Windows junction is no symlink, but it can lead out of the root too.
-                if (
-                    entry.is_junction()
-                    or entry.name in EXCLUDED_DIRS
-                    or ignored(path, True, active)
+                if not (
+                    entry.is_junction() or entry.name in EXCLUDED_DIRS or _ignored(rel + "/", specs)
                 ):
-                    continue
-                subdirs.append(path)
+                    subdirs.append((rel + "/", specs))
                 continue
-            try:
-                if not entry.is_file() or ignored(path, False, active):
-                    continue
+            if rel in out or _ignored(rel, specs):
+                continue
+            real = entry.path
+            if entry.is_symlink():
                 # The folder is already resolved: only a link can lead out of the root.
-                real = path.resolve() if entry.is_symlink() else path
-                real.relative_to(root)
-            except (OSError, ValueError):  # a link loop, or a target outside the project
-                continue
-            rel = to_rel(root, path)
-            if rel in out or not _is_candidate(real):
-                continue
-            if len(out) >= limit:
+                real = os.path.realpath(real)
+                if not Path(real).is_relative_to(root):
+                    continue
+            if _is_candidate(real) and not _add(rel, limit, out, locks):
                 return True
-            out[rel] = None
-        for sub in reversed(subdirs):
-            stack.append((sub, active))
+        stack.extend(reversed(subdirs))
     return False
 
 
@@ -411,15 +456,15 @@ def select_files(
 ) -> FileSelection:
     """Files to inspect. paths=None means the whole repo. Raises PathOutsideRootError."""
     out: dict[str, None] = {}  # an ordered set: the paths can overlap
+    locks: dict[str, None] = {}
     truncated = False
     for raw in ["."] if paths is None else paths:
         resolved = resolve_in_root(root, raw)
         if os.path.isdir(resolved):
-            truncated = _walk(root, resolved, limit, out)
-        elif _is_candidate(resolved) and (rel := to_rel(root, resolved)) not in out:
-            truncated = len(out) >= limit
-            if not truncated:
-                out[rel] = None
+            start = "" if resolved == root else to_rel(root, resolved) + "/"
+            truncated = _walk(root, start, limit, out, locks)
+        elif _is_candidate(str(resolved)):
+            truncated = not _add(to_rel(root, resolved), limit, out, locks)
         if truncated:
             break
-    return FileSelection(files=list(out), truncated=truncated)
+    return FileSelection(files=list(out), truncated=truncated, lockfiles=list(locks))

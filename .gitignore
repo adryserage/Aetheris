@@ -6,54 +6,6 @@
 .env.local
 .env.*.local
 
-# Flutter/Dart
-.dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
-.packages
-.pub-cache/
-.pub/
-build/
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# iOS - Generated files
-**/ios/Pods/
-**/ios/.symlinks/
-**/ios/Flutter/ephemeral/
-**/ios/Flutter/Generated.xcconfig
-**/ios/Flutter/flutter_export_environment.sh
-**/ios/Flutter/.last_build_id
-**/ios/.generated/
-**/ios/Runner/GeneratedPluginRegistrant.*
-
-# Android
-**/android/.gradle/
-**/android/local.properties
-**/android/app/build/
-**/android/build/
-**/android/.idea/
-**/android/*.iml
-
-# macOS
-**/macos/Flutter/ephemeral/
-**/macos/Flutter/GeneratedPluginRegistrant.swift
-**/macos/.symlinks/
-
-# Web
-**/web/*.js
-**/web/*.js.map
-**/web/*.js.deps
-**/web/*.js.flutter.js
-
-# Windows
-**/windows/flutter/ephemeral/
-
-# Linux
-**/linux/flutter/ephemeral/
-
 # IDE
 .vscode/
 .idea/
@@ -95,13 +47,6 @@ htmlcov/
 dmypy.json
 .pyre/
 .pytype/
-cython_debug/
-
-# Cython build artifacts
-*.c
-build/src/
-*.cpython-*.so
-*.cpython-*.pyd
 
 # Python packaging / distribution
 build/

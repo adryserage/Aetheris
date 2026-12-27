@@ -18,10 +18,27 @@ and a small change raises the last number of the version, a security fix the mid
 - Paths that overlap (`["src", "src/api"]`) list each file once, so its findings are no longer counted twice (#121).
 - A Python file or a manifest nested too deep no longer stops a check for the whole project, which hid the findings of the other files (#121).
 - When a line holds several card numbers, the evidence masks all of them, not only one (#121).
+- `aetheris install` and `aetheris uninstall` keep the permissions of the client's configuration, which can hold the keys of other servers: a private file became readable by every user of the machine. A configuration that is a symbolic link stays one (#129).
+- `.gitignore` files give the same result as git, nested ones included: a rule such as `!a.log` in a subfolder brings back a file that a parent folder ignores (#129).
+- A diff review no longer takes every file of a submodule, of a repository inside the project or of a linked folder for a change (#129).
+- Line numbers stay right after a form feed or a U+2028 character (#129).
+- `django==4.2.*` is no longer looked up as version `4.2.`, and the answer says when only a part of the packages were looked up (#129).
+- Nested ternaries, and conditions inside a ternary, all count in the complexity of JavaScript-like code (#129).
+- Hosted mode tells the assistant that a request is limited to 4 MiB in all, not only to 1 MiB per file (#129).
+- A JavaScript or TypeScript template tagged `sql` is no longer reported as an SQL injection: its values are sent as parameters. `sql.unsafe` and untagged templates still are, and safe SQL no longer hides an injection further down the file (#131).
+- Timestamps, UUIDs, git `index` lines and decimals are no longer taken for card numbers: a number needs the length, first digits and groups of a real card (#131).
+- Vulnerabilities are looked up for the versions installed according to the npm, pnpm, Yarn, Bun, uv, Poetry, PDM or Dart lockfile, indirect dependencies included, and for up to 10,000 packages instead of 500 (#131).
+- Function length, complexity and nesting ignore the braces and keywords inside strings, regular expressions, templates and comments (#131).
+- A review that only changes a lockfile runs the `dependency` agent and looks up its packages: a vulnerable indirect dependency got no finding and no error. `plan_review` lists the lockfiles in `lockfiles`, apart from the files the other agents read, which no longer include `npm-shrinkwrap.json` (#132).
+- Every lockfile of a folder is read, not only the first one, and so are a `pubspec.lock` and a Python lockfile written with other quotes (#132).
+- When the vulnerability database leaves packages without an answer, or never ends one, the review says so (#132).
+- In JavaScript, a division after a condition, a block or a function no longer hides the code that follows from the metrics (#132).
+- A template tagged `sql` with a tab before it is not reported either, and `sql < a && b >` followed by a template is (#132).
 
 ### ⚡ Performance
 
 - The checks take about half the time on ordinary code, and a file made to slow them down no longer blocks one: the time grows with the size of the file, not with its square (#121).
+- On a large project, files are listed about 4 times faster and the metrics of JavaScript-like code take about a quarter of the time (#129).
 
 ### 🗑️ Removed
 
