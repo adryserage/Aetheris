@@ -20,9 +20,13 @@ and a small change raises the last number of the version, a security fix the mid
 - `.gitignore` files give the same result as git, nested ones included: a rule such as `!a.log` in a subfolder brings back a file that a parent folder ignores (#129).
 - A diff review no longer takes every file of a submodule, of a repository inside the project or of a linked folder for a change (#129).
 - Line numbers stay right after a form feed or a U+2028 character (#129).
-- `django==4.2.*` is no longer looked up as version `4.2.`, and the answer says when only the first 500 packages were looked up (#129).
+- `django==4.2.*` is no longer looked up as version `4.2.`, and the answer says when only a part of the packages were looked up (#129).
 - Nested ternaries, and conditions inside a ternary, all count in the complexity of JavaScript-like code (#129).
 - Hosted mode tells the assistant that a request is limited to 4 MiB in all, not only to 1 MiB per file (#129).
+- A JavaScript or TypeScript template tagged `sql` is no longer reported as an SQL injection: its values are sent as parameters. `sql.unsafe` and untagged templates still are, and safe SQL no longer hides an injection further down the file (#131).
+- Timestamps, UUIDs, git `index` lines and decimals are no longer taken for card numbers: a number needs the length, first digits and groups of a real card (#131).
+- Vulnerabilities are looked up for the versions installed according to the npm, pnpm, Yarn, Bun, uv, Poetry, PDM or Dart lockfile, indirect dependencies included, and for up to 10,000 packages instead of 500 (#131).
+- Function length, complexity and nesting ignore the braces and keywords inside strings, regular expressions, templates and comments (#131).
 
 ### ⚡ Performance
 

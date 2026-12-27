@@ -13,6 +13,7 @@ from aetheris.checks import (
     CheckContext,
     data_privacy,
     dependency,
+    literals,
     metrics,
     performance,
     secrets,
@@ -76,9 +77,10 @@ def test_a_manifest_too_deep_is_reported_and_the_others_are_looked_up(monkeypatc
 
 
 def test_a_card_inside_a_longer_one_leaves_no_digit():
-    line = f"a = '{'0' * 13}'; b = '{'0' * 16}'\n"
+    short = "4000000" + "000006"
+    line = f"a = '{short}'; b = '{short}009'\n"
     found = findings("data_privacy", {"a.py": line})
-    assert {f["evidence"] for f in found} == {"a = '0000********'; b = '0000********'"}
+    assert {f["evidence"] for f in found} == {"a = '4000********'; b = '4000********'"}
 
 
 def test_every_card_of_a_line_is_masked():
@@ -105,6 +107,16 @@ HOSTILE = {
     "keywords in a name": ("from." * 199 + " x\n") * (SIZE // 1000),
     "name of an import over many lines": "import x, a" + ".\\\n b" * (SIZE // 5),
     "cards": (FAKE_CARD + " ") * (SIZE // 20),
+    "strings that never close": "'\\" * (SIZE // 2),
+    "strings with escaped quotes": '"' + "\\'\\\"" * (SIZE // 4),
+    "comments that never close": "/* " * (SIZE // 3),
+    "classes that never close": "=/[" * (SIZE // 3),
+    "slashes after spaces": ("(" + " " * 500 + "/") * (SIZE // 502),
+    "slashes after comments": "/**/" * (SIZE // 8) + "/**/ / " * (SIZE // 14),
+    "templates in templates": "`${" * (SIZE // 3),
+    "tagged templates": "sql<" * (SIZE // 8) + "sql`SELECT a FROM b ${c}` " * (SIZE // 52),
+    "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
+    "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
     for unit in ("a", "log.a(", "AK" + "IA", "eyJ.", "redis://:")
@@ -119,6 +131,42 @@ def test_the_time_grows_with_the_size_of_the_file(case):
         start = time.process_time()
         findings(agent, files)
         assert time.process_time() - start < 15, agent
+
+
+@pytest.mark.parametrize("case", HOSTILE)
+def test_the_literals_of_every_language_are_found_in_linear_time(case):
+    for language in literals._LANGUAGES:
+        start = time.process_time()
+        literals.blank(HOSTILE[case], language)
+        assert time.process_time() - start < 5, language
+
+
+LOCKFILES = {
+    "package-lock.json": ['{"dependencies": {"a": ', '{"packages": {"node_modules/": '],
+    "pnpm-lock.yaml": [
+        "packages:\n" + "  /a@1.0.0:\n    b: c\n" * 9000,
+        "packages:\n  " + "a@" * SIZE,
+    ],
+    "yarn.lock": ["a@npm:" * SIZE, 'a@"' * SIZE, "a@1:\n" * SIZE, "\n" * SIZE, "@a/" * SIZE],
+    "bun.lock": [' "' * SIZE, ' "a": ["b@1"' * 50_000, " " * SIZE, (" " * 400 + "\n") * 900],
+    "pubspec.lock": ["  a:\n    b\n" * 50_000, "  a:\n" + "    b\n" * 80_000],
+    "uv.lock": ['[[package]]\nname = "' * 20_000, '[[package]]\nname = "a"\nversion = "1' * 12_000],
+}
+
+
+@pytest.mark.parametrize("name", LOCKFILES)
+def test_a_lockfile_made_to_be_slow_takes_linear_time(name):
+    for start in LOCKFILES[name]:
+        content = start * 20_000 if name.endswith(".json") else start
+        begin = time.process_time()
+        check_sent_files("dependency", [SentFile(path=name, content=content[:900_000])])
+        assert time.process_time() - begin < 5, start[:30]
+
+
+def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
+    begin = time.process_time()
+    findings("dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"a": "1.0.0"}}'})
+    assert time.process_time() - begin < 15
 
 
 PATTERNS = [
@@ -226,6 +274,7 @@ def test_the_path_index_finds_what_comparing_every_pair_finds(path, others):
 
 
 NAMES = ["a.py", "a.ts", "A.java", "p.html", "package.json", "pubspec.yaml", "requirements.txt"]
+NAMES += ["a.kt", "a.rs", "a.cs", "a.dart", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"]
 WORDS = """for while in of if else elif : ( ) { } [ ] ' " ` < > = == += ? | & @ # // /* */ \\ $ ! . ,
 import from def class function const async await fn func case return null any cast f"SELECT * FROM
 token= password= api_key= redis:// ://a:b@c eyJ Bearer Basic <script> </script> <!-- app.get('/a/:id')

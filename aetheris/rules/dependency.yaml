@@ -26,9 +26,9 @@ rules:
     severity: medium
     check: >-
       Look for ranges (`^`, `~`, `>=`, `*`, `latest`, no version at all) in manifests. The
-      vulnerability lookup checks the version written in the range with its operator removed,
-      so the installed version can differ from the one checked; read the lockfile when it exists to get the real
-      resolved version before reporting. Exact pins and ranges backed by a committed lockfile
+      vulnerability lookup checks the version in the lockfile when it can read one (npm, pnpm,
+      Yarn, Bun, uv, Poetry, PDM and Dart). Otherwise it checks the version written in the range
+      with its operator removed, so the installed version can differ from the one checked. Exact pins and ranges backed by a committed lockfile
       are not violations.
     languages: []
     references: []

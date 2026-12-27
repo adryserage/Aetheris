@@ -10,6 +10,7 @@ from pathlib import Path
 from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
 
 MAX_FILE_BYTES = 1024 * 1024
+MAX_LOCKFILE_BYTES = 32 * 1024 * 1024
 MAX_FILES = 500
 
 LANGUAGES: dict[str, str] = {
@@ -303,11 +304,11 @@ def is_manifest(rel: str) -> bool:
     return Path(rel).name in MANIFESTS
 
 
-def read_text(root: Path, rel: str) -> str | None:
+def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     """File content, or None when it is missing, too large or binary."""
     try:
         path = resolve_in_root(root, rel)
-        if not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+        if not path.is_file() or path.stat().st_size > limit:
             return None
         data = path.read_bytes()
     except OSError:

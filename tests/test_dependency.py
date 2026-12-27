@@ -1,3 +1,6 @@
+import json
+
+import pytest
 import requests
 
 from aetheris.checks import dependency
@@ -7,8 +10,22 @@ from aetheris.checks.dependency import (
     parse_pyproject,
     parse_requirements,
 )
-from aetheris.server import run_checks
+from aetheris.files import MAX_FILE_BYTES
+from aetheris.server import SentFile, check_sent_files, run_checks
 from tests.conftest import write
+
+
+@pytest.fixture
+def looked_up(repo, monkeypatch):
+    """(name, version) of every query sent to OSV."""
+    sent = []
+
+    def fake_osv(payload):
+        sent.extend((q["package"]["name"], q["version"]) for q in payload["queries"])
+        return {"results": [{} for _ in payload["queries"]]}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    return sent
 
 
 def test_manifests_parse_to_pinned_packages():
@@ -87,3 +104,231 @@ def test_a_package_is_looked_up_once_and_the_limit_is_told(repo, monkeypatch):
     assert sent == ["p0", "p1", "p2"]
     assert [f["file"] for f in result["findings"]] == ["a/requirements.txt", "b/requirements.txt"]
     assert result["errors"] == ["osv_lookup: 4 packages, only the first 3 were looked up"]
+
+
+LOCKFILES = {
+    "package-lock.json": json.dumps(
+        {
+            "lockfileVersion": 3,
+            "packages": {
+                "": {"name": "app", "version": "1.0.0"},
+                "apps/web": {"name": "web", "version": "1.0.0"},
+                "node_modules/web": {"resolved": "apps/web", "link": True},
+                "node_modules/a": {"version": "4.6.7"},
+                "node_modules/a/node_modules/@s/b": {"version": "2.0.0"},
+                "node_modules/alias": {"name": "real", "version": "3.0.0"},
+            },
+        }
+    ),
+    "npm-shrinkwrap.json": json.dumps(
+        {
+            "dependencies": {
+                "a": {"version": "4.6.7", "dependencies": {"@s/b": {"version": "2.0.0"}}},
+                "real": {"version": "3.0.0"},
+                "git": {"version": "git+ssh://git@github.com/x/y.git#abc"},
+            }
+        }
+    ),
+    "pnpm-lock.yaml": "lockfileVersion: '9.0'\n\nimporters:\n\n  apps/2048:\n    dependencies:\n"
+    "      a:\n        specifier: ^4.6.5\n        version: 4.6.7\n\npackages:\n\n  a@4.6.7:\n"
+    "    resolution: {integrity: sha512-x}\n\n  '@s/b@2.0.0':\n    engines: {node: '>=8'}\n\n"
+    "  real@3.0.0:\n    resolution: {}\n\nsnapshots:\n\n  a@4.6.7(real@3.0.0): {}\n",
+    "yarn.lock": '# yarn lockfile v1\n\n\n"@s/b@^2.0.0", "@s/b@^2.0.1":\n  version "2.0.0"\n'
+    '  resolved "https://x/b.tgz"\n\na@^4.6.5:\n  version "4.6.7"\n  dependencies:\n'
+    '    "@s/b" "^2.0.0"\n\n"alias@npm:real@^3.0.0":\n  version "3.0.0"\n',
+    "bun.lock": '{\n  "lockfileVersion": 1,\n  "packages": {\n    "a": ["a@4.6.7", "", {}, "x"],\n'
+    '    "a/@s/b": ["@s/b@2.0.0", "", {}, "x"],\n    "alias": ["real@3.0.0", "", {}, "x"],\n'
+    '    "web": ["web@workspace:apps/web"],\n  }\n}\n',
+}
+YARN_BERRY = """__metadata:
+  version: 8
+
+"@s/b@npm:^2.0.0":
+  version: 2.0.0
+  resolution: "@s/b@npm:2.0.0"
+
+"a@npm:^4.6.5":
+  version: 4.6.7
+  resolution: "a@npm:4.6.7"
+
+"alias@npm:real@^3.0.0":
+  version: 3.0.0
+  resolution: "real@npm:3.0.0"
+
+"web@workspace:apps/web":
+  version: 0.0.0-use.local
+  resolution: "web@workspace:apps/web"
+"""
+PNPM_6 = (
+    "packages:\n\n  /a@4.6.7:\n    x: 1\n\n  /@s/b@2.0.0(real@3.0.0):\n    x: 1\n\n  /real@3.0.0:\n"
+)
+PNPM_5 = (
+    "packages:\n\n  /a/4.6.7:\n    x: 1\n\n  /@s/b/2.0.0_real@3.0.0:\n    x: 1\n\n  /real/3.0.0:\n"
+)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        *LOCKFILES.items(),
+        ("yarn.lock", YARN_BERRY),
+        *(("pnpm-lock.yaml", p) for p in (PNPM_5, PNPM_6)),
+    ],
+)
+def test_the_versions_looked_up_are_the_ones_of_the_npm_lockfile(
+    repo, looked_up, name, content, newline
+):
+    write(repo, "package.json", '{"dependencies": {"a": "^4.6.5"}}')
+    (repo / name).write_bytes(content.replace("\n", newline).encode())
+    assert run_checks("dependency")["errors"] == []
+    assert sorted(looked_up) == [("@s/b", "2.0.0"), ("a", "4.6.7"), ("real", "3.0.0")]
+
+
+UV = """[[package]]
+name = "app"
+version = "0.1.0"
+source = { editable = "." }
+
+[[package]]
+name = "foo-bar"
+version = "1.2.0"
+source = { registry = "https://pypi.org/simple" }
+"""
+POETRY = '[[package]]\nname = "foo-bar"\nversion = "1.2.0"\ndescription = ""\n'
+
+
+@pytest.mark.parametrize("name, content", [("uv.lock", UV), ("poetry.lock", POETRY)])
+def test_python_lockfiles(repo, looked_up, name, content):
+    write(repo, "pyproject.toml", 'dependencies = ["Foo_Bar==1.0.0"]')
+    write(repo, "requirements.txt", "foo-bar==1.1.0\n")  # pip does not read the lockfile
+    write(repo, name, content)
+    run_checks("dependency")
+    # The version pyproject.toml pins is not the one locked: the lockfile is out of date.
+    assert sorted(looked_up) == [("Foo_Bar", "1.0.0"), ("foo-bar", "1.1.0"), ("foo-bar", "1.2.0")]
+
+
+def test_dart_lockfile(repo, looked_up):
+    write(repo, "pubspec.yaml", "dependencies:\n  http: ^1.0.0\n")
+    write(
+        repo,
+        "pubspec.lock",
+        'packages:\n  flutter:\n    dependency: "direct main"\n    description: flutter\n'
+        '    source: sdk\n    version: "0.0.0"\n  http:\n    dependency: "direct main"\n'
+        "    description:\n      name: http\n    source: hosted\n"
+        '    version: "1.2.0"\nsdks:\n  dart: ">=3.0.0"\n',
+    )
+    run_checks("dependency")
+    assert looked_up == [("http", "1.2.0")]
+
+
+def test_a_workspace_uses_the_closest_lockfile_even_when_only_it_is_reviewed(repo, looked_up):
+    lock = json.dumps({"packages": {"node_modules/a": {"version": "4.6.7"}}})
+    write(repo, "package-lock.json", lock)
+    write(repo, "apps/web/package.json", '{"dependencies": {"a": "^4.6.5", "new": "1.0.0"}}')
+    run_checks("dependency", ["apps/web/package.json"])
+    assert looked_up == [("a", "4.6.7"), ("new", "1.0.0")]
+
+
+def test_a_large_lockfile_is_read_and_every_package_is_looked_up(repo, looked_up):
+    packages = {f"node_modules/p{i}": {"version": "1.0.0", "x": "y" * 500} for i in range(2500)}
+    write(repo, "package.json", "{}")
+    lock = write(repo, "package-lock.json", json.dumps({"packages": packages}))
+    assert lock.stat().st_size > MAX_FILE_BYTES
+    assert run_checks("dependency")["errors"] == []
+    assert len(looked_up) == 2500
+
+
+def test_what_a_failed_request_leaves_out_is_told(repo, monkeypatch):
+    write(repo, "requirements.txt", "".join(f"p{i}==1.0\n" for i in range(5)))
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 2)
+    answers = [{"results": [{"vulns": [{"id": "GHSA-xxxx"}]}, {}]}]
+
+    def fake_osv(payload):
+        if not answers:
+            raise requests.ConnectionError("offline")
+        return answers.pop()
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    result = run_checks("dependency")
+    assert len(result["findings"]) == 1
+    assert "3 of 5 packages not checked" in result["errors"][0]
+
+
+def test_an_unreadable_lockfile_is_reported_and_the_manifest_is_used(repo, looked_up):
+    write(repo, "package.json", '{"dependencies": {"a": "^4.6.5"}}')
+    write(repo, "package-lock.json", "{not json")
+    assert [f["file"] for f in run_checks("dependency")["findings"]] == ["package-lock.json"]
+    assert looked_up == [("a", "4.6.5")]
+
+
+def test_a_lockfile_outside_the_project_is_never_read(repo, looked_up):
+    outside = json.dumps({"packages": {"node_modules/secret": {"version": "1.0.0"}}})
+    write(repo.parent, "package-lock.json", outside)
+    write(repo, "package.json", '{"dependencies": {"a": "^4.6.5"}}')
+    run_checks("dependency")
+    (repo / "package-lock.json").symlink_to(repo.parent / "package-lock.json")
+    assert run_checks("dependency")["findings"] == []
+    assert looked_up == [("a", "4.6.5")] * 2
+
+
+def test_a_sent_lockfile_is_used(looked_up):
+    lock = json.dumps({"packages": {"node_modules/a": {"version": "4.6.7"}}})
+    files = [
+        SentFile(path="web/package.json", content='{"dependencies": {"a": "^4.6.5"}}'),
+        SentFile(path="package-lock.json", content=lock),
+    ]
+    assert check_sent_files("dependency", files)["errors"] == []
+    assert looked_up == [("a", "4.6.7")]
+
+
+def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, looked_up):
+    lock = json.dumps({"packages": {"node_modules/a": {"version": "4.17.21"}}})
+    write(repo, "package-lock.json", lock)
+    write(repo, "web/package.json", '{"dependencies": {"a": "4.17.21"}}')
+    write(repo, "examples/old/package.json", '{"dependencies": {"a": "4.17.4"}}')
+    run_checks("dependency")
+    assert sorted(looked_up) == [("a", "4.17.21"), ("a", "4.17.4")]
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("poetry.lock", POETRY + '\n[package.source]\ntype = "directory"\nurl = "../foo"\n'),
+        ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
+        ("pdm.lock", POETRY + 'path = "./foo"\n'),
+        ("uv.lock", UV.replace("registry", "git")),
+        (
+            "yarn.lock",
+            '"a@file:../a":\n  version "1.0.0"\n\n"b@git+ssh://x/b":\n  version "1.0.0"\n',
+        ),
+        (
+            "package-lock.json",
+            '{"packages": {"node_modules/a": {"version": "1.0.0", "resolved": "git+ssh://x"}}}',
+        ),
+    ],
+)
+def test_a_package_that_is_not_from_a_registry_is_not_looked_up(looked_up, name, content):
+    check_sent_files("dependency", [SentFile(path=name, content=content)])
+    assert looked_up == []
+
+
+def test_a_private_index_is_a_registry(looked_up):
+    content = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
+    check_sent_files("dependency", [SentFile(path="poetry.lock", content=content)])
+    assert looked_up == [("foo-bar", "1.2.0")]
+
+
+def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
+    write(repo, "requirements.txt", "a==1.0\nb==1.0\n")
+    asked = []
+
+    def fake_osv(payload):
+        asked.append([(q["package"]["name"], q.get("page_token")) for q in payload["queries"]])
+        if len(asked) == 1:
+            return {"results": [{}, {"next_page_token": "next"}]}
+        return {"results": [{"vulns": [{"id": "GHSA-xxxx"}]}]}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    assert "b@1.0 has known" in run_checks("dependency")["findings"][0]["message"]
+    assert asked == [[("a", None), ("b", None)], [("b", "next")]]

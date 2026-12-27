@@ -10,9 +10,11 @@ from pathlib import Path
 from aetheris.domain import AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
+    MAX_LOCKFILE_BYTES,
     check_label,
     code_text,
     is_html,
+    is_in_root,
     is_test_file,
     language_of,
     printable,
@@ -54,6 +56,17 @@ class CheckContext:
         if rel not in self._cache:
             self._cache[rel] = None if self.root is None else read_text(self.root, rel)
         return self._cache[rel]
+
+    def read_lockfile(self, rel: str) -> str | None:
+        """A lockfile next to a manifest: never selected, and often over MAX_FILE_BYTES."""
+        if self.root is None:
+            return self._cache.get(rel)
+        return read_text(self.root, rel, MAX_LOCKFILE_BYTES)
+
+    def has_file(self, rel: str) -> bool:
+        if self.root is None:
+            return rel in self._cache
+        return is_in_root(self.root, rel) and (self.root / rel).is_file()
 
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""
@@ -231,8 +244,13 @@ def scan_patterns(
     agent: AgentId,
     patterns: list[LinePattern],
     evidence: Callable[[str], str],
+    is_safe: Callable[[LinePattern, str, int], bool] = lambda pat, rel, number: False,
 ) -> list[Finding]:
-    """Apply single-line patterns to every code file. evidence must mask the secrets."""
+    """Apply single-line patterns to every code file. evidence must mask the secrets.
+
+    is_safe refuses a match before it counts towards the limit per file: safe code must not hide
+    the unsafe code after it.
+    """
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
         language = language_of(rel)
@@ -250,6 +268,8 @@ def scan_patterns(
             # A dict: a pattern is tried once even when the line holds two of its hints.
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):
                 if counts[pat.name] >= MAX_PER_FILE_PATTERN or not pat.regex.search(line):
+                    continue
+                if is_safe(pat, rel, number):
                     continue
                 counts[pat.name] += 1
                 findings.append(

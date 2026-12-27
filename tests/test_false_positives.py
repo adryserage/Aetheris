@@ -1,7 +1,12 @@
 """Cases that used to be reported and are not problems (AETHERIS-24)."""
 
-import pytest
+import re
 
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from aetheris.checks.data_privacy import _CARD, _luhn
 from aetheris.checks.secrets import find_secrets
 from aetheris.files import is_test_file
 from aetheris.server import run_checks
@@ -157,3 +162,112 @@ def test_walking_folders_then_their_files_is_not_a_nested_loop(repo):
         if f["message"].startswith("nested_loops")
     ]
     assert nested == [("pairs.py", n) for n in (4, 7, 10, 13, 16)]
+
+
+def sql_lines(repo, code: str) -> list[int]:
+    write(repo, "db.ts", code)
+    return [f["line"] for f in findings("security") if f["message"].startswith("sql_injection")]
+
+
+@pytest.mark.parametrize(
+    "tag", ["sql", "Prisma.sql", "tx.sql", "sql<Row[]>", "sql<{\n  a: number;\n}>", "SQL"]
+)
+def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
+    assert sql_lines(repo, f"const q = {tag}`SELECT * FROM t WHERE id = ${{x}}`;\n") == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "sql.unsafe(`SELECT * FROM t WHERE id = ${x}`)",
+        "sql.unsafe`SELECT * FROM t WHERE id = ${x}`",
+        "const q = `SELECT * FROM t WHERE id = ${x}`;",
+        "mysql`SELECT * FROM t WHERE id = ${x}`",
+        "f(sql, `SELECT * FROM t WHERE id = ${x}`)",
+        'const q = "SELECT * FROM t WHERE id = " + x;',
+        "db.query('SELECT ' + x)",
+        "sql`SELECT a FROM t WHERE id = ${x}`; q(`SELECT * FROM t WHERE id = ${x}`)",
+        "sql`WITH a AS ${sql.unsafe(`SELECT * FROM t WHERE id = ${x}`)} SELECT 1`",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sql.raw(req.query.sort)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${raw(sort)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sort ? sql.raw(sort) : id}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sql.raw('name ' + sort)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sql.raw(`${sort} ASC`)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${f({ a: 1 }) || sql.raw(sort)}`)",
+        "db.run(Prisma.sql`SELECT * FROM t ORDER BY ${ Prisma.raw(sort) } LIMIT ${n}`)",
+        "const f = (w: SQL<unknown>, id: string) => `SELECT * FROM t WHERE id = ${id}`;",
+        "sql<Row>(text); f<Row>`SELECT * FROM t WHERE id = ${id}`;",
+        "sql`SELECT a FROM t`; const q = 'SELECT * FROM t WHERE id = ' + x;",
+    ],
+)
+def test_sql_built_from_values_is_still_an_injection(repo, code):
+    assert sql_lines(repo, code + "\n") == [1]
+
+
+def test_a_nested_or_long_tagged_template_is_not_an_injection(repo):
+    code = (
+        "const q = sql`\n  WITH a AS (${sql`SELECT 1`}) SELECT * FROM a WHERE x = ${y}\n"
+        "  AND b IN (${c.map((d) => { return sql`SELECT * FROM t WHERE id = ${d}`; })})\n`;\n"
+    )
+    assert sql_lines(repo, code) == []
+
+
+def test_a_comment_or_a_constant_is_not_taken_for_a_tag_or_an_input(repo):
+    assert sql_lines(repo, "q(\n  // raw sql\n  `SELECT * FROM t WHERE id = ${id}`\n)\n") == [3]
+    assert sql_lines(repo, "sql`SELECT * FROM t ORDER BY ${sql.raw('a')} LIMIT ${n}`\n") == []
+
+
+def test_safe_sql_does_not_hide_the_injection_after_it(repo):
+    safe = "sql`SELECT * FROM t WHERE id = ${x}`;\n" * 30
+    assert sql_lines(repo, safe + "q(`SELECT * FROM t WHERE id = ${x}`);\n") == [31]
+
+
+def card_count(repo, line: str) -> int:
+    write(repo, "a.ts", line + "\n")
+    return sum(f["message"].startswith("credit_card") for f in findings("data_privacy"))
+
+
+def luhn_valid(numbers, count=50) -> list[str]:
+    return [n for n in map(str, numbers) if _luhn(re.sub(r"\D", "", n))][:count]
+
+
+def test_numbers_that_are_not_cards(repo):
+    dates = [*luhn_valid(range(1_500_000_000_000, 1_500_000_001_000)), "1766737800000000"]
+    index = [f"index 2222222..{n} 100644" for n in range(3_000_000, 10_000_000, 997)]
+    index = [n for n in index if _luhn(re.sub(r"\D", "", n.split("..")[1]))]
+    uuids = ["11111111-1111-4111-8111-111111111111", "abcd5555-5555-4444-8444-000000000000"]
+    uuids.append("11111111-2222-3333-4444-555555555555")
+    matrix = [
+        "0.4111111111111111 0 0 0 0",
+        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0",
+        ".5500000000000004",
+    ]
+    assert dates and index
+    for line in [*dates, *index, *uuids, *matrix]:
+        assert card_count(repo, f'x = "{line}"') == 0, line
+
+
+@given(st.from_regex(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{12}", fullmatch=True))
+def test_no_uuid_holds_a_card(uuid):
+    # Without the Luhn check, that nine out of ten would fail anyway.
+    assert not _CARD.search(uuid)
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        *(("4111", "1111", "1111", "1111"), ("5555", "5555", "5555", "4444")),
+        *(
+            ("3782", "822463", "10005"),
+            ("3056", "930902", "5904"),
+            ("6011", "1111", "1111", "1117"),
+        ),
+        *(("3530", "1113", "3330", "0000"), ("2223", "0031", "2200", "3222")),
+    ],
+)
+def test_test_cards_are_found_with_and_without_separators(repo, groups):
+    assert card_count(repo, f"No.{groups[0]}-{' '.join(groups[1:])}") == 1
+    for separator in ("", " ", "-"):
+        number = separator.join(groups)
+        assert card_count(repo, f'card = "{number}"') == 1
+        assert card_count(repo, f"pay with {number}, 12/30 123.") == 1
