@@ -603,7 +603,7 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
         _fetch,
         "{left} of {total} packages not checked",
         ctx.errors,
-        _is_lasting,
+        is_lasting=_is_lasting,
         use_expired=False,  # a finding never rests on a registry that did not answer
     )
     return [

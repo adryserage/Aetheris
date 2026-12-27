@@ -13,8 +13,8 @@ Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode lo
 - `hosted.py` : l'application Starlette du mode hébergé. Elle limite la taille des requêtes et les hôtes acceptés, puis exige un jeton. Voir [Mode hébergé](hosted.md).
 - `registry.py` : charge les règles des 10 agents et les playbooks au chargement du paquet.
 - `files.py` et `changes.py` : choisissent les fichiers à relire en mode local (diff git, chemins ou dépôt entier), et refusent un chemin hors du projet.
-- `checks/` : les 15 contrôles sans IA. Deux seulement utilisent le réseau : `osv_lookup` (OSV pour les vulnérabilités, puis le catalogue KEV de la CISA et les scores EPSS pour les classer, dans `vulnerabilities.py`) et `unverified_package` (npm, PyPI et pypistats.org, dans `packages.py`). `registries.py` trouve les registres privés, dont les paquets n'y sont jamais cherchés.
+- `checks/` : les 16 contrôles sans IA. Trois seulement utilisent le réseau. `osv_lookup` demande les vulnérabilités à OSV, puis les classe avec le catalogue KEV de la CISA et les scores EPSS (`vulnerabilities.py`). `unverified_package` interroge npm, PyPI et pypistats.org sur les paquets peu connus (`packages.py`), et `registries.py` trouve les registres privés, dont les paquets n'y sont jamais cherchés. `depsdev_lookup` demande à deps.dev les paquets dépréciés et les licences (`depsdev.py`), et `development.py` trouve les paquets qui ne servent qu'au développement.
 - `data/` : les paquets populaires de npm et de PyPI, écrits par `scripts/update_popular_packages.py`.
-- `reachability.py` : pour `check_reachability`, interroge les mêmes services sur un seul paquet, puis trouve ses imports et dit si c'est une dépendance directe.
+- `reachability.py` : pour `check_reachability`, interroge les services d'`osv_lookup` sur un seul paquet, puis trouve ses imports et dit si c'est une dépendance directe.
 - `cache.py` : garde 24 heures les réponses de ces services dans le dossier de cache de l'utilisateur. Le mode hébergé ne garde que les données publiques, en mémoire.
 - `synthesis.py` : fusionne les résultats en double et calcule le score de 0 à 100.

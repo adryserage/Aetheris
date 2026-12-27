@@ -3,8 +3,9 @@
 import functools
 import json
 import re
+import tomllib
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -71,25 +72,71 @@ def parse_requirements(text: str) -> list[Package]:
     return out
 
 
+# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
+_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
+_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
+
+
+def read_toml(text: str) -> dict[str, Any]:
+    if _ENDLESS_KEY.search(text):
+        raise ValueError("a key has too many parts")
+    return tomllib.loads(text)
+
+
+def poetry_tables(data: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
+    """(the dependencies, whether they only serve development) of each table of Poetry."""
+    poetry = (data.get("tool") or {}).get("poetry") or {}
+    groups = (poetry.get("group") or {}).items()
+    return [
+        (poetry.get("dependencies") or {}, False),
+        (poetry.get("dev-dependencies") or {}, True),
+        *((group.get("dependencies") or {}, name != "main") for name, group in groups),
+    ]
+
+
+def _poetry_pins(text: str) -> list[Package]:
+    """For Poetry, `name = "1.2.3"` is an exact version."""
+    try:
+        tables = poetry_tables(read_toml(text)) if "poetry" in text else []
+        return [
+            ("PyPI", name, version)
+            for table, _ in tables
+            for name, specs in table.items()
+            for spec in (specs if isinstance(specs, list) else [specs])
+            if name != "python" and (version := _clean(_poetry_version(spec), "= "))
+        ]
+    except PARSE_ERRORS:  # the pins written elsewhere in the file are still read
+        return []
+
+
+def _poetry_version(spec: object) -> object:
+    if isinstance(spec, dict):
+        return None if spec.keys() & {"git", "path", "url", "file"} else spec.get("version")
+    return spec
+
+
 def parse_pyproject(text: str, operators: str = "") -> list[Package]:
     """The exact versions only, whatever operators says."""
-    return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
+    pins = [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
+    return pins + _poetry_pins(text)
 
 
-def parse_package_lock(text: str) -> list[Package]:
+def npm_entries(text: str) -> list[tuple[Package, dict[str, Any]]]:
+    """Each package of a package-lock.json that comes from a registry, with its entry."""
     data = json.loads(text)
-    out: list[Package] = []
+    out: list[tuple[Package, dict[str, Any]]] = []
 
     def add(name: str, entry: dict[str, Any]) -> None:
         local = entry.get("link") or str(entry.get("resolved")).startswith(("git", "file:"))
         if not local and (version := _clean(entry.get("version"))):
-            out.append(("npm", name, version))
+            out.append((("npm", name, version), entry))
 
     if "packages" in data:
         for path, entry in data["packages"].items():
             _, installed, name = path.rpartition("node_modules/")
             if installed:  # and not a workspace of the project
-                add(entry.get("name") or name, entry)  # an alias has a name
+                alias = entry.get("name")
+                add(alias if alias and isinstance(alias, str) else name, entry)
         return out
     levels = [data.get("dependencies") or {}]  # npm 6 and older
     while levels:
@@ -99,15 +146,19 @@ def parse_package_lock(text: str) -> list[Package]:
     return out
 
 
-_NPM_NAME = r"(?:@[^/@\s\"']+/)?[^/@\s\"']+"
-_PNPM_PACKAGE = re.compile(rf"  ['\"]?/?({_NPM_NAME})[@/](\d[^\s'\"(_:]*)")
+def parse_package_lock(text: str) -> list[Package]:
+    return [package for package, _ in npm_entries(text)]
+
+
+NPM_NAME = r"(?:@[^/@\s\"']+/)?[^/@\s\"']+"
+PNPM_PACKAGE = re.compile(rf"  ['\"]?/?({NPM_NAME})[@/](\d[^\s'\"(_:]*)")
 _YARN_CLASSIC = re.compile(
-    rf"^\"?(?:{_NPM_NAME}@npm:)?({_NPM_NAME})@"
+    rf"^\"?(?:{NPM_NAME}@npm:)?({NPM_NAME})@"
     r"(?!(?:file|link|portal|git[\w+]*|https?):)[^\n]*:\n  version \"([^\"\n]+)\"",
     re.M,
 )
-_YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
-_BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
+_YARN_BERRY = re.compile(rf"^  resolution: \"({NPM_NAME})@npm:([^\"\s:]+)", re.M)
+_BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({NPM_NAME})@(\d[^\"\n]*)\"", re.M)
 _YAML_END = r"[ \t]*(?:#.*)?$"  # after a value: blanks and a comment
 # Pub writes `version: "1.2.3"`. The same without quotes, or between single ones, is the same YAML.
 _PUB_PACKAGE = re.compile(
@@ -117,21 +168,24 @@ _PUB_PACKAGE = re.compile(
     r"([^\"'\s#]+)",
     re.M,
 )
-_TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
-_TOML_PACKAGE = re.compile(rf"name = {_TOML_STRING}\nversion = {_TOML_STRING}\n")
+TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
+_TOML_PACKAGE = re.compile(rf"name = {TOML_STRING}\nversion = {TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
 _TOML_LOCAL = re.compile(r"^(?:source *= *\{ *(?! |registry\b)|(?:path|git) *= *[\"'])", re.M)
 _POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype *= *[\"'](?!legacy\b)", re.M)
 
 
-def parse_python_lock(text: str) -> list[Package]:
-    out: list[Package] = []
+def python_entries(text: str) -> Iterator[tuple[Package, str]]:
+    """Each package of a Python lockfile that comes from an index, with its own keys."""
     for block in f"\n{text}".split("\n[[package]]\n")[1:]:
         match = _TOML_PACKAGE.match(block)
         own_keys = block.partition("\n[")[0]
         if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
-            out.append(("PyPI", match[1] or match[2], match[3] or match[4]))
-    return out
+            yield ("PyPI", match[1] or match[2], match[3] or match[4]), own_keys
+
+
+def parse_python_lock(text: str) -> list[Package]:
+    return [package for package, _ in python_entries(text)]
 
 
 def parse_pnpm_lock(text: str) -> list[Package]:
@@ -141,7 +195,7 @@ def parse_pnpm_lock(text: str) -> list[Package]:
     for line in text.split("\n"):
         if line[:1] not in ("", " ", "#"):  # a comment ends no section
             inside = line.startswith("packages:")
-        elif inside and (match := _PNPM_PACKAGE.match(line)):
+        elif inside and (match := PNPM_PACKAGE.match(line)):
             out.append(("npm", match[1], match[2]))
     return out
 
@@ -156,7 +210,7 @@ def _with(ecosystem: str, *regexes: re.Pattern[str]) -> Callable[[str], list[Pac
     ]
 
 
-_PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
+PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
 
 _PARSERS: dict[str, Callable[..., list[Package]]] = {
     "package.json": parse_package_json,
@@ -185,29 +239,34 @@ _LOCKS_OF = {
 _MAX_PARENTS = 64  # a path sent in hosted mode can have a million folders
 
 
-def _lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
-    """Those of the closest folder, from the manifest's up: a workspace shares the root's."""
-    folder, _, base = manifest.rpartition("/")
-    names = _LOCKS_OF.get(base, ())
+def paths_up(rel: str, names: Iterable[str]) -> Iterator[list[str]]:
+    """The path of each name in the folder of rel, then in each folder above it."""
+    folder = rel.rpartition("/")[0]
     for _ in range(_MAX_PARENTS):
-        paths = (f"{folder}/{name}" if folder else name for name in names)
-        if found := [lock for lock in paths if ctx.has_file(lock)]:
-            return found
-        if not (folder and names):
+        yield [f"{folder}/{name}" if folder else name for name in names]
+        if not folder:
             break
         folder = folder.rpartition("/")[0]
+
+
+def lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
+    """Those of the closest folder, from the manifest's up: a workspace shares the root's."""
+    names = _LOCKS_OF.get(manifest.rpartition("/")[2])
+    for paths in paths_up(manifest, names) if names else ():
+        if found := [lock for lock in paths if ctx.has_file(lock)]:
+            return found
     return []
 
 
 _Versions = dict[str, set[str]]  # of each package a lockfile holds
 
 
-def _key(package: Package) -> str:
+def package_key(package: Package) -> str:
     ecosystem, name, _ = package
     return package_name(ecosystem, name)
 
 
-def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
+def manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
     """(path, its packages, or why it cannot be parsed) of each manifest and its lockfiles.
 
     A range every lockfile resolves is left out: the version installed is known. An exact version is
@@ -216,14 +275,14 @@ def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Excepti
     locked: dict[str, _Versions] = {}
     for rel in ctx.files:
         name = Path(rel).name
-        locks = [rel] if name in _LOCK_PARSERS else _lockfiles_of(ctx, rel)
+        locks = [rel] if name in _LOCK_PARSERS else lockfiles_of(ctx, rel)
         for lock in locks:
             if lock in locked:
                 continue
             found = parse_lockfile(ctx, lock)
             locked[lock] = defaultdict(set)
             for package in [] if isinstance(found, Exception) else found:
-                locked[lock][_key(package)].add(package[2])
+                locked[lock][package_key(package)].add(package[2])
             yield lock, found
         parser = _PARSERS.get(name)
         content = ctx.read(rel) if parser else None
@@ -240,7 +299,7 @@ def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Excepti
 
 
 def _resolved(package: Package, is_exact: bool, versions: _Versions) -> bool:
-    key = _key(package)
+    key = package_key(package)
     return key in versions and (not is_exact or package[2] in versions[key])
 
 
@@ -254,12 +313,12 @@ def parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
 def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] | Exception:
     try:
         return list(dict.fromkeys(parser(text)))
-    except _PARSE_ERRORS as exc:
+    except PARSE_ERRORS as exc:
         return exc
 
 
 def manifest_parse(ctx: CheckContext) -> list[Finding]:
-    """Reports the manifests that could not be parsed (the packages feed osv_lookup)."""
+    """Reports the manifests that could not be parsed (the packages feed the lookups)."""
     return [
         make_finding(
             "manifest_parse",
@@ -268,7 +327,7 @@ def manifest_parse(ctx: CheckContext) -> list[Finding]:
             f"cannot parse {Path(rel).name}: {found}"[:200],
             rel,
         )
-        for rel, found in _manifests(ctx)
+        for rel, found in manifests(ctx)
         if isinstance(found, Exception)
     ]
 
@@ -333,9 +392,15 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
         return {key: whole[by_key[key]] for key in keys if by_key[key] in whole}, problem
 
     known = lookup(
-        cache, "osv", list(by_key), fetch, "{left} of {total} packages not checked", errors
+        cache,
+        "osv",
+        list(by_key),
+        fetch,
+        "{left} of {total} packages not checked",
+        errors,
+        lambda ids: isinstance(ids, list),
     )
-    found = {by_key[key]: ids for key, ids in known.items() if isinstance(ids, list)}
+    found = {by_key[key]: ids for key, ids in known.items()}
     for package, ids in partial.items():
         found[package] = [*found.get(package, []), *ids]
     return found
@@ -344,7 +409,7 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
     entries = [
         (rel, package)
-        for rel, found in _manifests(ctx)
+        for rel, found in manifests(ctx)
         if not isinstance(found, Exception)
         for package in found
     ]

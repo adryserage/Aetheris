@@ -154,6 +154,7 @@ def lookup(
     fetch: Fetch,
     without: str,
     errors: list[str],
+    is_valid: Callable[[Any], bool] = lambda value: True,
     is_lasting: Callable[[Any], bool] = lambda answer: True,
     use_expired: bool = True,
 ) -> dict[str, Any]:
@@ -161,9 +162,10 @@ def lookup(
     (unless use_expired is false).
 
     without says what a missing answer means, with {left} and {total}. errors gets the failures
-    and the age of the expired answers. An answer that is not lasting is used but not kept.
+    and the age of the expired answers. The cache is a file anyone can edit: an answer in it that
+    is not valid is asked again.
     """
-    kept = cache.read(kind, keys)
+    kept = {key: e for key, e in cache.read(kind, keys).items() if is_valid(e.value)}
     values = {key: e.value for key, e in kept.items() if 0 <= e.age < FRESH_SECONDS}
     asked = [key for key in keys if key not in values]
     if not asked:

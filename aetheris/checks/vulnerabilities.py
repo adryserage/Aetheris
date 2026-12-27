@@ -8,7 +8,7 @@ is exploited in the next 30 days. Their answers are data to check, like any othe
 import functools
 import re
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
@@ -61,6 +61,37 @@ def get_json(url: str, params: dict[str, str] | None = None, session: Any = requ
 
 
 _FETCH_ERRORS = (requests.RequestException, ValueError, RecursionError)
+
+
+def read_each(
+    keys: list[str], read: Callable[[str, requests.Session], Any]
+) -> tuple[dict[str, Any], str]:
+    """(the answer for each key, asked in parallel, the first failure). Stops when all fail."""
+    found: dict[str, Any] = {}
+    failures: list[str] = []
+    in_a_row = 0
+    lock = threading.Lock()
+
+    with requests.Session() as session:
+
+        def read_one(key: str) -> None:
+            nonlocal in_a_row
+            if in_a_row >= MAX_FAILURES:
+                return
+            try:
+                answer = read(key, session)
+            except _FETCH_ERRORS as exc:
+                with lock:
+                    failures.append(type(exc).__name__)
+                    in_a_row += 1
+            else:
+                with lock:
+                    found[key] = answer
+                    in_a_row = 0
+
+        with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
+            list(pool.map(read_one, keys))
+    return found, failures[0] if failures else ""
 
 
 # --- Versions -------------------------------------------------------------------------------
@@ -189,33 +220,26 @@ def _trim(advisory: object) -> dict[str, Any]:
     }
 
 
+def is_valid(trim: Callable[[Any], Any]) -> Callable[[Any], bool]:
+    """Whether trim accepts a value."""
+
+    def check(value: Any) -> bool:
+        try:
+            trim(value)
+        except ValueError:
+            return False
+        return True
+
+    return check
+
+
 def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
-    found: dict[str, Any] = {}
-    failures: list[str] = []
-    in_a_row = 0
-    lock = threading.Lock()
-
-    with requests.Session() as session:
-
-        def read(advisory: str) -> None:
-            nonlocal in_a_row
-            if in_a_row >= MAX_FAILURES:
-                return
-            try:
-                answer = _trim(get_json(ADVISORY_URL + advisory, session=session))
-            except _FETCH_ERRORS as exc:
-                with lock:
-                    failures.append(type(exc).__name__)
-                    in_a_row += 1
-            else:
-                with lock:
-                    found[advisory] = answer
-                    in_a_row = 0
-
-        with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
-            list(pool.map(read, ids[:MAX_ADVISORIES]))
-    if failures:
-        return found, f"osv_lookup: OSV advisories unreadable ({failures[0]})"
+    found, failure = read_each(
+        ids[:MAX_ADVISORIES],
+        lambda advisory, session: _trim(get_json(ADVISORY_URL + advisory, session=session)),
+    )
+    if failure:
+        return found, f"osv_lookup: OSV advisories unreadable ({failure})"
     if len(ids) > MAX_ADVISORIES:
         return found, f"osv_lookup: only {MAX_ADVISORIES} advisories are read in one run"
     return found, ""
@@ -514,13 +538,9 @@ def known_flaws(
         _read_advisories,
         "{left} of {total} advisories without severity, CVE and fixed version",
         errors,
+        is_valid(_trim),
     )
-    advisories = {}
-    for key, value in raw.items():
-        try:
-            advisories[key] = _trim(value)  # again: the cache is a file anyone can edit
-        except ValueError:
-            pass
+    advisories = {key: _trim(value) for key, value in raw.items()}
     # lookup reports what is missing, and the expired answers it uses.
     current = len(advisories) == len(ids) and len(errors) == problems
     flaws = {

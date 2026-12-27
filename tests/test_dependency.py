@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import CHECKS, dependency, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -19,7 +19,7 @@ from aetheris.server import (
     plan_sent_files,
     run_checks,
 )
-from tests.conftest import write
+from tests.conftest import nothing_to_say, write
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +30,7 @@ def advisories_without_details(monkeypatch):
         vulnerabilities, "get_json", lambda url, **_: {"id": url.rpartition("/")[2]}
     )
     monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
     monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
 
 

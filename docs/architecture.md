@@ -13,8 +13,8 @@ Aetheris has two entry points that serve the same seven tools. In local mode, th
 - `hosted.py`: the Starlette app for hosted mode. It limits the request size and the allowed hosts, then requires a token. See [Hosted mode](hosted.md).
 - `registry.py`: loads the rules of the 10 agents and the playbooks when the package loads.
 - `files.py` and `changes.py`: pick the files to review in local mode (git diff, paths or the whole repository), and refuse a path outside the project.
-- `checks/`: the 15 checks that need no AI. Only two use the network: `osv_lookup` (OSV for the vulnerabilities, then the CISA KEV catalog and the EPSS scores to rank them, in `vulnerabilities.py`) and `unverified_package` (npm, PyPI and pypistats.org, in `packages.py`). `registries.py` finds the private registries, whose packages are never looked up there.
+- `checks/`: the 16 checks that need no AI. Only three use the network. `osv_lookup` asks OSV for the vulnerabilities, then ranks them with the CISA KEV catalog and the EPSS scores (`vulnerabilities.py`). `unverified_package` asks npm, PyPI and pypistats.org about little-known packages (`packages.py`), and `registries.py` finds the private registries, whose packages are never looked up there. `depsdev_lookup` asks deps.dev for deprecated packages and licences (`depsdev.py`), and `development.py` finds the packages that only serve development.
 - `data/`: the popular packages of npm and PyPI, written by `scripts/update_popular_packages.py`.
-- `reachability.py`: for `check_reachability`, asks the same services about one package, and finds its imports and whether it is a direct dependency.
+- `reachability.py`: for `check_reachability`, asks the services of `osv_lookup` about one package, and finds its imports and whether it is a direct dependency.
 - `cache.py`: keeps the answers of these services for 24 hours in the user's cache folder. Hosted mode only keeps the public data, in memory.
 - `synthesis.py`: merges duplicate findings and computes the score from 0 to 100.

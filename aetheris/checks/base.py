@@ -1,10 +1,13 @@
 """Shared plumbing for the deterministic checks."""
 
 import ast
+import os
+import posixpath
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
@@ -24,6 +27,10 @@ from aetheris.files import (
 MAX_PER_FILE_PATTERN = 20
 MAX_LINE_CHARS = 2000
 COMMENT_PREFIXES = ("//", "#", "*", "/*")
+MAX_MATCHING = 50_000  # folder entries and paths looked at by one CheckContext.matching
+MAX_MATCHING_CHARS = 4_000_000  # and the characters of the patterns and paths it builds
+MAX_NAME_CHARS = 255  # no file system holds a longer name
+_WILDCARD = re.compile(r"[*?\[]")
 
 
 @dataclass
@@ -68,6 +75,63 @@ class CheckContext:
         if self.root is None:
             return rel in self._cache
         return is_in_root(self.root, rel) and (self.root / rel).is_file()
+
+    def matching(self, patterns: Iterable[str]) -> set[str] | None:
+        """The files of the project that glob patterns find: `*` and `?`, within one name.
+
+        None when they cannot all be known: the contents were sent, a folder to list or a file
+        found is outside the project, the disk fails, or there is too much to look at, counted
+        in entries (MAX_MATCHING) and in characters (MAX_MATCHING_CHARS) before a path is built.
+        A folder is checked before it is listed, so nothing outside the project is.
+        """
+        found: set[str] = set()
+        seen: set[str] = set()
+        left, chars = MAX_MATCHING, MAX_MATCHING_CHARS
+        try:
+            for pattern in patterns:  # read one by one: they may be built on demand
+                if (chars := chars - len(pattern)) < 0:
+                    return None
+                if pattern in seen:
+                    continue
+                seen.add(pattern)
+                paths = [""]
+                for part in pattern.split("/"):
+                    if len(part) > MAX_NAME_CHARS:
+                        return None
+                    if not _WILDCARD.search(part):
+                        chars -= sum(map(len, paths)) + len(paths) * (len(part) + 1)
+                        if chars < 0:
+                            return None
+                        paths = [posixpath.join(folder, part) for folder in paths]
+                        continue
+                    folders, paths = paths, []
+                    for folder in folders:
+                        if self.root is None or not is_in_root(self.root, folder):
+                            return None
+                        try:
+                            with os.scandir(self.root / folder) as entries:
+                                for entry in entries:
+                                    chars -= len(folder) + len(entry.name) + 1
+                                    if (left := left - 1) < 0 or chars < 0:
+                                        return None
+                                    if fnmatchcase(entry.name, part):
+                                        paths.append(posixpath.join(folder, entry.name))
+                        except (FileNotFoundError, NotADirectoryError):
+                            pass
+                if (left := left - 1 - len(paths)) < 0:
+                    return None
+                for path in paths:
+                    if self.root is None:
+                        if path not in self._cache:
+                            return None
+                    elif not is_in_root(self.root, path):
+                        return None
+                    elif not (self.root / path).is_file():
+                        continue
+                    found.add(path)
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return found
 
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""
@@ -122,6 +186,10 @@ RULE_IDS: dict[str, str | None] = {
     "known_exploited": EXPLOITED_RULE,
     "malicious_package": EXPLOITED_RULE,
     "unverified_package": "DEP-014",
+    "deprecated_package": "DEP-009",
+    "license_conflict": "DEP-015",
+    "unknown_license": "DEP-015",
+    "unchecked_packages": "DEP-011",
     "file_metrics": None,
     "complexity": "CQ-004",
     "nesting": "CQ-005",

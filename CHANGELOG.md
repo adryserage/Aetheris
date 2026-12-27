@@ -14,10 +14,15 @@ and a small change raises the last number of the version, a security fix the mid
 - New tool `check_reachability`: for a vulnerable npm or PyPI package, it gives your assistant the advisory, the places where your project imports the package and what to check, to tell whether the vulnerable function is really used. DEP-001 is lowered only on that proof, and never for a vulnerability in CISA KEV (#141).
 - The `dependency` agent reports the direct dependencies that do not exist on npm or PyPI, those whose name is one letter away from a popular package while they are new or little used, and those that nobody uses yet: AI assistants invent such names and attackers register them (`unverified_package`, new rule DEP-014). It leaves out workspaces, folders, Git addresses and private registries, and does not run in hosted mode (#142).
 - `run_checks` takes `base`, the git revision of the review, so that only the packages added since are checked. `plan_review` gives it in `next_steps` (#142).
+- The `dependency` agent reports the npm and PyPI packages their registry marks as deprecated or archived, with the reason given (`deprecated_package`, DEP-009) (#149).
+- It also reports a GPL or AGPL package in a project under a permissive or proprietary licence, and lists the missing or non-standard licences as `info` (`license_conflict` and `unknown_license`, new rule DEP-015). Development dependencies are left out (#149).
+- The packages that could not be checked for this, such as Dart ones, are listed (`unchecked_packages`, DEP-011) (#149).
 
 ### 🔄 Changed
 
 - The `dependency` agent calls four more services, only for packages outside the list of popular ones that ships with Aetheris: the npm and PyPI registries, the npm downloads API and pypistats.org. They get package names, never those of a private registry. To know these, the agent reads the npm, Yarn, pnpm, Bun, pip, uv and PDM settings of your machine (#142).
+- The exact versions in the Poetry tables of `pyproject.toml` are looked up too, for vulnerabilities as well (#149).
+- The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
 
 ## [7.1.0] - 2026-12-27
 

@@ -92,7 +92,7 @@ def registry(repo, monkeypatch):
     fake = Registry()
     monkeypatch.setattr(requests.Session, "request", lambda self, *a, **k: fake.request(*a, **k))
     monkeypatch.setattr(packages, "_today", lambda: packages.date.fromisoformat(TODAY))
-    for check in ("manifest_parse", "osv_lookup"):
+    for check in ("manifest_parse", "osv_lookup", "depsdev_lookup"):
         monkeypatch.setitem(CHECKS["dependency"], check, lambda ctx: [])
     return fake
 

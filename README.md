@@ -11,7 +11,7 @@ Code review rules and reproducible checks for your AI coding assistant, served o
 Ask Claude Code, Cursor or any MCP client to review a change, and it can call Aetheris for two kinds of help:
 
 - Review rules from 10 agents: security, architecture, code quality, metrics, dependencies, type safety, performance, API contracts, data privacy, and QA synthesis, which merges the findings of the others into one report. Each rule says what to look for and how severe it is.
-- Checks that need no AI: secret scanning, known vulnerabilities in your dependencies (from the [OSV](https://osv.dev) database), packages that do not exist or imitate a popular one, file metrics, duplicated code and circular imports. They also find API routes that nothing calls, calls to routes that do not exist, and code patterns for security, typing, performance and personal data. They return the same result every time.
+- Checks that need no AI: secret scanning, known vulnerabilities in your dependencies (from the [OSV](https://osv.dev) database), packages that do not exist or imitate a popular one, deprecated packages and licence conflicts (from [deps.dev](https://deps.dev)), file metrics, duplicated code and circular imports. They also find API routes that nothing calls, calls to routes that do not exist, and code patterns for security, typing, performance and personal data. They return the same result every time.
 
 Your assistant chooses which tools to call, reads your code and writes the review. Aetheris never calls a language model.
 
@@ -73,16 +73,16 @@ Aetheris exposes seven tools. Together they form the review flow your assistant 
 | `list_agents` | The 10 agents (security, architecture, code quality, metrics, dependency, QA synthesis, type safety, performance, API contract, data privacy) and the preset agent sets, such as a security audit |
 | `plan_review` | The files to review in priority order (your git diff, given paths, or the whole repository), the languages found, and the agents to run, each with its reason |
 | `get_rules` | One agent's review rules, optionally for one language, and the schema of a finding |
-| `run_checks` | Findings from one agent's checks: secrets, hidden git repositories, known vulnerabilities (OSV, ranked with CISA KEV and EPSS), invented or misspelled packages, metrics, circular imports, and security, typing, performance, API or personal data patterns |
+| `run_checks` | Findings from one agent's checks: secrets, hidden git repositories, known vulnerabilities (OSV, ranked with CISA KEV and EPSS), invented or misspelled packages, deprecated packages and licence conflicts (deps.dev), metrics, circular imports, and security, typing, performance, API or personal data patterns |
 | `check_reachability` | For one vulnerable npm or PyPI package: its advisories, the places where your project imports it, and what your assistant must check to tell whether the vulnerable function is really used |
 | `get_playbook` | A review method to follow, such as a differential review of a diff or a false-positive check, adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills). `plan_review` and `get_rules` say which ones apply |
 | `synthesize_report` | One report from all findings: duplicates merged, sorted by severity, counted, and scored from 0 to 100 |
 
-The 10 agents hold 155 rules, stored as YAML files in [`aetheris/rules/`](https://github.com/adryserage/aetheris/tree/main/aetheris/rules).
+The 10 agents hold 156 rules, stored as YAML files in [`aetheris/rules/`](https://github.com/adryserage/aetheris/tree/main/aetheris/rules).
 
 ## What leaves your machine
 
-In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent (`run_checks` with `agent="dependency"`) and of `check_reachability`. `osv_lookup` and `check_reachability` send package names and versions to the OSV API and CVE ids to the EPSS API, and download the CISA KEV catalog. The `unverified_package` check of the agent sends the names of little-known packages to the npm and PyPI registries and their download counters, never those of your private registries; to know them, it reads the npm, pip, uv and PDM settings of your machine. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
+In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent (`run_checks` with `agent="dependency"`) and of `check_reachability`. `osv_lookup` and `check_reachability` send package names and versions to the OSV API and CVE ids to the EPSS API, and download the CISA KEV catalog. `depsdev_lookup` sends the names and versions of the npm and PyPI packages to the deps.dev API. The `unverified_package` check of the agent sends the names of little-known packages to the npm and PyPI registries and their download counters, never those of your private registries; to know them, it reads the npm, pip, uv and PDM settings of your machine. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
 
 ## Contributing
 
@@ -103,6 +103,8 @@ uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
 Apache License 2.0. See [LICENSE](https://github.com/adryserage/aetheris/blob/main/LICENSE) and [NOTICE](https://github.com/adryserage/aetheris/blob/main/NOTICE).
 
 The playbooks in [`aetheris/playbooks/trailofbits/`](https://github.com/adryserage/aetheris/tree/main/aetheris/playbooks/trailofbits) are adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each file names its author, its source and what was changed.
+
+The data on deprecated packages and licences comes from [deps.dev](https://deps.dev), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Downloads
 

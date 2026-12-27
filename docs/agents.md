@@ -10,7 +10,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `unverified_package` | 1 |
+| [`dependency`](rules/dependency.md) | 15 | `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | none | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -33,6 +33,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `dependency` / `unverified_package` | `unverified_package` (DEP-014): a direct dependency of `package.json`, `pyproject.toml` or `requirements.txt` that does not exist on npm or PyPI (`high`), whose name is one letter away from a popular package while it is new or little used (`high`), or that is only new or almost unused (`low`) |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`): a package its registry marks as deprecated or archived, with the reason given. `license_conflict` (DEP-015, `medium` or `info`): a package under the GPL or AGPL. `unknown_license` (DEP-015, `info`): no licence, a non-standard one, or several without saying how they combine. `unchecked_packages` (DEP-011, `info`): the packages deps.dev does not cover or does not know |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -49,7 +50,7 @@ Some checks only see the files you pass. `circular_imports` and `orphan_endpoint
 
 `osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, every lockfile you review, and those of the closest folder that has one, from the folder of the manifest up: `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` or `pdm.lock`, up to 32 MiB. Every package of the lockfile is looked up in its installed version, indirect dependencies included, and the finding names the lockfile. In hosted mode, send the lockfile with the manifest. Lockfiles are read since version 7.0.0: earlier versions only look up what the manifest declares.
 
-A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
+A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`, or `requests = "2.19.0"` in the tables of Poetry. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
 
 Each vulnerable package gives one finding. Its severity is the highest of its advisories, and an advisory without one, or that could not be read, counts as `high`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
 
@@ -70,6 +71,23 @@ EPSS is the probability that a CVE is exploited in the next 30 days. The 10% thr
 | `low` | Less than 30 days old and fewer than 100,000 downloads last month, or fewer than 50 downloads whatever its age |
 
 These limits were chosen on December 27, 2026, on about forty manifests of well-known projects. The finding gives the age, the downloads and the popular name. Workspaces, folders, Git addresses and packages of a private registry are left out, and their names are not sent. When a private registry replaces the public one, or when `.npmrc` holds a token for npmjs.org, `errors` gives the number of names that were not checked. A registry that does not answer goes to `errors` too: it never makes a finding. When the downloads service fails, an existing package cannot be judged: only a missing package is reported, and `errors` gives the number of packages whose downloads are unknown. When the service answers but has no count for a package, its age is still judged: less than 30 days old, it is reported, `low`, or `high` if its name is one letter away from a popular one. A manifest of the project that cannot be read stops the lookups of its ecosystem, since it can hold the name of a workspace. The check does not run in hosted mode, which cannot see your registry settings. It leaves out indirect dependencies and Dart.
+
+`depsdev_lookup` needs network access too. It asks [deps.dev](https://deps.dev) about the npm and PyPI packages that `osv_lookup` finds, so a range that `osv_lookup` skips is not checked either. deps.dev does not cover Pub: Dart packages are never sent, and `unchecked_packages` names them. It also names the packages deps.dev does not know, such as private ones. A finding covers all the versions of a package in a file. deps.dev data is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Deprecated means that the registry says so. An old release date proves nothing and is not reported. Each deprecated package counts in the score as a `medium` finding, and old projects have many: 93 of the 1,000 packages measured below.
+
+The licence of a package is compared with the one your project declares: the first `package.json` or `pyproject.toml` that has one, from the folder of the file up. A conflict is not legal advice: it depends on how you use and distribute the package.
+
+| Your project | A package under the GPL or AGPL |
+| --- | --- |
+| Permissive (MIT, BSD, Apache...) or proprietary (`UNLICENSED`, `Proprietary`) | `medium` |
+| Weak copyleft (MPL, LGPL, EPL...) | `info` |
+| No licence, or one that is not recognized, such as `SEE LICENSE IN` | `info` |
+| GPL or AGPL | Not reported. The versions of these licences are not compared |
+
+`MIT OR GPL-3.0` is not reported, because you can choose MIT, and neither are the LGPL nor a GPL with an exception, such as Classpath. Development dependencies are not reported for their licence, but a package is only left out when the files prove that nothing else needs it. Two limits: a `poetry.lock` with neither `groups` nor `category` does not say which packages serve development, so they all count as installed. Version 1 of `yarn.lock` does not list the workspaces: Aetheris finds them from the patterns of the `package.json` next to it. When it cannot find them all (a `**` pattern, or `packages/*` in hosted mode), every package of that lockfile counts as installed.
+
+Aetheris uses the stable `v3` API, one request per package. On December 27, 2026, 1,000 npm packages took 5.8 seconds with 16 requests at a time, against 3.0 seconds with the batches of `v3alpha`, which can change without notice.
 
 ## Which playbooks apply
 
