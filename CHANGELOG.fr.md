@@ -11,6 +11,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### ✨ Ajouts
 
+- Nouvel outil `check_reachability` : pour un paquet npm ou PyPI vulnérable, il donne à votre assistant l'avis, les endroits où votre projet importe le paquet et ce qu'il faut vérifier, pour dire si la fonction vulnérable est vraiment utilisée. DEP-001 ne baisse que sur cette preuve, et jamais pour une vulnérabilité du catalogue KEV de la CISA (#141).
 - L'agent `dependency` signale les dépendances directes qui n'existent pas sur npm ou PyPI, celles dont le nom est à une lettre d'un paquet populaire alors qu'elles sont récentes ou peu utilisées, et celles que personne n'utilise encore : les assistants IA inventent de tels noms et des attaquants les enregistrent (`unverified_package`, nouvelle règle DEP-014). Il écarte les workspaces, les dossiers, les adresses Git et les registres privés, et ne tourne pas en mode hébergé (#142).
 - `run_checks` accepte `base`, la révision git de la revue, pour ne vérifier que les paquets ajoutés depuis. `plan_review` la donne dans `next_steps` (#142).
 

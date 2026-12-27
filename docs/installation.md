@@ -108,7 +108,7 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 
 ## Check that it works
 
-Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a terminal. The server exposes six tools, described in [Tools](tools.md).
+Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a terminal. The server exposes seven tools, described in [Tools](tools.md).
 
 ## Common problems
 

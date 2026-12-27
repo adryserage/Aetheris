@@ -92,7 +92,7 @@ t:
     other: Any MCP client
     other_text: Run this command as a stdio server.
     hosted: Share one instance with a team
-    hosted_text: The same six tools over HTTP, with a token or OAuth. The hosted server reads no disk and stores nothing.
+    hosted_text: The same seven tools over HTTP, with a token or OAuth. The hosted server reads no disk and stores nothing.
     hosted_link: Hosted mode
   limits:
     title: What it does not do
@@ -111,7 +111,7 @@ The documentation is in English and in French. The 155 rules stay in English, as
 | Page | What it covers |
 | --- | --- |
 | [Installation](installation.md) | Automatic and manual setup, project folder, running `main` or a checkout, common problems |
-| [Review flow](review-flow.md) | The six tools in order, on a real example |
+| [Review flow](review-flow.md) | The tools in order, on a real example |
 | [Tools](tools.md) | Arguments, defaults, results and limits of each tool |
 | [Agents](agents.md) | The 10 agents, their checks, the presets and the languages |
 | [Rules](rules/index.md) | The full text of every rule |

@@ -108,7 +108,7 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 
 ## Vérifier que tout marche
 
-Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose six outils, décrits dans [Outils](tools.md).
+Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose sept outils, décrits dans [Outils](tools.md).
 
 ## Problèmes courants
 

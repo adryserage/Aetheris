@@ -1,4 +1,4 @@
-"""MCP server. Six tools that drive a code review; no AI API is ever called.
+"""MCP server. Seven tools that drive a code review; no AI API is ever called.
 
 Local mode (stdio) reads the project on disk. Hosted mode (aetheris.hosted, over HTTP) never
 touches a disk: the assistant sends the contents of the files to check.
@@ -15,6 +15,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
+from pathlib import Path
 from typing import Any, Literal
 
 import anyio
@@ -43,6 +44,7 @@ from aetheris.files import (
     review_root,
     select_files,
 )
+from aetheris.reachability import MAX_SEARCHED_FILES, Ecosystem, Project, check_package
 from aetheris.synthesis import synthesize
 
 MAX_FINDINGS = 200
@@ -54,13 +56,17 @@ _STEPS = (
     "For each agent listed: 1) call get_rules(agent) and read the rules; 2) call {run} to get "
     "deterministic findings; 3) read the listed files and judge "
     "them against the rules, adding your own findings (source='assistant', same schema as "
-    "the Finding schema returned by get_rules). Finish with synthesize_report(findings) on all "
-    "findings together, and report its score and top findings. Review qa_synthesis last. "
+    "the Finding schema returned by get_rules). For each DEP-001 finding, call {reach} before you "
+    "lower its severity: it lists the imports of the package and says what to check. "
+    "Finish with synthesize_report(findings) on all findings together, and report its score and top findings. Review qa_synthesis last. "
     "When an agent lists playbooks, read each one with get_playbook(id) before judging, and "
     "keep its attribution if you reproduce it."
 )
 _WITH_LOCKFILES = " (for dependency, add the lockfiles to the paths)"
-NEXT_STEPS = _STEPS.format(run="run_checks(agent, paths)" + _WITH_LOCKFILES)
+_REACH = "check_reachability(package, version, ecosystem{root}), with base too for a diff review,"
+NEXT_STEPS = _STEPS.format(
+    run="run_checks(agent, paths)" + _WITH_LOCKFILES, reach=_REACH.format(root="")
+)
 HOSTED_NEXT_STEPS = (
     "This Aetheris server cannot see your files: you send their contents. "
     + _STEPS.format(
@@ -69,7 +75,11 @@ HOSTED_NEXT_STEPS = (
             f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call, and "
             f"{MAX_BODY_BYTES // 2**20} MiB in all; split larger reviews into several calls; for "
             "dependency, send the lockfile too when it is within the limit)"
-        )
+        ),
+        reach=(
+            "check_reachability(package, version, ecosystem, files) with every file that names the "
+            "package, its manifest and its lockfile"
+        ),
     )
 )
 
@@ -203,6 +213,17 @@ def _plan(
     }
 
 
+def _changed(top: Path, base: str) -> list[str]:
+    """The files a diff review looks at.
+
+    The user did not name them. Skipped: a changed link that leaves the project, and folders (a
+    submodule, a repository inside this one, a link), whose files did not change.
+    """
+    return [
+        f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
+    ]
+
+
 def plan_review(
     scope: Literal["diff", "paths", "repo"] = "diff",
     paths: list[str] | None = None,
@@ -219,12 +240,7 @@ def plan_review(
     """
     top = review_root(root)
     if scope == "diff":
-        # The user did not name these files. Skipped: a changed link that leaves the project, and
-        # folders (a submodule, a repository inside this one, a link), whose files did not change.
-        changed = [
-            f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
-        ]
-        selection = select_files(top, changed)
+        selection = select_files(top, _changed(top, base))
     elif scope == "paths":
         if not paths:
             raise ValueError("scope 'paths' needs a non-empty paths list")
@@ -249,7 +265,8 @@ def plan_review(
             + (f", base={base!r}" if scope == "diff" else "")
             + (f", root={str(top)!r}" if root is not None else "")
             + ")"
-            + _WITH_LOCKFILES
+            + _WITH_LOCKFILES,
+            reach=_REACH.format(root="" if root is None else f", root={str(top)!r}"),
         ),
     }
 
@@ -391,6 +408,17 @@ def run_checks(
     return _run(agent, CheckContext(root=top, files=files, base=base), selection.truncated)
 
 
+def _log_call(call: str, files: list[SentFile], started: float) -> None:
+    """Never a path, a content or a package."""
+    log.info(
+        "%s files=%d bytes=%d duration_ms=%d",
+        call,
+        len(files),
+        sum(len(f.content.encode("utf-8")) for f in files),
+        (time.monotonic() - started) * 1000,
+    )
+
+
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:
     """Run the deterministic checks of one agent on the files you send (path and full content).
 
@@ -400,13 +428,63 @@ def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:
     started = time.monotonic()
     ctx = CheckContext.from_contents((f.path, f.content) for f in files)
     result = _run(agent, ctx, truncated=False)
-    log.info(
-        "run_checks agent=%s files=%d bytes=%d duration_ms=%d",
-        agent,
-        len(files),
-        sum(len(f.content.encode("utf-8")) for f in files),
-        (time.monotonic() - started) * 1000,
+    _log_call(f"run_checks agent={agent}", files, started)
+    return result
+
+
+def check_reachability(
+    package: str,
+    version: str,
+    ecosystem: Ecosystem,
+    import_names: list[str] | None = None,
+    base: str | None = None,
+    root: str | None = None,
+) -> dict[str, Any]:
+    """Gather what you need to judge whether the vulnerable function of a package is used.
+
+    Returns the advisories, the places where the project imports the package, and the verdicts
+    allowed. You read the code and give the verdict, as to_check says. ecosystem: that of the file
+    of the finding. import_names: other names the package is imported under. base: git revision of
+    a diff review, whose files then come first. root: top folder of a git worktree of this project.
+    """
+    top = review_root(root)
+    paths, changed = ["."], None
+    if base is not None:
+        first = _changed(top, base)
+        changed = set(select_files(top, first, MAX_SEARCHED_FILES).files)
+        paths = [*first, "."]
+    selection = select_files(top, paths, MAX_SEARCHED_FILES)
+    project = Project(
+        ctx=CheckContext(root=top, files=selection.files),
+        lockfiles=selection.lockfiles,
+        read=functools.partial(read_text, top),
+        changed=changed,
+        truncated=selection.truncated,
     )
+    return check_package((ecosystem, package, version), import_names, project)
+
+
+def check_sent_reachability(
+    package: str,
+    version: str,
+    ecosystem: Ecosystem,
+    files: list[SentFile],
+    import_names: list[str] | None = None,
+) -> dict[str, Any]:
+    """Gather what you need to judge whether the vulnerable function of a package is used.
+
+    Send every file that names the package, with its manifest and its lockfile (path and full
+    content). Returns the advisories, the places where these files import the package, and the
+    verdicts allowed. You read the code and give the verdict, as to_check says. ecosystem: that of
+    the file of the finding. import_names: other names the package is imported under.
+    """
+    _within_limit(files)
+    started = time.monotonic()
+    ctx = CheckContext.from_contents((f.path, f.content) for f in files)
+    locks = [f for f in ctx.files if is_lockfile(f)]
+    project = Project(ctx=ctx, lockfiles=locks, read=ctx.read, hosted=True)
+    result = check_package((ecosystem, package, version), import_names, project)
+    _log_call("check_reachability", files, started)
     return result
 
 
@@ -441,7 +519,15 @@ def build_server(hosted: bool = False) -> MCPServer:
     """Local mode reads the project on disk; hosted mode only sees the contents it is sent."""
     if not hosted:
         mcp = MCPServer("aetheris", instructions=NEXT_STEPS, version=__version__)
-        tools = (list_agents, plan_review, get_rules, get_playbook, run_checks, synthesize_report)
+        tools = (
+            list_agents,
+            plan_review,
+            get_rules,
+            get_playbook,
+            run_checks,
+            check_reachability,
+            synthesize_report,
+        )
         for tool in tools:
             mcp.tool(structured_output=False)(_compact(tool))
         return mcp
@@ -452,6 +538,7 @@ def build_server(hosted: bool = False) -> MCPServer:
         ("get_rules", get_rules),
         ("get_playbook", get_playbook),
         ("run_checks", check_sent_files),
+        ("check_reachability", check_sent_reachability),
         ("synthesize_report", synthesize_report),
     )
     for name, fn in hosted_tools:

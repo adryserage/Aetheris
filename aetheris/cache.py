@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 
 FRESH_SECONDS = 24 * 3600
 KEPT_SECONDS = 30 * 24 * 3600  # an expired answer is still used when the network fails
-FILE_NAME = "lookups-1.sqlite3"  # another number when what is stored changes
+FILE_NAME = "lookups-2.sqlite3"  # another number when what is stored changes
 LOCK_SECONDS = 2
 _KEYS_PER_QUERY = 500
 FOLDER_VARIABLE = "AETHERIS_CACHE_DIR"

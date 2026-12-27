@@ -14,7 +14,7 @@ Checks declared third-party packages for known vulnerabilities through OSV, CISA
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Lower it to low only when the vulnerable function is clearly unused, and say why. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
+Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Before you lower it, call check_reachability for the package. Lower it to low only on a `not_reachable` verdict proven by a file and a line, say so in the message, and keep the finding. Never lower a vulnerability in CISA KEV. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
 
 ## DEP-002: Vulnerable version with no fix available
 

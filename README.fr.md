@@ -64,7 +64,7 @@ Demandez ensuite à votre assistant, par exemple, « relis mes changements index
 
 ## Outils
 
-Aetheris expose six outils. Ensemble, ils forment le déroulé de revue que suit votre assistant.
+Aetheris expose sept outils. Ensemble, ils forment le déroulé de revue que suit votre assistant.
 
 ![Déroulé d'une revue : plan_review, puis get_rules, get_playbook et run_checks pour chaque agent, puis synthesize_report](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/review-flow.fr.svg)
 
@@ -74,6 +74,7 @@ Aetheris expose six outils. Ensemble, ils forment le déroulé de revue que suit
 | `plan_review` | Les fichiers à relire par ordre de priorité (votre diff git, des chemins donnés ou tout le dépôt), les langages trouvés, et les agents à lancer, chacun avec sa raison |
 | `get_rules` | Les règles de revue d'un agent, au besoin pour un langage, et le schéma d'un résultat |
 | `run_checks` | Les résultats des vérifications d'un agent : secrets, dépôts git cachés, vulnérabilités connues (OSV, classées avec CISA KEV et EPSS), paquets inventés ou mal orthographiés, métriques, imports circulaires, et motifs de sécurité, de typage, de performance, d'API ou de données personnelles |
+| `check_reachability` | Pour un paquet npm ou PyPI vulnérable : ses avis, les endroits où votre projet l'importe, et ce que votre assistant doit vérifier pour dire si la fonction vulnérable est vraiment utilisée |
 | `get_playbook` | Une méthode de revue à suivre, comme la revue différentielle d'un diff ou la vérification des faux positifs, adaptée des [Trail of Bits Skills](https://github.com/trailofbits/skills). `plan_review` et `get_rules` disent lesquelles s'appliquent |
 | `synthesize_report` | Un rapport unique à partir de tous les résultats : doublons fusionnés, tri par gravité, comptes et score de 0 à 100 |
 
@@ -81,7 +82,7 @@ Les 10 agents portent 155 règles, rangées en fichiers YAML dans [`aetheris/rul
 
 ## Ce qui quitte votre machine
 
-En mode local, Aetheris lit les fichiers de votre dossier de projet (ou d'un de ses worktrees git) et n'envoie rien à aucun fournisseur d'IA. Les seuls appels réseau sont ceux de l'agent des dépendances (`run_checks` avec `agent="dependency"`). Sa vérification `osv_lookup` envoie des noms de paquets et des versions à l'API d'OSV, des identifiants CVE à l'API EPSS, et télécharge le catalogue KEV de la CISA. Sa vérification `unverified_package` envoie le nom des paquets peu connus aux registres npm et PyPI et à leurs compteurs de téléchargements, jamais ceux de vos registres privés ; pour les connaître, elle lit les réglages npm, pip et uv de votre machine. Les réponses sont gardées 24 heures sur votre machine : voir [Sécurité](https://adryserage.github.io/Aetheris/fr/security/). Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
+En mode local, Aetheris lit les fichiers de votre dossier de projet (ou d'un de ses worktrees git) et n'envoie rien à aucun fournisseur d'IA. Les seuls appels réseau sont ceux de l'agent des dépendances (`run_checks` avec `agent="dependency"`) et de `check_reachability`. `osv_lookup` et `check_reachability` envoient des noms de paquets et des versions à l'API d'OSV, des identifiants CVE à l'API EPSS, et téléchargent le catalogue KEV de la CISA. La vérification `unverified_package` de l'agent envoie le nom des paquets peu connus aux registres npm et PyPI et à leurs compteurs de téléchargements, jamais ceux de vos registres privés ; pour les connaître, elle lit les réglages npm, pip et uv de votre machine. Les réponses sont gardées 24 heures sur votre machine : voir [Sécurité](https://adryserage.github.io/Aetheris/fr/security/). Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
 
 ## Contribuer
 
