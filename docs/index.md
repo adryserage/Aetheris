@@ -13,14 +13,14 @@ t:
     ring: A ring of 153 ticks, one per review rule, in ten arcs, one per agent, around the file under review.
   plan:
     title: It starts with what you changed
-    text: You ask for a review. Your assistant calls `plan_review`, which reads the git diff and picks the agents that fit it, each with its reason. Here, nine of the ten. No route changed, so the API contract agent stays out.
+    text: "You ask for a review. Your assistant calls `plan_review`, which reads the git diff and picks the agents that fit it, each with its reason. Here it picks nine of the ten: no route changed, so the API contract agent stays out."
     said: Review my changes with Aetheris.
   rules:
     title: Each agent brings its rules
-    text: "`get_rules` says what to look for, how severe it is and, just as useful, what is fine and must not be reported. Your assistant reads your code against that text instead of its own habits."
+    text: "`get_rules` says what to look for, how severe it is, and what is fine and must not be reported. Your assistant reads your code against that text."
   checks:
     title: The mechanical part needs no AI
-    text: "`run_checks` runs plain code. Same files, same findings, every time."
+    text: "`run_checks` runs plain code. The same files always give the same findings."
     findings:
       - {rule: SEC-005, severity: critical, text: AWS access key in the source}
       - {rule: SEC-006, severity: medium, text: Password hashed with MD5}
@@ -28,7 +28,7 @@ t:
       - {rule: DEP-001, severity: high, text: "requests 2.19.0 has 10 known vulnerabilities"}
   report:
     title: One report, one score
-    text: "`synthesize_report` merges duplicates, sorts by severity and scores the change. One critical finding costs 15 points, two high ones 16, one medium 3. The change is at 66."
+    text: "`synthesize_report` merges duplicates, sorts by severity and scores the change. One critical finding costs 15 points, two high ones 16, one medium 3, which leaves this change at 66."
     outro: This is a real run on a small file, from the package you install. The findings your assistant adds by reading the code count in the same way.
   agents:
     title: Ten agents, 153 rules
@@ -105,7 +105,7 @@ t:
   footer: Open source under the Apache License 2.0
 ---
 
-Everything Aetheris does is written down here, in English and in French. The rule texts stay in English, as your assistant receives them. The 153 rules come from the same files the server reads.
+The documentation is in English and in French. The 153 rules stay in English, as your assistant receives them, and come from the same files the server reads.
 
 | Page | What it covers |
 | --- | --- |

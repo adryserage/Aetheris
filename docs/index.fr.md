@@ -13,14 +13,14 @@ t:
     ring: Un anneau de 153 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
   plan:
     title: Tout part de ce que vous avez changé
-    text: Vous demandez une revue. Votre assistant appelle `plan_review`, qui lit le diff git et choisit les agents utiles, chacun avec sa raison. Ici, neuf sur dix. Aucune route n'a changé, donc l'agent des contrats d'API reste à l'écart.
+    text: "Vous demandez une revue. Votre assistant appelle `plan_review`, qui lit le diff git et choisit les agents utiles, chacun avec sa raison. Ici, il en choisit neuf sur dix : aucune route n'a changé, donc l'agent des contrats d'API reste à l'écart."
     said: Relis mes changements avec Aetheris.
   rules:
     title: Chaque agent apporte ses règles
-    text: "`get_rules` dit quoi chercher, quelle est la gravité et, tout aussi utile, ce qui est correct et ne doit pas être signalé. Votre assistant lit votre code d'après ce texte, pas d'après ses habitudes."
+    text: "`get_rules` dit quoi chercher, quelle est la gravité, et ce qui est correct et ne doit pas être signalé. Votre assistant lit votre code d'après ce texte."
   checks:
     title: La part mécanique se passe d'IA
-    text: "`run_checks` exécute du code ordinaire. Mêmes fichiers, mêmes constats, à chaque fois."
+    text: "`run_checks` exécute du code ordinaire. Les mêmes fichiers donnent toujours les mêmes constats."
     findings:
       - {rule: SEC-005, severity: critical, text: Clé d'accès AWS dans le code}
       - {rule: SEC-006, severity: medium, text: Mot de passe haché en MD5}
@@ -28,7 +28,7 @@ t:
       - {rule: DEP-001, severity: high, text: "requests 2.19.0 a 10 vulnérabilités connues"}
   report:
     title: Un seul rapport, une seule note
-    text: "`synthesize_report` fusionne les doublons, trie par gravité et note le changement. Un constat critique coûte 15 points, deux élevés 16, un moyen 3. Le changement obtient 66."
+    text: "`synthesize_report` fusionne les doublons, trie par gravité et note le changement. Un constat critique coûte 15 points, deux élevés 16, un moyen 3, ce qui laisse ce changement à 66."
     outro: C'est une vraie exécution sur un petit fichier, avec le paquet que vous installez. Les constats que votre assistant ajoute en lisant le code comptent de la même façon.
   agents:
     title: Dix agents, 153 règles
@@ -105,7 +105,7 @@ t:
   footer: Logiciel libre sous licence Apache 2.0
 ---
 
-Tout ce que fait Aetheris est écrit ici, en anglais et en français. Le texte des règles reste en anglais, tel que votre assistant le reçoit. Les 153 règles viennent des fichiers que lit le serveur.
+La documentation est en anglais et en français. Les 153 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
 
 | Page | Contenu |
 | --- | --- |

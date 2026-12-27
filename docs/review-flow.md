@@ -15,7 +15,7 @@ plan_review -> get_rules / get_playbook -> run_checks -> synthesize_report
 
 ## Example
 
-The example below uses a small git repository with one modified file, `src/app.py`, that hard-codes an AWS access key, hashes passwords with MD5 and builds an SQL query by concatenation. The results come from running the server on that repository, shortened for reading.
+The example uses a small git repository with one modified file, `src/app.py`, that hard-codes an AWS access key, hashes passwords with MD5 and builds an SQL query by concatenation. The results come from running the server on that repository, shortened for reading.
 
 ### 1. Plan the review
 

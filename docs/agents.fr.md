@@ -50,7 +50,7 @@ Un paquet absent de tout fichier de verrouillage est cherché tel que le manifes
 
 ## Quels playbooks s'appliquent
 
-Un playbook est une méthode de revue qu'un agent peut suivre. `get_rules` liste les playbooks d'un agent. `plan_review` va plus loin et dit lesquels conviennent à la revue en cours.
+Un playbook est une méthode de revue qu'un agent peut suivre. `get_rules` liste les playbooks d'un agent. `plan_review` dit lesquels conviennent à la revue en cours.
 
 | Agent | Playbooks |
 | --- | --- |
