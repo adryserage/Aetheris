@@ -1,0 +1,498 @@
+"""What is known about the vulnerabilities OSV finds, and which one to fix first.
+
+Three public sources: the advisories of OSV (severity, CVE, fixed version), the CISA catalog of
+the vulnerabilities used in attacks (KEV), and the FIRST scores (EPSS), the probability that a CVE
+is exploited in the next 30 days. Their answers are data to check, like any other input.
+"""
+
+import functools
+import re
+import threading
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any
+
+import requests
+
+from aetheris.cache import Cache, lookup
+from aetheris.domain import EPSS_FIX_NOW, Severity, severity_rank
+
+ADVISORY_URL = "https://api.osv.dev/v1/vulns/"
+KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+EPSS_URL = "https://api.first.org/data/v1/epss"
+TIMEOUT_SECONDS = 15
+PARALLEL_REQUESTS = 16
+MAX_ADVISORIES = 1000
+MAX_FAILURES = 5  # in a row: the service is then considered down, and not asked again
+# The most FIRST puts in a page. It also keeps the list of CVEs under 2,000 characters: past that,
+# the API answers 200 with no score at all.
+EPSS_BATCH = 100
+MAX_SHOWN = 5
+
+Package = tuple[str, str, str]  # (ecosystem, name, version)
+
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,60}")
+_CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SEVERITIES: dict[str, Severity] = {
+    "CRITICAL": "critical",
+    "HIGH": "high",
+    "MODERATE": "medium",
+    "MEDIUM": "medium",
+    "LOW": "low",
+}
+
+
+def package_name(ecosystem: str, name: str) -> str:
+    """The name, written one way: PyPI takes `Foo_Bar` and `foo-bar` for the same package."""
+    return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "PyPI" else name
+
+
+def get_json(url: str, params: dict[str, str] | None = None, session: Any = requests) -> Any:
+    response = session.get(url, params=params, timeout=TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return response.json()
+
+
+_FETCH_ERRORS = (requests.RequestException, ValueError, RecursionError)
+
+
+# --- Versions -------------------------------------------------------------------------------
+
+_VERSION = re.compile(r"v?(?:(\d{1,9})!)?(\d{1,18}(?:\.\d{1,18})*)([\w.\-]*)(?:\+[\w.\-]*)?")
+_VersionKey = tuple[Any, ...]
+
+
+@functools.lru_cache(maxsize=20_000)
+def version_key(version: str) -> _VersionKey | None:
+    """Orders the versions of npm, Pub and PyPI, pre-releases included. None: not a version."""
+    match = _VERSION.fullmatch(version.strip()) if len(version) <= 100 else None
+    if match is None:
+        return None
+    release = [int(part) for part in match[2].split(".")]
+    while release and not release[-1]:
+        release.pop()
+    # 1.0.dev1 < 1.0a1 < 1.0rc1 < 1.0 < 1.0.post1, and in npm 1.0.0-1 < 1.0.0-beta < 1.0.0
+    words = re.findall(r"\d{1,18}|[a-z]+", match[3].lower())
+    stage = 1 if not words else 2 if words[0] == "post" else 0
+    rest = [
+        (0, int(word), "") if word.isdecimal() else (0, -1, "") if word == "dev" else (1, 0, word)
+        for word in words
+    ]
+    return (int(match[1] or 0), tuple(release), stage, tuple(rest))
+
+
+Events = list[tuple[_VersionKey, str, str]]  # (order, kind, version) of a range, in order
+_ORDER = {"fixed": 0, "introduced": 1, "last_affected": 2}  # at the same version
+
+
+def _status(ranges: list[Events], version: _VersionKey) -> tuple[bool, str | None]:
+    """(whether a range holds the version, the first version that fixes it)."""
+    affected, fixes = False, []
+    for events in ranges:
+        inside = False
+        for key, kind, text in events:
+            if key > version or (key == version and kind == "last_affected"):
+                if inside and kind == "fixed":
+                    fixes.append((key, text))
+                break
+            inside = kind == "introduced"
+        affected |= inside
+    return affected, min(fixes)[1] if fixes else None
+
+
+# --- Advisories -----------------------------------------------------------------------------
+
+
+def _dicts(value: object) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _ids(value: object) -> list[str]:
+    items = value if isinstance(value, list) else []
+    return [item for item in items if isinstance(item, str) and _ID.fullmatch(item)]
+
+
+def _trim(advisory: object) -> dict[str, Any]:
+    """The parts of an advisory that are used, in the same places: the rest can be 100 times it."""
+    if not isinstance(advisory, dict) or not _ids([advisory.get("id")]):
+        raise ValueError("not an advisory")
+    return {
+        "id": advisory["id"],
+        "aliases": _ids(advisory.get("aliases")),
+        "database_specific": {
+            "severity": str(_dict(advisory.get("database_specific")).get("severity"))[:20]
+        },
+        "affected": [
+            {
+                "package": {"ecosystem": package.get("ecosystem"), "name": package.get("name")},
+                "ranges": [
+                    {"events": _dicts(found.get("events"))}
+                    for found in _dicts(affected.get("ranges"))
+                    if found.get("type") != "GIT"
+                ],
+            }
+            for affected in _dicts(advisory.get("affected"))
+            for package in [_dict(affected.get("package"))]
+        ],
+    }
+
+
+def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
+    found: dict[str, Any] = {}
+    failures: list[str] = []
+    in_a_row = 0
+    lock = threading.Lock()
+
+    with requests.Session() as session:
+
+        def read(advisory: str) -> None:
+            nonlocal in_a_row
+            if in_a_row >= MAX_FAILURES:
+                return
+            try:
+                answer = _trim(get_json(ADVISORY_URL + advisory, session=session))
+            except _FETCH_ERRORS as exc:
+                with lock:
+                    failures.append(type(exc).__name__)
+                    in_a_row += 1
+            else:
+                with lock:
+                    found[advisory] = answer
+                    in_a_row = 0
+
+        with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
+            list(pool.map(read, ids[:MAX_ADVISORIES]))
+    if failures:
+        return found, f"osv_lookup: OSV advisories unreadable ({failures[0]})"
+    if len(ids) > MAX_ADVISORIES:
+        return found, f"osv_lookup: only {MAX_ADVISORIES} advisories are read in one run"
+    return found, ""
+
+
+def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
+    try:
+        listed = {
+            entry["cveID"]: {
+                "dateAdded": str(entry.get("dateAdded")),
+                "ransomware": entry.get("knownRansomwareCampaignUse") == "Known",
+            }
+            for entry in _dicts(_dict(get_json(KEV_URL)).get("vulnerabilities"))
+            if isinstance(entry.get("cveID"), str)
+        }
+        if not listed:
+            raise ValueError("no vulnerability in the catalog")
+    except _FETCH_ERRORS as exc:
+        return {}, f"osv_lookup: CISA KEV catalog unreadable ({type(exc).__name__})"
+    return {"catalog": listed}, ""
+
+
+def _score(value: object) -> float | None:
+    """A probability, or None for anything else."""
+    try:
+        score = float(value) if isinstance(value, (str, int, float)) else -1.0
+    except (ValueError, OverflowError):
+        return None
+    return score if 0 <= score <= 1 else None
+
+
+def _read_epss(cves: list[str]) -> tuple[dict[str, Any], str]:
+    found: dict[str, Any] = {}
+    problem = ""
+    for start in range(0, len(cves), EPSS_BATCH):
+        batch = cves[start : start + EPSS_BATCH]
+        try:
+            rows = _dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
+        except _FETCH_ERRORS as exc:
+            return found, f"osv_lookup: EPSS unreachable ({type(exc).__name__})"
+        scores = {
+            row["cve"]: [row.get("epss"), row.get("percentile")]
+            for row in rows
+            if row.get("cve") in batch
+        }
+        if scores:
+            found |= {cve: scores.get(cve) for cve in batch}
+        else:  # as likely a failure as a list of CVEs without a score
+            problem = "osv_lookup: EPSS answered without any score"
+    return found, problem
+
+
+# --- Ranking --------------------------------------------------------------------------------
+
+
+@dataclass
+class Flaw:
+    """One vulnerability of a package, under all its ids."""
+
+    ids: list[str]
+    severity: Severity | None = None
+    unread: bool = False
+    unknown: bool = False  # whether it is used in attacks, or likely to be, could not be read
+    ranges: list[Events] = field(default_factory=list)
+    fixed: str | None = None
+    cve: str | None = None
+    epss: float | None = None
+    percentile: float | None = None
+    exploited: dict[str, Any] | None = None
+
+    @property
+    def malicious(self) -> bool:
+        return any(i.startswith("MAL-") for i in self.ids)
+
+    @property
+    def rank(self) -> tuple[bool, bool, float, int]:
+        severity = severity_rank(self.severity or "high")
+        epss = self.epss if self.epss is not None else -1
+        return (not self.malicious, self.exploited is None, -epss, severity)
+
+    @property
+    def text(self) -> str:
+        others = [i for i in self.ids if i.startswith("GHSA-")] or self.ids
+        severity = "severity not read" if self.unread else self.severity or "no severity given"
+        fixed = f"fixed in {self.fixed}" if self.fixed else "no fixed version listed"
+        details = severity if self.unread else f"{severity}, {fixed}"
+        if self.malicious:
+            others, details = [i for i in self.ids if i.startswith("MAL-")], "malicious package"
+        return f"{self.cve or others[0]} ({details})"
+
+
+def _same(ids: Iterable[str], advisories: dict[str, dict[str, Any]]) -> list[list[str]]:
+    """The ids of a package, those of one vulnerability together: they are aliases."""
+    groups: list[tuple[set[str], list[str]]] = []  # (every name, the ids OSV gave)
+    for one in dict.fromkeys(ids):
+        names = {one, *(advisories[one]["aliases"] if one in advisories else ())}
+        members = [one]
+        apart = []
+        for group in groups:
+            if group[0].isdisjoint(names):
+                apart.append(group)
+            else:
+                names |= group[0]
+                members = group[1] + members
+        groups = [*apart, (names, members)]
+    return [members for _, members in groups]
+
+
+def _events(advisory: dict[str, Any], package: Package) -> list[Events]:
+    ecosystem, name, _ = package
+    ranges = []
+    for affected in advisory["affected"]:
+        other = affected["package"]
+        if other["ecosystem"] != ecosystem or not isinstance(other["name"], str):
+            continue
+        if package_name(ecosystem, other["name"]) != package_name(ecosystem, name):
+            continue
+        for found in affected["ranges"]:
+            ranges.append(
+                sorted(
+                    (
+                        (key, kind, version)
+                        for event in found["events"]
+                        for kind, version in event.items()
+                        if kind in _ORDER and isinstance(version, str)
+                        if (key := version_key(version)) is not None
+                    ),
+                    key=lambda event: (event[0], _ORDER[event[1]]),
+                )
+            )
+    return ranges
+
+
+def _flaw(ids: list[str], advisories: dict[str, dict[str, Any]], package: Package) -> Flaw:
+    read = [advisories[i] for i in ids if i in advisories]
+    given = [_SEVERITIES.get(a["database_specific"]["severity"].upper()) for a in read]
+    names = [name for i in ids for name in (i, *advisories.get(i, {}).get("aliases", ()))]
+    if any(name.startswith("MAL-") for name in names):
+        given.append("critical")
+    flaw = Flaw(
+        ids=[*ids, *(n for n in dict.fromkeys(names) if n.startswith("MAL-") and n not in ids)],
+        severity=min((s for s in given if s), key=severity_rank, default=None),
+        unread=not read,
+        ranges=[events for advisory in read for events in _events(advisory, package)],
+    )
+    version = version_key(package[2])
+    if version is not None and (fixes := _fixes(flaw.ranges, version)):
+        # The copies of an advisory can disagree: one without an end is only behind the others.
+        flaw.ranges = [
+            events
+            for events in flaw.ranges
+            if not _status([events], version)[0] or any(event[0] >= version for event in events)
+        ]
+        flaw.fixed = next((t for key, t in fixes if not _status(flaw.ranges, key)[0]), None)
+    return flaw
+
+
+def _fixes(ranges: list[Events], version: _VersionKey) -> list[tuple[_VersionKey, str]]:
+    """The versions that end a range after this one, in order."""
+    return sorted(
+        {
+            (key, text)
+            for events in ranges
+            for key, kind, text in events
+            if kind == "fixed" and key > version
+        }
+    )
+
+
+def _upgrade(flaws: list[Flaw], version: str) -> str | None:
+    """The first version that fixes every flaw that has a fix, without another of them."""
+    current = version_key(version)
+    fixable = [flaw for flaw in flaws if flaw.fixed]
+    if current is None or not fixable:
+        return None
+    for key, text in _fixes([events for flaw in fixable for events in flaw.ranges], current):
+        if not any(_status(flaw.ranges, key)[0] for flaw in fixable):
+            return text
+    return None
+
+
+@dataclass
+class Risk:
+    """What a finding says about a vulnerable package."""
+
+    severity: Severity
+    message: str
+    epss: float | None
+    finding: str  # its name, which gives the rule
+
+
+def _percent(score: float) -> str:
+    value = score * 100
+    if 99 < value < 100:
+        return "over 99%"
+    if value < 1:
+        return f"{value:.2g}%"
+    # Rounded down: 9.96 shown as 10% would contradict the priority.
+    return f"{int(value + 1e-9) if value >= 10 else int(value * 10 + 1e-9) / 10:g}%"
+
+
+def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
+    _, name, version = package
+    flaws = sorted(flaws, key=lambda flaw: flaw.rank)
+    worst = flaws[0]
+    scored = max(
+        (flaw for flaw in flaws if flaw.epss is not None),
+        key=lambda flaw: flaw.epss or 0,
+        default=None,
+    )
+    epss = scored.epss if scored else None
+    severities: list[Severity] = [flaw.severity or "high" for flaw in flaws]
+    severity = min(severities, key=severity_rank)  # missing data is not low risk
+
+    if scored and epss is not None:
+        reason = f"EPSS {_percent(epss)}"
+        if scored.percentile is not None:
+            reason += f" (percentile {int(scored.percentile * 100)})"
+    else:
+        reason = "EPSS unknown"
+    if worst.malicious:
+        reason = "malicious package: remove it, and consider the machines that installed it exposed"
+    elif any(flaw.unread for flaw in flaws):
+        reason += ", some advisories not read"
+    elif not any(flaw.cve for flaw in flaws):
+        reason = f"{severity} severity, no CVE known, so no EPSS or CISA KEV data"
+    elif not has_kev:
+        reason += ", CISA KEV not checked"
+    elif not any(flaw.exploited for flaw in flaws):
+        reason += ", not listed in CISA KEV"
+
+    exploited = [flaw for flaw in flaws if flaw.exploited]
+    if worst.malicious or exploited or (epss is not None and epss >= EPSS_FIX_NOW):
+        priority = "fix now"
+    else:
+        priority = "unknown" if any(flaw.unread or flaw.unknown for flaw in flaws) else "plan"
+    shown = ", ".join(flaw.text for flaw in flaws[:MAX_SHOWN])
+    more = f" (+{len(flaws) - MAX_SHOWN} more)" if len(flaws) > MAX_SHOWN else ""
+    message = (
+        f"{name}@{version} has known vulnerabilities ({len(flaws)}): {shown}{more}. "
+        f"Priority: {priority} ({reason})"
+    )
+    if not worst.malicious and (upgrade := _upgrade(flaws, version)):
+        unfixed = sum(not flaw.fixed for flaw in flaws)
+        message += f". Upgrade to {upgrade}, the first version that fixes " + (
+            f"all but the {unfixed} without a known fix" if unfixed else "all of them"
+        )
+    if exploited:
+        known = []
+        for flaw in exploited:
+            entry = flaw.exploited or {}
+            added = str(entry.get("dateAdded"))
+            known.append(
+                f"{flaw.cve}"
+                + (f" added {added}" if _DATE.fullmatch(added) else "")
+                + (", used by ransomware" if entry.get("ransomware") else "")
+            )
+        message = f"actively exploited (CISA KEV): {'; '.join(known)}. {message}"
+        severity = "critical"
+    kind = "malicious_package" if worst.malicious else "known_exploited" if exploited else ""
+    return Risk(severity, message, epss, kind or "osv_lookup")
+
+
+def rank_packages(
+    known: dict[Package, list[str]], cache: Cache, errors: list[str]
+) -> dict[Package, Risk]:
+    """The risk of each package that has vulnerability ids."""
+    # An id that is not one never hides the package: OSV did find something.
+    known = {package: _ids(found) or ["unknown"] for package, found in known.items() if found}
+    ids = sorted({i for found in known.values() for i in found})
+    raw = lookup(
+        cache,
+        "advisory",
+        ids,
+        _read_advisories,
+        "{left} of {total} advisories without severity, CVE and fixed version",
+        errors,
+    )
+    advisories = {}
+    for key, value in raw.items():
+        try:
+            advisories[key] = _trim(value)  # again: the cache is a file anyone can edit
+        except ValueError:
+            pass
+    flaws = {
+        package: [_flaw(same, advisories, package) for same in _same(found, advisories)]
+        for package, found in known.items()
+    }
+
+    def cves(flaw: Flaw) -> list[str]:
+        names = [name for i in flaw.ids for name in (i, *advisories.get(i, {}).get("aliases", ()))]
+        return [name for name in dict.fromkeys(names) if _CVE.fullmatch(name)]
+
+    wanted = sorted({cve for found in flaws.values() for flaw in found for cve in cves(flaw)})
+    kev: dict[str, Any] = {}
+    scores: dict[str, Any] = {}
+    if wanted:
+        kev = lookup(
+            cache,
+            "kev",
+            ["catalog"],
+            _read_kev,
+            "the vulnerabilities used in attacks are not marked",
+            errors,
+        )
+        scores = lookup(
+            cache, "epss", wanted, _read_epss, "{left} of {total} CVEs without a score", errors
+        )
+    catalog = _dict(kev.get("catalog"))
+
+    def scored(cve: str) -> tuple[float | None, float | None]:
+        row = scores.get(cve)
+        if not isinstance(row, list) or len(row) != 2:
+            return None, None
+        return _score(row[0]), _score(row[1])
+
+    for found in flaws.values():
+        for flaw in found:
+            for cve in cves(flaw):
+                epss, percentile = scored(cve)
+                flaw.unknown |= not catalog or cve not in scores
+                other = Flaw([], cve=cve, epss=epss, exploited=_dict(catalog.get(cve)) or None)
+                if flaw.cve is None or other.rank < flaw.rank:
+                    flaw.cve, flaw.epss, flaw.percentile = cve, epss, percentile
+                    flaw.exploited = other.exploited
+    return {package: _risk(package, found, bool(catalog)) for package, found in flaws.items()}

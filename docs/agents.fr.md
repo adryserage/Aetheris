@@ -10,7 +10,7 @@ Un contrôle parcourt du texte et rend des résultats avec l'identifiant de la r
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 12 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | aucun | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -31,7 +31,7 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocs de 5 lignes ou plus répétés dans un même fichier |
 | `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev) |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
@@ -47,6 +47,16 @@ Certains contrôles ne voient que les fichiers que vous donnez. `circular_import
 `osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, chaque fichier de verrouillage relu, et ceux du dossier le plus proche qui en a, en remontant depuis celui du manifeste : `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` ou `pdm.lock`, jusqu'à 32 Mio. Chaque paquet de ce fichier est cherché dans sa version installée, dépendances indirectes comprises, et le constat nomme ce fichier. En mode hébergé, envoyez-le avec le manifeste. Ces fichiers sont lus depuis la version 7.0.0 : les versions d'avant ne cherchent que ce que déclare le manifeste.
 
 Un paquet absent de tout fichier de verrouillage est cherché tel que le manifeste le déclare, comme une version exacte qui diffère de ce fichier et chaque version épinglée de `requirements.txt`, car pip ne lit aucun fichier de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` ou `==1.2.*` est ignorée, et un joker npm comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
+
+Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, et un avis qui n'en donne pas, ou qui n'a pas pu être lu, compte comme `high`. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
+
+| Priorité | Quand |
+| --- | --- |
+| `fix now` (corriger maintenant) | Paquet malveillant, dans le catalogue KEV de la CISA, ou un score [EPSS](https://www.first.org/epss/) de 10 % ou plus |
+| `plan` (planifier) | Toute autre vulnérabilité connue. Ce n'est pas une raison de l'ignorer |
+| `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
+
+EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
 
 ## Quels playbooks s'appliquent
 

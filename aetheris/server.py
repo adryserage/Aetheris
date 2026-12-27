@@ -26,7 +26,7 @@ from aetheris import __version__, registry
 from aetheris.changes import GitError, changed_files
 from aetheris.checks import CHECKS, CheckContext
 from aetheris.checks.api_contract import serves_http
-from aetheris.domain import AGENT_IDS, AgentId, Finding, severity_rank
+from aetheris.domain import AGENT_IDS, AgentId, Finding, finding_order
 from aetheris.files import (
     MAX_FILE_BYTES,
     MAX_FILES,
@@ -360,7 +360,7 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
             # The exception text can quote file content: it goes to the client, not to the log.
             log.error("check %s failed: %s", name, type(exc).__name__)
             ctx.errors.append(printable(f"{name}: {type(exc).__name__}: {exc}"[:300]))
-    findings.sort(key=lambda f: (severity_rank(f.severity), f.file or "", f.line or 0))
+    findings.sort(key=finding_order)
     result.update(
         checked_files=len(ctx.files),
         findings=[f.model_dump(exclude_none=True) for f in findings[:MAX_FINDINGS]],
@@ -421,7 +421,7 @@ def _compact(fn: Callable[..., dict[str, Any]]) -> Callable[..., str]:
 
 
 def _in_thread(fn: Callable[..., str]) -> Callable[..., Awaitable[str]]:
-    """Keep the HTTP event loop free while a check reads, parses or calls OSV."""
+    """Keep the HTTP event loop free while a check reads, parses or uses the network."""
 
     @functools.wraps(fn)
     async def wrapper(*args: Any, **kwargs: Any) -> str:

@@ -93,11 +93,12 @@ Returns `id`, `task`, `agents`, `steps` and `attribution` (`title`, `author`, `s
 
 Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`, `errors` and `truncated`. For `qa_synthesis`, which has no checks, it also returns a `note`.
 
-- `findings` is sorted by severity, then file, then line, and capped at 200. `finding_count` is the full count.
+- `findings` starts with the malicious packages and the vulnerabilities used in attacks (DEP-013), then is sorted by severity and capped at 200. Within a severity come the vulnerabilities with an EPSS score of 10% or more, then the findings about anything else, by file and line, then the other vulnerabilities by score, those without one last. `finding_count` is the full count.
 - `checked_files` counts the files selected. `hidden_git_repository` also looks at the folders outside that selection (see [Agents](agents.md#what-each-check-reports)).
 - `truncated` is `true` when more than 500 files were in scope or the findings were capped.
-- A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when the OSV service cannot be reached, or when there are more packages than it looks up.
-- `dependency` sends package names, ecosystems and versions to the OSV API. It looks up each package once, 10,000 at most, in requests of 1,000 with a 15 second timeout each. See [Security](security.md).
+- A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when a service cannot be reached, with what is missing or the age of the data used instead, or when there are more packages than it looks up.
+- `dependency` looks up each package once in OSV, 10,000 at most, in requests of 1,000. It then reads each advisory found, 1,000 at most per run and 16 at a time, the CISA KEV catalog and the EPSS scores. Each request has a 15 second timeout, and the answers are cached for 24 hours in local mode. See [Security](security.md).
+- `epss`, on a finding of `dependency`, is the probability from 0 to 1 that the vulnerability is exploited in the next 30 days. Keep it when you pass the finding to `synthesize_report`.
 
 The checks of each agent are listed in [Agents](agents.md).
 
@@ -113,6 +114,6 @@ Returns:
 - `duplicates_removed`: findings merged into another one. Two findings are the same when they share a file, a line and a rule (or, without a rule id, an agent and a message). Without a line, findings of the same rule must also have the same message. The most severe one is kept.
 - `score`: 100 minus 15 per critical, 8 per high, 3 per medium and 1 per low finding, never below 0. Info findings cost nothing.
 - `by_severity`, `by_agent`: counts.
-- `top_findings`: the 20 most severe findings.
+- `top_findings`: the first 20 findings, in the order of `run_checks`.
 
 The score only summarizes the findings you pass in.

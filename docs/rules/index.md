@@ -2,7 +2,7 @@
 
 # Rules reference
 
-The 10 agents hold 153 rules. Each rule has an id, a severity, the languages it applies to and the text of the check your assistant performs. A finding from a deterministic check carries the id of its rule when one applies. See [Agents](../agents.md) for the checks.
+The 10 agents hold 154 rules. Each rule has an id, a severity, the languages it applies to and the text of the check your assistant performs. A finding from a deterministic check carries the id of its rule when one applies. See [Agents](../agents.md) for the checks.
 
 | Agent | Rules | Highest severity |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ The 10 agents hold 153 rules. Each rule has an id, a severity, the languages it 
 | [Architecture](architecture.md) | 14 | high |
 | [Code quality](code_quality.md) | 17 | high |
 | [Metrics](metrics.md) | 9 | info |
-| [Dependencies](dependency.md) | 12 | high |
+| [Dependencies](dependency.md) | 13 | critical |
 | [QA synthesis](qa_synthesis.md) | 14 | info |
 | [Type safety](type_safety.md) | 14 | high |
 | [Performance](performance.md) | 14 | high |

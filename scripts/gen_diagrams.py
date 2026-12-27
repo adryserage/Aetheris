@@ -49,7 +49,7 @@ TEXT = {
     "en": {
         "how_title": "How Aetheris works",
         "how_label": "Your assistant calls Aetheris over MCP. Aetheris reads your project and "
-        "never calls an AI model; its only network call sends package names and versions to OSV.",
+        "never calls an AI model; it only calls the network to look up vulnerabilities.",
         "provider": ["Your assistant's AI provider", "unchanged by Aetheris"],
         "prompts": "prompts",
         "machine": "Your machine",
@@ -66,9 +66,9 @@ TEXT = {
         "project": ["Your project", "source files, git diff, manifests"],
         "reads": "reads",
         "reads_root": "reads (root only)",
-        "osv": ["OSV.dev", "Known vulnerability", "database"],
-        "osv_send": ["packages,", "versions"],
-        "osv_note": "the only network call",
+        "osv": ["OSV, KEV, EPSS", "Public vulnerability", "databases"],
+        "osv_send": ["packages,", "CVE ids"],
+        "osv_note": "the only network calls",
         "flow_title": "Review flow",
         "flow_sub": "Your assistant calls the tools in this order.",
         "flow_label": "Review flow: plan_review picks files and agents; for each agent the "
@@ -87,8 +87,7 @@ TEXT = {
     "fr": {
         "how_title": "Fonctionnement d'Aetheris",
         "how_label": "L'assistant appelle Aetheris par MCP. Aetheris lit le projet et n'appelle "
-        "jamais de modèle d'IA ; son seul appel réseau envoie des noms et versions de paquets "
-        "à OSV.",
+        "jamais de modèle d'IA ; il n'appelle le réseau que pour chercher des vulnérabilités.",
         "provider": ["Fournisseur IA de l'assistant", "inchangé par Aetheris"],
         "prompts": "requêtes",
         "machine": "Votre machine",
@@ -105,9 +104,9 @@ TEXT = {
         "project": ["Votre projet", "fichiers source, diff git, manifestes"],
         "reads": "lit",
         "reads_root": "lit (racine seulement)",
-        "osv": ["OSV.dev", "Base des failles", "connues"],
-        "osv_send": ["paquets,", "versions"],
-        "osv_note": "le seul appel réseau",
+        "osv": ["OSV, KEV, EPSS", "Bases publiques", "de vulnérabilités"],
+        "osv_send": ["paquets,", "id. CVE"],
+        "osv_note": "les seuls appels réseau",
         "flow_title": "Déroulé d'une revue",
         "flow_sub": "L'assistant appelle les outils dans cet ordre.",
         "flow_label": "Déroulé d'une revue : plan_review choisit les fichiers et les agents ; "

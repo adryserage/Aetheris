@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from aetheris.domain import AgentId, Finding, Severity
+from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
     MAX_LOCKFILE_BYTES,
@@ -115,7 +115,9 @@ RULE_IDS: dict[str, str | None] = {
     "orphan_call": "API-002",
     "circular_imports": "ARC-001",
     "manifest_parse": "DEP-011",
-    "osv_lookup": "DEP-001",
+    "osv_lookup": VULNERABLE_RULE,
+    "known_exploited": EXPLOITED_RULE,
+    "malicious_package": EXPLOITED_RULE,
     "file_metrics": None,
     "complexity": "CQ-004",
     "nesting": "CQ-005",
@@ -132,6 +134,7 @@ def make_finding(
     file: str | None = None,
     line: int | None = None,
     evidence: str | None = None,
+    epss: float | None = None,
 ) -> Finding:
     """The only way checks build a finding: prefixes the message and sets the rule id."""
     return Finding(
@@ -142,6 +145,7 @@ def make_finding(
         line=line,
         message=printable(f"{name}: {message}"),
         evidence=printable(evidence) if evidence else evidence,
+        epss=epss,
     )
 
 

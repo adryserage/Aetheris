@@ -2,7 +2,7 @@
 
 from typing import Literal, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 AgentId = Literal[
     "security",
@@ -29,6 +29,13 @@ SEVERITY_PENALTY: dict[Severity, int] = {
     "low": 1,
     "info": 0,
 }
+
+
+VULNERABLE_RULE = "DEP-001"  # a dependency with a known vulnerability
+EXPLOITED_RULE = "DEP-013"  # the same, already used in attacks, or a malicious package
+# At or above this probability of exploitation, a vulnerability is to fix now. docs/agents.md says
+# how it was chosen.
+EPSS_FIX_NOW = 0.1
 
 
 def severity_rank(severity: Severity) -> int:
@@ -80,3 +87,28 @@ class Finding(BaseModel):
     message: str
     evidence: str | None = None
     source: Literal["check", "assistant"] = "check"
+    epss: float | None = None  # probability, 0 to 1, of exploitation in the next 30 days
+
+    @field_validator("epss")
+    @classmethod
+    def _is_probability(cls, value: float | None) -> float | None:
+        """Another number is dropped: a wrong unit must neither lead the report nor refuse it."""
+        return value if value is not None and 0 <= value <= 1 else None
+
+
+def finding_order(finding: Finding) -> tuple[bool, int, int, float, str, int]:
+    """What to fix first: a vulnerability used in attacks, then the severity.
+
+    Within a severity: the vulnerabilities likely to be exploited, then the findings about anything
+    else, so that a long list of unlikely ones does not hide them, then the other vulnerabilities
+    by EPSS score. Those without a score come last: unknown is not 0.
+    """
+    likely = finding.epss is not None and finding.epss >= EPSS_FIX_NOW
+    return (
+        finding.rule_id != EXPLOITED_RULE,
+        severity_rank(finding.severity),
+        0 if likely else 2 if finding.rule_id == VULNERABLE_RULE else 1,
+        -finding.epss if finding.epss is not None else 1,
+        finding.file or "",
+        finding.line or 0,
+    )
