@@ -18,6 +18,12 @@ def _call_with(call: str, inside: str) -> str:
     return rf"(?:^|\))(?:(?!{call})[^)])*+{call}[^)]*(?:{inside})"
 
 
+# Domains nobody can own (RFC 2606), for documentation and tests.
+_RESERVED = (
+    r"(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|[a-z0-9-]+\.(?:example|test|invalid))"
+    r"(?![a-z0-9-]|\.[a-z0-9])"
+)
+
 PATTERNS = [
     pattern(
         "ssn",
@@ -28,7 +34,9 @@ PATTERNS = [
     ),
     pattern(
         "email_literal",
-        r"(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]++@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}",
+        # Not the only user of a URL (`https://key@host`), nor the one of every Git server.
+        r"(?<![a-zA-Z0-9._%+-])(?<!://)(?!git@)[a-zA-Z0-9._%+-]++@"
+        rf"(?!{_RESERVED})[a-zA-Z0-9.-]+\.[a-zA-Z]{{2,}}",
         "low",
         "email address in code",
         ("@",),

@@ -299,3 +299,130 @@ def test_test_cards_are_found_with_and_without_separators(repo, groups):
         number = separator.join(groups)
         assert card_count(repo, f'card = "{number}"') == 1
         assert card_count(repo, f"pay with {number}, 12/30 123.") == 1
+
+
+# The words are built apart: these lines would be findings in this file.
+TOKEN, PASSWORD = "tok" + "en", "pass" + "word"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"var {TOKEN} = journeyToken;",
+        f"const user_{TOKEN} = session.userToken",
+        f"let {PASSWORD} = typedPassword, other;",
+        f"{TOKEN} = MCP_SERVICE_TOKEN",
+        f"DB_{PASSWORD.upper()}=PROD_DB_PASSWORD;",
+    ],
+)
+def test_a_variable_is_not_a_secret(line):
+    assert not find_secrets(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f'var {TOKEN} = "journeyToken";',
+        f"{TOKEN} = journeyToken",  # in a .env file, a value has no quotes
+        f'{TOKEN} = "MCP_SERVICE_TOKEN"',
+        f"{PASSWORD}=hunterTwoHunter;",
+        f"let {PASSWORD} = 1234567890;",
+        f'const {TOKEN} = userToken; const {PASSWORD} = "hunterTwoHunter";',
+    ],
+)
+def test_a_value_is_still_a_secret(line):
+    assert find_secrets(line)
+
+
+def emails(repo, line: str) -> int:
+    write(repo, "a.py", line + "\n")
+    return sum(f["message"].startswith("email_literal") for f in findings("data_privacy"))
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "user@example.com",
+        "user@mail.example.org",
+        "user@shop.test",
+        "https://public" + "@errors.corp.io/1",
+        "git" + "@github.com:owner/repo.git",
+        "git+ssh://git" + "@github.com/owner/repo.git",
+    ],
+)
+def test_an_address_of_nobody_is_not_personal_data(repo, address):
+    assert emails(repo, f'x = "{address}"') == 0
+
+
+@pytest.mark.parametrize(
+    "domain", ["corp.io", "myexample.com", "example.com.corp.io", "test.io", "example.community"]
+)
+def test_the_address_of_somebody_is_personal_data(repo, domain):
+    assert emails(repo, f'x = "ann@{domain}"') == 1
+    assert emails(repo, f'x = "legit@{domain}"') == 1
+    assert emails(repo, f'x = "user@example.com", "ann@{domain}"') == 1
+
+
+@pytest.mark.parametrize(
+    "name, inside, reported",
+    [
+        # What the item holds is walked once. A growing or another collection is not.
+        ("nested_loops", "for x in lines(item):", False),
+        ("nested_loops", "for x in enumerate(sorted(item.rows), 1):", False),
+        ("nested_loops", "for x in range(len(item)):", False),
+        ("nested_loops", "rows = read(item)\n    for x in sorted(set(rows), key=len):", False),
+        ("nested_loops", "for x in lines(others):", True),
+        ("nested_loops", "for x in range(item):", True),
+        ("nested_loops", "for x in range(abs(item)):", True),
+        ("nested_loops", "for x in range(len(item), n):", True),
+        ("nested_loops", "for x in range(len(item) * n):", True),
+        ("nested_loops", "for x in zip(item, others):", True),
+        ("nested_loops", "for x in sorted(zip(item, others)):", True),
+        ("nested_loops", "for x in product(set(item), others):", True),
+        ("nested_loops", "for x in list(item) + others:", True),
+        ("nested_loops", "for x in others.difference(item):", True),
+        ("nested_loops", "kept = kept + [item]\n    for x in kept:", True),
+        # A sort of the item cannot move out of the loop.
+        ("sort_in_loop", "x = sorted(item)", False),
+        ("sort_in_loop", "x = sorted(graph[item], key=len)", False),
+        ("sort_in_loop", "x = sorted(item.values())", False),
+        ("sort_in_loop", "rows = read(item)\n    rows.sort()", False),
+        ("sort_in_loop", "x = sorted(others)", True),
+        ("sort_in_loop", "x = sorted(others)[item]", True),
+        ("sort_in_loop", "x = sorted(others, key=item)", True),
+        ("sort_in_loop", "x = sorted(others[:item])", True),
+        ("sort_in_loop", "x = sorted(others['item'])", True),
+        ("sort_in_loop", "x = sorted(self.item)", True),
+        ("sort_in_loop", "x = sorted(item) + sorted(others)", True),
+        ("sort_in_loop", "kept.append(item)\n    kept.sort()", True),
+        ("sort_in_loop", "kept = kept + [item]\n    kept.sort()", True),
+        ("sort_in_loop", "# rows = read(item)\n    x = sorted(rows)", True),
+        ("sort_in_loop", "for y in others:\n        x = sorted(item)", True),
+        # A string that starts over on each turn does not grow.
+        ("string_concat_in_loop", "s = ''\n    if item:\n        s += 'x'", False),
+        ("string_concat_in_loop", "s += 'x'", True),
+        ("string_concat_in_loop", "if item:\n        s = ''\n    s += 'x'", True),
+        ("string_concat_in_loop", "s = s + item\n    s += 'x'", True),
+        ("string_concat_in_loop", "s = f'{s}y'\n    s += 'x'", True),
+        ("string_concat_in_loop", "s = before\n    s += 'x'\n    before = s", True),
+        ("string_concat_in_loop", "s = (\n        s + item\n    )\n    s += 'x'", True),
+        ("string_concat_in_loop", "s = ''\n    for y in item:\n        s += 'x'", True),
+        ("string_concat_in_loop", "show(\n        s='',\n    )\n    s += 'x'", True),
+    ],
+)
+def test_work_that_depends_on_the_turn_is_not_reported(repo, name, inside, reported):
+    write(repo, "a.py", f"for item in items:\n    {inside}\n")
+    assert any(f["message"].startswith(name) for f in findings("performance")) == reported
+
+
+def test_only_the_code_quality_of_a_generated_page_is_left_out(repo):
+    block = "".join(f"  callSomethingLong(argument{n});\n" for n in range(6))
+    script = f"<script>\n{block}other();\n{block}eval(x);\n</script>\n"
+    write(repo, "made.html", '<head><meta name="generator" content="tool 1.0"></head>\n' + script)
+    write(repo, "hugo.html", '<head><meta content="Hugo" name=generator></head>\n' + script)
+    write(repo, "written.html", "<head></head>\n" + script)
+    write(repo, "layout.html", '<meta name="generator" content="{{ version }}">\n' + script)
+    written = {"written.html", "layout.html"}
+    assert {f["file"] for f in findings("code_quality")} == written
+    assert {f["file"] for f in findings("security")} == written | {"made.html", "hugo.html"}
+    assert {f["file"] for f in findings("metrics")} == written | {"made.html", "hugo.html"}

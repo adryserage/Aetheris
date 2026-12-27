@@ -27,6 +27,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
 - L'agent `dependency` demande aussi à [deps.dev](https://deps.dev) le dépôt que déclarent vos dépendances directes npm et PyPI, et n'envoie à [OpenSSF Scorecard](https://scorecard.dev) que le nom `owner/repo` de ces dépôts (#150).
 
+### 🐛 Corrections
+
+- Moins de faux positifs : une variable ou le nom d'une variable d'environnement pris pour un secret, les adresses sur des domaines d'exemple, l'utilisateur d'une URL sans mot de passe ou `git@` pris pour un courriel, les boucles et les tris sur l'élément de la boucle externe, une chaîne qui repart de zéro à chaque tour, et la complexité et les blocs répétés des pages HTML générées (#168).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts

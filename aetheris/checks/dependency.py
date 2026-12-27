@@ -5,7 +5,7 @@ import json
 import re
 import tomllib
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,9 @@ def clean_version(version: object, operators: str = "^~=v ") -> str | None:
 EXACT_ONLY = "=v "
 
 
-def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list[Package]:
+def _sections(
+    data: Mapping[str, Any], ecosystem: str, operators: str, *sections: str
+) -> list[Package]:
     return [
         (ecosystem, name, version)
         for section in sections
