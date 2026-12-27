@@ -1184,6 +1184,57 @@
    }
   }
  },
+ "asked": {
+  "django": [],
+  "express": [
+   "https://api.npmjs.org/downloads/point/last-month/pbkdf2-password"
+  ],
+  "fastapi": [],
+  "flask": [
+   "https://pypi.org/simple/gha-update/",
+   "https://pypi.org/simple/sphinxcontrib-log-cabinet/",
+   "https://pypi.org/simple/types-contextvars/",
+   "https://pypistats.org/api/packages/gha-update/recent",
+   "https://pypistats.org/api/packages/sphinxcontrib-log-cabinet/recent",
+   "https://pypistats.org/api/packages/types-contextvars/recent"
+  ],
+  "next.js": [
+   "https://api.npmjs.org/downloads/point/last-month/@babel%2Fplugin-syntax-explicit-resource-management",
+   "https://api.npmjs.org/downloads/point/last-month/@cnc-tools%2Fstorm-sdk",
+   "https://api.npmjs.org/downloads/point/last-month/@edge-runtime%2Fjest-environment",
+   "https://api.npmjs.org/downloads/point/last-month/@next%2Frspack-core",
+   "https://api.npmjs.org/downloads/point/last-month/@picocss%2Fpico",
+   "https://api.npmjs.org/downloads/point/last-month/@taskr%2Fclear",
+   "https://api.npmjs.org/downloads/point/last-month/@taskr%2Fesnext",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Fci-info",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Ffind-up",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Fhtml-validator",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Flodash.curry",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Fpath-to-regexp",
+   "https://api.npmjs.org/downloads/point/last-month/@vercel%2Fagent-eval",
+   "https://api.npmjs.org/downloads/point/last-month/alex,eslint-formatter-codeframe,faunadb,html-validator,is-animated,lost,pixrem,postcss-pseudoelements,postcss-short-size,postcss-trolling,react-server-dom-turbopack,react-ssr-prepass,styled-jsx-plugin-postcss,taskr,babel-plugin-transform-define,cli-select,unistore,is-git-clean,wasm-pack",
+   "https://registry.npmjs.org/@taskr%2Fesnext",
+   "https://registry.npmjs.org/postcss-trolling"
+  ],
+  "pandas": [],
+  "react": [
+   "https://api.npmjs.org/downloads/point/last-month/art,eslint-plugin-no-for-of-loops,eslint-plugin-no-function-declare-after-return,fbjs-scripts,hermes-eslint,jest-snapshot-serializer-raw,prettier-plugin-hermes-parser,rollup-plugin-prettier,rollup-plugin-strip-banner,flow-eslint"
+  ],
+  "webpack": [
+   "https://api.npmjs.org/downloads/point/last-month/@codspeed%2Fcore",
+   "https://api.npmjs.org/downloads/point/last-month/@swc-next%2Fparser",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Fwebidl2",
+   "https://api.npmjs.org/downloads/point/last-month/@types%2Fxxhashjs",
+   "https://api.npmjs.org/downloads/point/last-month/@unicode%2Funicode-8.0.0",
+   "https://api.npmjs.org/downloads/point/last-month/@webdiscus%2Fpug-loader",
+   "https://api.npmjs.org/downloads/point/last-month/@webref%2Felements",
+   "https://api.npmjs.org/downloads/point/last-month/@webref%2Fidl",
+   "https://api.npmjs.org/downloads/point/last-month/es6-promise-polyfill,eslint-config-webpack,wast-loader,webassembly-feature,webidl2",
+   "https://registry.npmjs.org/@unicode%2Funicode-8.0.0",
+   "https://registry.npmjs.org/eslint-config-webpack",
+   "https://registry.npmjs.org/webassembly-feature"
+  ]
+ },
  "answers": {
   "https://api.npmjs.org/downloads/point/last-month/@babel%2Fplugin-syntax-explicit-resource-management": [
    200,

@@ -16,6 +16,7 @@ from aetheris import cache as cache_module
 from aetheris.changes import GitError, content_at, tree_of
 from aetheris.checks import CHECKS, packages, registries
 from aetheris.checks.packages import popular, resembles
+from aetheris.files import MAX_FILE_BYTES
 from aetheris.server import SentFile, check_sent_files, plan_review, run_checks
 from tests.conftest import write
 
@@ -175,13 +176,16 @@ def test_a_mistake_of_one_letter_gives_the_name_it_resembles(
         ("zz-fine", None, OLD, None),
         ("cors2", 60, OLD, "high"),
         ("cor", 60, OLD, None),  # too short: every name is close to another
-        ("@types/nodee", 60, OLD, None),  # the owner of the scope, not an attacker
+        ("@types/nodee", 60, OLD, "high"),
     ],
 )
 def test_the_limits_between_the_verdicts(repo, registry, name, downloads, created, severity):
     registry.add("npm", name, downloads, created)
     manifest(repo, "package.json", name)
     found, errors = check()
+    meant = {"expresss": "express", "cors2": "cors", "@types/nodee": "@types/node"}
+    if severity == "high":
+        assert f"the popular package {meant[name]}:" in found[0][2]
     assert [f[0] for f in found] == ([severity] if severity else []) and errors == []
 
 
@@ -209,13 +213,36 @@ KNOWN = json.loads((Path(__file__).parent / "data/known_projects.json").read_tex
 @pytest.mark.parametrize("project", KNOWN["projects"])
 def test_no_finding_on_a_well_known_project(repo, registry, monkeypatch, project):
     """What each service answered on the day of the recording, cut to the fields that are read."""
-    monkeypatch.setattr(
-        registry, "request", lambda method, url, **_: respond(url, *KNOWN["answers"][url])
-    )
+    asked, missing = set(), registry.request
+
+    def recorded(method, url, **_):
+        asked.add(url)
+        # Only the names added below are not in the recording.
+        return respond(url, *KNOWN["answers"][url]) if "zz-" not in url else missing(method, url)
+
+    monkeypatch.setattr(registry, "request", recorded)
+    monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
     assert KNOWN["recorded"] == TODAY
-    for rel, content in KNOWN["projects"][project].items():
-        write(repo, rel, "\n".join(content) if isinstance(content, list) else json.dumps(content))
+    files = {
+        rel: "\n".join(content) if isinstance(content, list) else json.dumps(content)
+        for rel, content in KNOWN["projects"][project].items()
+    }
+    for rel, text in files.items():
+        write(repo, rel, text)
     assert check() == ([], [])
+    assert sorted(asked) == KNOWN["asked"][project]
+    # The silence above comes from the packages: an invented one is found in each manifest.
+    monkeypatch.setattr(packages, "NPM_BATCH", 1)
+    monkeypatch.setattr(registry, "request", missing)
+    for number, (rel, text) in enumerate(files.items()):
+        if rel.endswith(".json"):
+            data = json.loads(text)
+            data["dependencies"] = data.get("dependencies", {}) | {f"zz-new-{number}": "^1.0.0"}
+            write(repo, rel, json.dumps(data))
+        else:
+            write(repo, rel, f'{text}\n[tool.uv]\ndev-dependencies = ["zz-new-{number}"]\n')
+    witnesses = {(f[1], f[2].split()[1]) for f in check()[0] if "zz-new" in f[2]}
+    assert witnesses == {(rel, f"zz-new-{number}") for number, rel in enumerate(files)}
 
 
 # --- Names that are never sent --------------------------------------------------------------
@@ -296,6 +323,48 @@ def test_an_alias_is_looked_up_under_its_real_name(repo, registry, spec):
 def test_a_range_is_looked_up(repo, registry, spec):
     write(repo, "package.json", package_json()({INVENTED: spec}))
     assert [f[0] for f in check()[0]] == ["high"]
+
+
+@pytest.mark.parametrize("name", ["3d-zz-invented", "7-zz-invented", "3zz", "v8-zz", "1.2.3.zz"])
+def test_a_target_that_starts_like_a_version_is_a_name(repo, registry, name):
+    write(repo, "package.json", package_json()({"alias": f"npm:{name}"}))
+    [(severity, _, message)], errors = check()
+    assert severity == "high" and f" {name} does not exist" in message and errors == []
+    assert registry.sent("alias") == []
+
+
+@pytest.mark.parametrize(
+    "spec", ["1.x", "1.2.3-beta.1+b", ">=1.2 <2 || ^3.0.0", "1 - 2", "~1.2", "=1.0.0", ""]
+)
+def test_what_yarn_writes_after_npm_is_a_range(repo, registry, spec):
+    write(repo, "package.json", package_json()({INVENTED: f"npm:{spec}"}))
+    [(_, _, message)], _ = check()
+    assert f" {INVENTED} does not exist" in message
+
+
+@pytest.mark.parametrize("bom", ["", "\ufeff"])
+def test_a_workspace_with_a_byte_order_mark_is_not_sent(repo, registry, bom):
+    write(repo, "lib/package.json", bom + json.dumps({"name": SECRET}))
+    write(repo, "web/package.json", package_json()({SECRET: "*"}))
+    assert check("web/package.json") == ([], []) and registry.requests == []
+    write(repo, "web/package.json", bom + package_json()({INVENTED: "*"}))
+    assert [f[0] for f in check("web/package.json")[0]] == ["high"]
+
+
+@pytest.mark.parametrize("problem", ["large", "broken", "binary", "outside"])
+@pytest.mark.parametrize("file", ["package.json", "pyproject.toml"])
+def test_a_workspace_that_cannot_be_read_stops_the_lookups(repo, registry, file, problem):
+    text = json.dumps({"name": SECRET}) if file == "package.json" else f'project.name = "{SECRET}"'
+    if problem == "outside":
+        (repo / "lib").mkdir()
+        (repo / "lib" / file).symlink_to(write(repo.parent, "outside", text))
+    else:
+        extra = {"large": " " * MAX_FILE_BYTES, "broken": "\n{[", "binary": "\0"}[problem]
+        write(repo, f"lib/{file}", extra + text if problem == "binary" else text + extra)
+    manifest(repo, f"web/{file}", SECRET)
+    found, [error] = check(f"web/{file}")
+    assert found == [] and registry.requests == []
+    assert f"1 packages not checked: lib/{file} cannot be read" in error and SECRET not in error
 
 
 PYPI_LOCAL = [
@@ -448,6 +517,53 @@ def test_a_private_scope_is_not_sent_and_the_rest_is_checked(repo, registry, off
     found, errors = check()
     assert [f[0] for f in found] == ["high"] and len(errors) == 1
     assert registry.sent("zz-company") == []
+
+
+@pytest.mark.parametrize("scope", ["on", "yes", "null", "1.0", "2020-01-01", "~", "!!bool on"])
+@pytest.mark.parametrize("file", [".yarnrc.yml", "pnpm-workspace.yaml"])
+def test_a_yaml_scope_is_a_text(repo, registry, file, scope):
+    name = scope.rpartition(" ")[2]
+    if file == ".yarnrc.yml":
+        text = f'npmScopes:\n  {scope}:\n    npmRegistryServer: "{NPM_COMPANY}"\n'
+    else:
+        text = f"registries:\n  {scope}: {NPM_COMPANY}\n"
+    write(repo, file, text)
+    write(repo, "package.json", package_json()({f"@{name}/zz-inside": "1"}))
+    assert check()[0] == [] and registry.requests == []
+
+
+def test_a_yaml_catalog_is_a_text(repo, registry):
+    write(repo, "pnpm-workspace.yaml", "catalogs:\n  on:\n    yes: file:../a\n    1: file:../b\n")
+    write(repo, "package.json", package_json()({"yes": "catalog:on", "1": "catalog:on"}))
+    assert check() == ([], []) and registry.requests == []
+
+
+def test_a_yaml_merge_is_followed(repo, registry):
+    text = f"x: &x\n  {SECRET}: file:../a\ncatalog:\n  <<: *x\n"
+    write(repo, "pnpm-workspace.yaml", text)
+    write(repo, "package.json", package_json()({SECRET: "catalog:"}))
+    assert check() == ([], []) and registry.requests == []
+
+
+@pytest.mark.parametrize("depth", [63, 64, 65, 200])
+def test_the_settings_of_every_folder_above_count(repo, registry, offline, depth):
+    folder = "a/" * depth
+    write(repo, f"{folder}package.json", package_json()({SECRET: "1"}))
+    write(repo, "a/.npmrc", PRIVATE_NPM[".npmrc"])
+    assert_nothing_leaks(registry, offline)
+
+
+@pytest.mark.parametrize("file, text", SCOPED.items())
+def test_settings_with_a_byte_order_mark_are_read(repo, registry, offline, file, text):
+    write(repo, file, "\ufeff" + text.removeprefix("; ours\n"))
+    write(repo, "package.json", package_json()({"@zz-company/a": "1"}))
+    assert_nothing_leaks(registry, offline)
+
+
+def test_a_token_after_a_byte_order_mark_counts(repo, registry, offline):
+    write(repo, ".npmrc", f"\ufeff//registry.npmjs.org/:_authToken={TOKEN}\n")
+    write(repo, "package.json", package_json()({"@zz-company/a": "1"}))
+    assert_nothing_leaks(registry, offline)
 
 
 def test_a_token_for_npm_means_scopes_can_be_private(repo, registry, offline):
@@ -612,6 +728,18 @@ def test_without_the_downloads_only_a_missing_package_is_reported(repo, registry
     assert [f[0] for f in found] == ["high"] and host in error and "not checked" not in error
 
 
+@pytest.mark.parametrize("name", ["zz-fine", "requestss"])
+@pytest.mark.parametrize("failure", FAILURES, ids=str)
+def test_a_recent_package_without_its_downloads_is_not_judged(repo, registry, failure, name):
+    registry.broken = {"pypistats.org": failure}
+    registry.add("PyPI", name, 3, RECENT)
+    manifest(repo, "requirements.txt", name)
+    found, [error] = check()
+    assert found == [] and "downloads of 1 packages unknown" in error
+    registry.broken = {}
+    assert len(check()[0]) == 1
+
+
 def test_a_service_that_is_down_is_not_asked_for_every_package(repo, registry):
     registry.broken = {host: 503 for host in ("pypi.org", "pypistats.org")}
     write(repo, "requirements.txt", "".join(f"zz-name-{i}\n" for i in range(100)))
@@ -653,15 +781,15 @@ def test_an_incomplete_answer_is_not_kept(repo, registry):
     assert [f[0] for f in check()[0]] == ["low"]
 
 
-def test_offline_an_old_answer_is_used_with_its_age(repo, registry, monkeypatch):
+def test_an_expired_answer_never_makes_a_finding(repo, registry, monkeypatch):
     registry.add("npm", "zz-fine", 3)
     manifest(repo, "package.json", "zz-fine")
-    first, _ = check()
+    assert [f[0] for f in check()[0]] == ["low"]
     later = cache_module.time.time() + 3 * 24 * 3600
     monkeypatch.setattr(cache_module.time, "time", lambda: later)
     registry.broken = {host: 503 for host in ("api.npmjs.org", "registry.npmjs.org")}
     found, [error] = check()
-    assert found == first and "3 days old" in error
+    assert found == [] and "1 of 1 packages not checked" in error and "old" not in error
 
 
 def test_the_limit_is_told_and_the_next_run_goes_on(repo, registry, monkeypatch):
@@ -718,6 +846,27 @@ def test_a_dependency_that_leaves_its_folder_for_the_registry_is_added(old_manif
     commit(old_manifests)
     write(old_manifests, "package.json", package_json()({INVENTED: "^1"}))
     assert [f[1] for f in check(base="HEAD")[0]] == ["package.json"]
+
+
+@pytest.mark.parametrize("before", ["file:../x", "^1.0.0"])
+def test_a_catalog_is_read_as_it_was_at_the_base(git_repo, registry, before):
+    """The manifest does not change, the entry of the catalog does."""
+    manifest = package_json()({"zz-alias": "catalog:"})
+    write(git_repo, "web/package.json", manifest)
+    write(git_repo, "pnpm-workspace.yaml", f"catalog:\n  zz-alias: {before}\n")
+    commit(git_repo)
+    assert check(base="HEAD") == ([], [])
+    write(git_repo, "pnpm-workspace.yaml", f"catalog:\n  zz-alias: npm:{INVENTED}@1\n")
+    [(severity, file, message)], errors = check(base="HEAD")
+    assert (severity, file, errors) == ("high", "web/package.json", []) and INVENTED in message
+
+
+def test_an_override_is_read_as_it_was_at_the_base(git_repo, registry):
+    dependency = package_json(overrides={"zz-x": "file:../x"})({"zz-x": "1"})
+    write(git_repo, "package.json", dependency)
+    commit(git_repo)
+    write(git_repo, "package.json", package_json()({"zz-x": "1"}))
+    assert [f[0] for f in check(base="HEAD")[0]] == ["high"]
 
 
 def test_a_base_read_from_a_subfolder(old_manifests, registry, monkeypatch):

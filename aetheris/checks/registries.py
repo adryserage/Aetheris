@@ -40,15 +40,41 @@ _BAD_SETTINGS = (
 )
 
 
-def folders_of(rel: str) -> Iterator[str]:
-    """The folders of a file, from its own up to the root of the project ("")."""
-    folder = rel
-    for _ in range(MAX_PARENTS):
-        folder = folder.rpartition("/")[0]
-        if not folder:
-            break
+def folders_of(rel: str, most: int | None = None) -> Iterator[str]:
+    """The folders of a file, from its own up to the root of the project ("").
+
+    most: how many to give before the root, for a path that no disk limits.
+    """
+    folder = rel.rpartition("/")[0]
+    while folder and most != 0:
         yield folder
+        folder = folder.rpartition("/")[0]
+        most = None if most is None else most - 1
     yield ""
+
+
+def text_of(ctx: CheckContext, rel: str) -> str | None:
+    """A file without its byte order mark, or None: out of the project, too large or binary."""
+    text = ctx.read(rel) if ctx.has_file(rel) else None
+    return text if text is None else text.removeprefix("\ufeff")
+
+
+class _Yaml(yaml.SafeLoader):
+    """Every value is a text: a scope named `on` is not the boolean True. `<<` still merges."""
+
+    yaml_implicit_resolvers = {"<": yaml.SafeLoader.yaml_implicit_resolvers["<"]}
+
+
+def _as_text(loader: Any, node: Any) -> Any:
+    return loader.construct_scalar(node)
+
+
+for _tag in ("null", "bool", "int", "float", "timestamp"):  # those written `!!bool on`
+    _Yaml.add_constructor(f"tag:yaml.org,2002:{_tag}", _as_text)
+
+
+def load_yaml(text: str) -> Any:
+    return yaml.load(text, _Yaml)
 
 
 def join(folder: str, name: str) -> str:
@@ -101,7 +127,7 @@ def _is_public(ecosystem: str, address: object) -> bool:
 
 
 def _dict(value: object) -> dict[Any, Any]:
-    if value is None:
+    if value is None or value == "":  # YAML: a key with nothing after it
         return {}
     if not isinstance(value, dict):
         raise TypeError("not a table")
@@ -150,7 +176,7 @@ _TOKENS = {"npmAuthToken", "npmAuthIdent"}
 
 
 def _yarnrc_yml(private: Private, text: str) -> None:
-    data = _dict(yaml.safe_load(text))
+    data = _dict(load_yaml(text))
     if "npmRegistryServer" in data:
         private.registry("npm", data["npmRegistryServer"])
     hosts = _dict(data.get("npmRegistries")).items()
@@ -176,7 +202,7 @@ def _bunfig(private: Private, text: str) -> None:
 
 
 def _pnpm_workspace(private: Private, text: str) -> None:
-    data = _dict(yaml.safe_load(text))
+    data = _dict(load_yaml(text))
     if "registry" in data:
         private.registry("npm", data["registry"])
     for scope, address in _dict(data.get("registries")).items():
@@ -245,7 +271,7 @@ _INCLUDE = re.compile(r"^(?:(?:--requirement|--constraint)(?:\s*=\s*|\s+)|-[rc]\
 
 def requirement_lines(text: str) -> list[str]:
     """The lines as pip reads them: joined after a `\\`, without the comments."""
-    joined = re.sub(r"\\\n", "", "\n".join(split_lines(text.removeprefix("\ufeff"))))
+    joined = re.sub(r"\\\n", "", "\n".join(split_lines(text)))
     return [
         line for raw in joined.split("\n") if (line := re.sub(r"(?:^|\s)#.*$", "", raw).strip())
     ]
@@ -291,7 +317,7 @@ def _apply(private: Private, ecosystem: str, reader: _Reader, text: str | None) 
     try:
         if text is None:
             raise ValueError("unreadable")
-        reader(private, text.removeprefix("\ufeff"))
+        reader(private, text)
     except _BAD_SETTINGS:
         private.ecosystems.add(ecosystem)
 
@@ -361,7 +387,7 @@ def _machine(env: Mapping[str, str]) -> Private:
                 continue
             with path.open("rb") as file:
                 data = file.read(MAX_FILE_BYTES + 1)
-            text = data.decode("utf-8") if len(data) <= MAX_FILE_BYTES else None
+            text = data.decode("utf-8-sig") if len(data) <= MAX_FILE_BYTES else None
         except (OSError, ValueError):
             text = None
         _apply(private, ecosystem, reader, text)
@@ -400,10 +426,6 @@ class Registries:
             self._folders[folder] = private
         return self._folders[folder]
 
-    def _text(self, rel: str) -> str | None:
-        """None: there, but out of the project, too large, binary or unreadable."""
-        return self._ctx.read(rel) if self._ctx.has_file(rel) else None
-
     def _there(self, folder: str, names: Iterable[str]) -> Iterator[tuple[str, str]]:
         assert self._ctx.root is not None
         for name in names:
@@ -413,13 +435,13 @@ class Registries:
 
     def _read_folder(self, private: Private, folder: str) -> None:
         for name, rel in self._there(folder, _NPM_FILES):
-            text = self._text(rel)
+            text = text_of(self._ctx, rel)
             _apply(private, "npm", _NPM_FILES[name], text)
             private.all_scopes |= name == ".npmrc" and _has_npm_token(text or "")
         for name, rel in self._there(folder, _PYPI_FILES):
-            _apply(private, "PyPI", _PYPI_FILES[name], self._text(rel))
+            _apply(private, "PyPI", _PYPI_FILES[name], text_of(self._ctx, rel))
         for _, rel in self._there(folder, _VENV_FILES):
-            _apply(private, "PyPI", _pip_conf, self._text(rel))
+            _apply(private, "PyPI", _pip_conf, text_of(self._ctx, rel))
         for _, rel in self._there(folder, ["requirements.txt"]):
             self._read_requirements(private, rel)
 
@@ -427,7 +449,7 @@ class Registries:
         pending, seen = [start], {start}
         while pending:
             rel = pending.pop()
-            text = self._text(rel)
+            text = text_of(self._ctx, rel)
             if text is None or len(seen) > MAX_INCLUDES:
                 private.registry("PyPI", None)
                 return

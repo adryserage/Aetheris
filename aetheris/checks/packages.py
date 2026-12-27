@@ -25,7 +25,15 @@ import yaml
 from aetheris.cache import Cache, lookup
 from aetheris.changes import content_at, tree_of
 from aetheris.checks.base import CheckContext, make_finding
-from aetheris.checks.registries import Registries, folders_of, join, requirement_lines
+from aetheris.checks.registries import (
+    MAX_PARENTS,
+    Registries,
+    folders_of,
+    join,
+    load_yaml,
+    requirement_lines,
+    text_of,
+)
 from aetheris.checks.vulnerabilities import package_name
 from aetheris.domain import Finding, Severity
 from aetheris.files import EXCLUDED_DIRS, printable
@@ -111,6 +119,16 @@ def _own_name(table: dict[Any, Any]) -> set[str]:
     return {name} if isinstance(name := table.get("name"), str) else set()
 
 
+_PART = r"(?:\d+|[xX*])"
+_ONE_VERSION = (
+    rf"(?:[<>]=?|[~^=])?\s*{_PART}(?:\.{_PART}(?:\.{_PART}(?:-[\w.\-]+)?(?:\+[\w.\-]+)?)?)?"
+)
+# What follows `npm:` when Yarn means the same name. `3d-view` or `7-zip` is another package.
+_RANGE = re.compile(
+    rf"(?:latest|next|{_ONE_VERSION}(?:(?:\s*\|\|\s*|\s+-\s+|\s+){_ONE_VERSION})*)?", re.ASCII
+)
+
+
 def _npm_target(name: str, spec: object) -> str | None:
     """The name npm asks the registry for, or None: a folder, a workspace, Git or an address."""
     if not isinstance(spec, str):
@@ -122,7 +140,7 @@ def _npm_target(name: str, spec: object) -> str | None:
             return target
         # Yarn also writes `npm:^1.0.0` for the same name, and `npm:other` is an alias.
         alias = at + spec[4:].removeprefix("@")
-        return name if re.match(r"[\d^~<>=*]|(?:latest|next|x)$|$", alias) else alias
+        return name if _RANGE.fullmatch(alias) else alias
     if re.search(r"[:/\\]", spec) or spec.startswith("."):
         return None
     return name
@@ -131,14 +149,15 @@ def _npm_target(name: str, spec: object) -> str | None:
 class _NpmProject:
     """What the settings of a project say of the names: its catalogs, and those it replaces."""
 
-    def __init__(self, ctx: CheckContext) -> None:
-        self._ctx = ctx
+    def __init__(self, read: Callable[[str], str | None], most: int | None = None) -> None:
+        self._read = read
+        self._most = most  # folders to go through above a manifest
         self._files: dict[str, dict[Any, Any]] = {}
 
     def _load(self, rel: str) -> dict[Any, Any]:
         if rel not in self._files:
-            text = self._ctx.read(rel) if self._ctx.has_file(rel) else None
-            load: Callable[[str], Any] = json.loads if rel.endswith(".json") else yaml.safe_load
+            text = self._read(rel)
+            load: Callable[[str], Any] = json.loads if rel.endswith(".json") else load_yaml
             try:
                 self._files[rel] = _dict(load(text)) if text else {}
             except (*_PARSE_ERRORS, yaml.YAMLError):
@@ -149,7 +168,7 @@ class _NpmProject:
         """_npm_target for a manifest, once its catalogs and replacements are applied."""
         catalogs: dict[str, dict[Any, Any]] = defaultdict(dict)
         replaced: dict[str, list[object]] = defaultdict(list)
-        for folder in folders_of(manifest):
+        for folder in folders_of(manifest, self._most):
             for file in ("package.json", "pnpm-workspace.yaml", ".yarnrc.yml"):
                 data = self._load(join(folder, file))
                 for found in (data, _dict(data.get("workspaces"))):
@@ -271,14 +290,23 @@ def _reader(npm: _NpmProject, rel: str) -> tuple[str, Callable[[str], Names]] | 
     return ("PyPI", _requirements_names) if base == "requirements.txt" else None
 
 
+def _text_at(root: Path, tree: str, rel: str) -> str | None:
+    text = content_at(root, tree, rel)
+    return text if text is None else text.removeprefix("\ufeff")
+
+
+def _npm_of(ctx: CheckContext) -> _NpmProject:
+    return _NpmProject(functools.partial(text_of, ctx), None if ctx.root else MAX_PARENTS)
+
+
 def _added(ctx: CheckContext) -> dict[str, list[Name]]:
     """The names each manifest declares, without those it already had at ctx.base."""
     added: dict[str, list[Name]] = {}
-    npm = _NpmProject(ctx)
-    tree = None
+    npm = _npm_of(ctx)
+    old: tuple[Callable[[str], str | None], _NpmProject] | None = None
     for rel in ctx.files:
         found = _reader(npm, rel)
-        text = ctx.read(rel) if found else None
+        text = text_of(ctx, rel) if found else None
         if found is None or text is None:
             continue
         ecosystem, read = found
@@ -289,9 +317,14 @@ def _added(ctx: CheckContext) -> dict[str, list[Name]]:
                 ctx.errors.append(f"{CHECK}: cannot parse {printable(rel)} ({type(exc).__name__})")
             continue
         if ctx.base and ctx.root and names:
-            tree = tree or tree_of(ctx.root, ctx.base)
+            if old is None:
+                read_old = functools.partial(_text_at, ctx.root, tree_of(ctx.root, ctx.base))
+                old = read_old, _NpmProject(read_old)
+            before, npm_before = old
+            # With the settings of that time: a catalog can now give a name another source.
+            found = _reader(npm_before, rel)
             try:
-                names -= read(content_at(ctx.root, tree, rel) or "")[0]
+                names -= found[1](before(rel) or "")[0] if found else set()
             except _PARSE_ERRORS:  # new, or broken before: every name is an addition
                 pass
         added[rel] = [(ecosystem, name) for name in sorted(names)]
@@ -302,10 +335,11 @@ def _added(ctx: CheckContext) -> dict[str, list[Name]]:
 _NOT_THE_PROJECT = EXCLUDED_DIRS - {"build", "coverage", "dist", "env", "vendor"}
 
 
-def _own_names(ctx: CheckContext) -> set[Name]:
+def _own_names(ctx: CheckContext) -> tuple[set[Name], dict[str, str]]:
     """The packages of the project, and those a manifest of the project takes from elsewhere.
 
-    A workspace can depend on them as `*` or `^1.0.0`, like on any other package.
+    A workspace can depend on them as `*` or `^1.0.0`, like on any other package. Also gives, for
+    each ecosystem, a manifest that cannot be read: any name can then be one of the project.
     """
     manifests = ctx.files
     if ctx.root:
@@ -316,18 +350,23 @@ def _own_names(ctx: CheckContext) -> set[Name]:
             manifests += [
                 join("" if top == "." else top, name) for name in _MANIFESTS if name in files
             ]
-    npm = _NpmProject(ctx)
+    npm = _npm_of(ctx)
     own: set[Name] = set()
+    unreadable: dict[str, str] = {}
     for rel in manifests:
         found = _reader(npm, rel)
-        text = ctx.read(rel) if found and ctx.has_file(rel) else None
+        if found is None:
+            continue
+        ecosystem, read = found
+        text = text_of(ctx, rel)
         try:
-            if found and text:
-                ecosystem, read = found
+            if text is None:
+                raise ValueError("too large, binary or out of the project")
+            if text.strip():
                 own |= {(ecosystem, name) for name in read(text)[1]}
         except _PARSE_ERRORS:
-            continue
-    return own
+            unreadable.setdefault(ecosystem, rel)
+    return own, unreadable
 
 
 # --- Public registries ----------------------------------------------------------------------
@@ -487,6 +526,8 @@ def _judge(key: Name, answer: dict[Any, Any]) -> tuple[Severity, str] | None:
         if ecosystem == "npm" and name.startswith("@"):
             message += "; it may also be a private package, which npm does not tell apart"
         return "high", f"{message}. Anyone could register this name: check it before installing"
+    if answer.get("complete") is not True:  # a service failed: only a 404 says something
+        return None
     used = _count(answer.get("downloads"))
     try:
         age = (_today() - date.fromisoformat(str(answer.get("created")))).days
@@ -497,9 +538,7 @@ def _judge(key: Name, answer: dict[Any, Any]) -> tuple[Severity, str] | None:
         f"first published {'on an unknown date' if age is None else f'{max(age, 0)} days ago'}, "
         f"{'unknown' if used is None else f'{used:,}'} downloads last month"
     )
-    scope = name.partition("/")[0] + "/"
-    same_owner = name.startswith("@") and (popular_name or "").startswith(scope)
-    if popular_name and not same_owner and len(name) >= SHORTEST_TYPO:
+    if popular_name and len(name) >= SHORTEST_TYPO:
         if is_new or (used is not None and used < FEW_FOR_A_TYPO):
             return "high", f"{name} is {close}: {measured}. Check that it is the package you want"
     if (is_new and (used or 0) < WELL_USED) or (used is not None and used < ALMOST_NONE):
@@ -513,7 +552,7 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
         key: None for names in added.values() for key in names if key[1] not in popular(key[0])
     }
     if unknown:
-        own = _own_names(ctx)
+        own, unreadable = _own_names(ctx)
         added = {
             rel: [k for k in names if k in unknown and k not in own] for rel, names in added.items()
         }
@@ -526,15 +565,27 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
                 f"registries; {left} packages are not in the lists of popular packages"
             )
         return []
+    left_out: set[Name] = set()
+    for ecosystem, rel in unreadable.items():
+        if hidden := {key for names in added.values() for key in names if key[0] == ecosystem}:
+            left_out |= hidden
+            ctx.errors.append(
+                f"{CHECK}: {len(hidden)} packages not checked: {printable(rel)} cannot be read, "
+                "and they can be packages of the project"
+            )
     registries = Registries(ctx)
     private = {
-        key for rel, names in added.items() for key in names if registries.of(rel).holds(*key)
+        key
+        for rel, names in added.items()
+        for key in names
+        if key not in left_out and registries.of(rel).holds(*key)
     }
+    left_out |= private
     if private:
         ctx.errors.append(
             f"{CHECK}: {len(private)} packages not checked: they can come from a private registry"
         )
-    asked = [key for names in added.values() for key in names if key not in private]
+    asked = [key for names in added.values() for key in names if key not in left_out]
     answers = lookup(
         Cache.for_project(ctx.root),
         "package",
@@ -543,10 +594,11 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
         "{left} of {total} packages not checked",
         ctx.errors,
         _is_lasting,
+        use_expired=False,  # a finding never rests on a registry that did not answer
     )
     return [
         make_finding(CHECK, "dependency", *verdict, rel)
         for rel, names in added.items()
         for key in names
-        if key not in private and (verdict := _judge(key, _dict(answers.get("/".join(key)))))
+        if key not in left_out and (verdict := _judge(key, _dict(answers.get("/".join(key)))))
     ]
