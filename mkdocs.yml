@@ -6,16 +6,20 @@ repo_name: adryserage/aetheris
 
 theme:
   name: material
+  custom_dir: overrides
+  font: false # self-hosted, see docs/assets/stylesheets/theme.css
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
   palette:
     - scheme: default
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -30,6 +34,13 @@ theme:
     - content.code.annotate
   icon:
     repo: fontawesome/brands/github
+
+extra_css:
+  - assets/stylesheets/theme.css
+
+# Gives the home page the agents and rules of aetheris/rules/*.yaml.
+hooks:
+  - scripts/docs_home.py
 
 plugins:
   - search

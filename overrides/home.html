@@ -1,0 +1,152 @@
+{#- Home page. Its words are in the front matter of docs/index.md and docs/index.fr.md, the agents
+    and rules come from scripts/docs_home.py. Order below: the mosaic, read left to right. -#}
+{% extends "base.html" %}
+{% set t = page.meta.t %}
+{% set mosaic = ["security", "code_quality", "metrics", "data_privacy", "api_contract", "dependency", "performance", "architecture", "type_safety", "qa_synthesis"] %}
+{% set icon_copy = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7V3.5h9.5V13H13M3.5 7H13v9.5H3.5z"/></svg>' %}
+{% macro code(text) %}{% for part in text.split("`") %}{% if loop.index is even %}<code>{{ part }}</code>{% else %}{{ part }}{% endif %}{% endfor %}{% endmacro %}
+{% macro command(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy="{{ text }}" data-done="{{ t.hero.copied }}">{{ icon_copy }}<span aria-live="polite">{{ t.hero["copy"] }}</span></button></div>{% endmacro %}
+
+{% block extrahead %}
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/home.css' | url }}">
+  <script>document.documentElement.classList.add("js")</script>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Aetheris">
+  <meta property="og:description" content="{{ page.meta.description }}">
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  <meta property="og:image" content="{{ config.site_url }}assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}
+
+{% block tabs %}{% endblock %}
+
+{% block container %}
+<div class="home">
+  <section class="story" aria-label="Aetheris">
+    <div class="stage">
+      <div class="core" role="img" aria-label="{{ t.hero.ring }}">
+<pre class="file" aria-hidden="true"><b>src/app.py</b>
+<span>import hashlib</span>
+<span> </span>
+<span>from db import pool</span>
+<span> </span>
+<span data-rule="SEC-005">AWS_KEY = "AKIA************2B"</span>
+<span> </span>
+<span>def login(email, password):</span>
+<span data-rule="SEC-006">    digest = hashlib.md5(password.encode()).hexdigest()</span>
+<span>    user = pool.execute(</span>
+<span data-rule="SEC-001">        "SELECT * FROM users WHERE email = '" + email + "'"</span>
+<span>    )</span>
+<span>    return user and user.digest == digest</span>
+<b>requirements.txt</b>
+<span data-rule="DEP-001">requests==2.19.0</span></pre>
+      </div>
+      <div class="score" aria-hidden="true">66</div>
+    </div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="steps">
+      <div class="step hero">
+        <h1>{{ t.hero.title }}</h1>
+        <p class="lead">{{ t.hero.lead }}</p>
+        {{ command("uvx --from adryserage-aetheris aetheris install") }}
+        <p class="go"><a href="#documentation">{{ t.hero.docs }}</a> <a href="{{ config.repo_url }}">GitHub</a></p>
+      </div>
+      <div class="step plan">
+        <h2>{{ t.plan.title }}</h2>
+        <blockquote>{{ t.plan.said }}</blockquote>
+        <p>{{ code(t.plan.text) }}</p>
+      </div>
+      <div class="step rules">
+        <h2>{{ t.rules.title }}</h2>
+        <p>{{ code(t.rules.text) }}</p>
+        {% set r = rule["SEC-001"] %}
+        <figure lang="en">
+          <figcaption><code>{{ r.id }}</code> {{ r.title }}, {{ r.severity }}</figcaption>
+          <p>{{ code(r.check) }}</p>
+        </figure>
+      </div>
+      <div class="step checks">
+        <h2>{{ t.checks.title }}</h2>
+        <p>{{ code(t.checks.text) }}</p>
+        <ul>{% for f in t.checks.findings %}
+          <li class="{{ f.severity }}"><code>{{ f.rule }}</code><span>{{ f.text }}</span><em lang="en">{{ f.severity }}</em></li>{% endfor %}
+        </ul>
+      </div>
+      <div class="step report">
+        <h2>{{ t.report.title }}</h2>
+        <p>{{ code(t.report.text) }}</p>
+        <p>{{ t.report.outro }}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="agents">
+    <header><h2>{{ t.agents.title }}</h2><p>{{ t.agents.text }}</p></header>
+    <div class="mosaic">
+      {% for id in mosaic %}{% set a = agents[id] %}
+      <article class="tile {{ id }}">
+        <h3><a href="rules/{{ id }}/">{{ t.agents.names[id][0] }}</a></h3>
+        <p data-pitch>{{ t.agents.names[id][1] }}</p>
+        <div class="bars" aria-hidden="true">{% for r in a.rules %}<a tabindex="-1" class="{{ r.severity }}" href="rules/{{ id }}/#{{ r.slug }}" data-id="{{ r.id }}" title="{{ r.id }} {{ r.title }}"><i></i></a>{% endfor %}</div>
+        <span class="n">{{ a.rules | length }} {{ t.agents.count }}</span>
+      </article>{% endfor %}
+    </div>
+  </section>
+
+  <section class="proof">
+    <header><h2>{{ t.proof.title }}</h2><p>{{ t.proof.text }}</p><p class="go"><a href="agents/#{{ 'ce-que-signale-chaque-controle' if config.theme.language == 'fr' else 'what-each-check-reports' }}">{{ t.proof.more }}</a></p></header>
+    <dl>{% for name, agent, text in t.proof.list %}
+      <div class="{{ agent }}"><dt><code>{{ name }}</code></dt><dd>{{ text }}</dd></div>{% endfor %}
+    </dl>
+  </section>
+
+  <section class="privacy">
+    <h2>{{ t.privacy.title }}</h2>
+    <p class="lead">{{ t.privacy.text }}</p>
+    <div class="border">
+      <div class="inside"><h3>{{ t.privacy.inside }}</h3><ul>{% for i in t.privacy["items"] %}<li>{{ i }}</li>{% endfor %}</ul></div>
+      <pre><code>{"version": "2.19.0",
+ "package": {
+   "name": "requests",
+   "ecosystem": "PyPI"}}</code></pre>
+      <div class="outside"><h3>{{ t.privacy.outside }}</h3></div>
+    </div>
+    <p>{{ t.privacy.note }} <a href="security/">{{ t.privacy.more }}</a></p>
+  </section>
+
+  <section class="playbooks">
+    <header><h2>{{ t.playbooks.title }}</h2><p>{{ t.playbooks.text }}</p><p class="go"><a href="playbooks/">{{ t.playbooks.more }}</a></p></header>
+    <ul>{% for name, text in t.playbooks.list %}<li><strong>{{ name }}</strong><span>{{ text }}</span></li>{% endfor %}</ul>
+  </section>
+
+  <section class="install" id="install">
+    <h2>{{ t.install.title }}</h2>
+    <p class="lead">{{ t.install.text }}</p>
+    {{ command("uvx --from adryserage-aetheris aetheris install") }}
+    <h3>{{ t.install.by_hand }}</h3>
+    <div class="ways">
+      <div><h4>Claude Code</h4>{{ command("claude mcp add aetheris -- uvx adryserage-aetheris") }}</div>
+      <div><h4>{{ t.install.other }}</h4><p>{{ t.install.other_text }}</p>{{ command("uvx adryserage-aetheris") }}</div>
+      <div><h4>{{ t.install.hosted }}</h4><p>{{ t.install.hosted_text }} <a href="hosted/">{{ t.install.hosted_link }}</a></p></div>
+    </div>
+  </section>
+
+  <section class="limits">
+    <h2>{{ t.limits.title }}</h2>
+    <dl>{% for title, text in t.limits.list %}<div><dt>{{ title }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>
+  </section>
+
+  <section class="docs md-typeset" id="documentation">
+    <h2>{{ t.docs.title }}</h2>
+    {{ page.content }}
+    <p class="legal">{{ t.footer }}. <a href="{{ config.repo_url }}">GitHub</a>, <a href="https://pypi.org/project/adryserage-aetheris/">PyPI</a>, <a href="{{ config.repo_url }}/discussions">Discussions</a></p>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ 'assets/javascripts/home.js' | url }}"></script>
+{% endblock %}

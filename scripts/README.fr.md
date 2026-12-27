@@ -28,6 +28,10 @@ Le script sort avec le code 1 si le changelog ou la section de la version manque
 python scripts/gen_rules_docs.py
 ```
 
+## docs_home.py
+
+Un hook MkDocs, lancé par `mkdocs build` et non à la main. Il donne à la page d'accueil du site les agents et les règles de `aetheris/rules/*.yaml`.
+
 ## gen_diagrams.py
 
 Dessine deux schémas, le fonctionnement d'Aetheris et le déroulé d'une revue, dans `docs/assets/diagrams/`, en anglais et en français. Les noms des agents et les nombres de règles et de playbooks viennent du registre. Relancez-le quand ils changent.

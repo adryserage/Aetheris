@@ -78,6 +78,20 @@ Dans un client configuré en JSON, ajoutez une table `env` à l'entrée :
 }
 ```
 
+## Mettre à jour, et lancer une version pas encore publiée
+
+`uvx` garde la première version téléchargée. Pour passer à la dernière version publiée, lancez ceci une fois, puis redémarrez votre client :
+
+```bash
+uvx adryserage-aetheris@latest </dev/null
+```
+
+Cette documentation suit la branche `main`, qui peut être en avance sur la dernière version publiée. Ce qui est fusionné sans être publié figure sous `[Unreleased]` dans le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md). Pour l'utiliser dès maintenant, faites lancer `main` à votre client :
+
+```bash
+claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+```
+
 ## Lancer un clone local
 
 Pour essayer un clone du dépôt, donnez son dossier à `uvx` avec `--from` :
@@ -95,3 +109,13 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 ## Vérifier que tout marche
 
 Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose six outils, décrits dans [Outils](tools.md).
+
+## Problèmes courants
+
+| Ce que vous voyez | Quoi faire |
+| --- | --- |
+| Le client n'affiche pas Aetheris | Redémarrez-le : les clients lisent leur configuration au démarrage. Une application de bureau peut ne pas trouver `uvx` ; `aetheris install` enregistre son chemin absolu. |
+| `No supported client found` | Aucun client n'a été trouvé. Nommez-le avec `--client`, ou ajoutez `uvx adryserage-aetheris` à la main comme serveur stdio. |
+| `plan_review` répond que git a échoué | La racine du projet n'est pas un dépôt git. Demandez une revue de tout le dossier ou de chemins précis, ou réglez `AETHERIS_ROOT`. |
+| Un chemin est refusé | Il est hors de la racine du projet. Voir [Choisir le dossier du projet](#choisir-le-dossier-du-projet). |
+| `osv_lookup` signale une erreur | Le service OSV n'a pas répondu. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |

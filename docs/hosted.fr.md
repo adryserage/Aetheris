@@ -63,6 +63,16 @@ La vérification de session ne dit pas à quel compte appartient le jeton : tout
 
 Une requête sans jeton valide reçoit une réponse 401 avec `WWW-Authenticate: Bearer resource_metadata="<base>/.well-known/oauth-protected-resource"` (plus `error="invalid_token"` quand un jeton a été envoyé), pour qu'un client MCP trouve où se connecter.
 
+## Connecter un client
+
+Donnez à votre client l'URL publique suivie de `/mcp`. Avec la clé de service :
+
+```bash
+claude mcp add --transport http aetheris https://mcp.example.com/aetheris/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+```
+
+Sans l'en-tête, un client qui gère OAuth trouve le serveur d'autorisation dans la réponse 401 et ouvre la page de connexion.
+
 ## Les outils en mode hébergé
 
 Les six outils gardent leur nom, et le [déroulé d'une revue](review-flow.md) ne change pas. Deux outils reçoivent le contenu des fichiers au lieu de chemins sur le disque :
