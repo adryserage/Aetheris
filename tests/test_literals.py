@@ -43,6 +43,36 @@ def test_braces_in_literals_do_not_move_the_end_of_a_function(line):
     assert (found.length, found.complexity, found.nesting) == (3 + line.count("\n"), 1, 0)
 
 
+@pytest.mark.parametrize(
+    "line, branches",
+    [
+        ("x = a / /[{]/.exec(s).length;", 0),
+        ("x = a / /* b */ /[{]/.exec(s).length;", 0),
+        ("if (ok) /[{]/.test(s);", 1),
+        ("if (f(a) / (b)) /[{]/.test(s);", 1),
+        ("while (f(a)) /[}]/.exec(s);", 1),
+        ("for await (const a of b) /[{]/.test(a);", 0),  # a loop the branches do not count
+        ("for (const a of b)\n  // each\n  /}/.test(a);", 1),
+        ("if (a) {\n  }\n  /[{]/.test(a);", 1),
+        ("do {\n  } while (a);\n  /[{]/.test(a);", 1),
+        ("try {\n  } finally {\n  }\n  /[{]/.test(a);", 0),
+        ("x = () => {\n  };\n  /[{]/.test(a);", 0),
+        ("x = /a/ / 2; if (b) c(); y = 1 / 2;", 1),
+        ("x = (a) / 2; if (b) c(); y = 1 / 2;", 1),
+        ("x = f(a) / 2; if (b) c(); y = 1 / 2;", 1),
+        ("x = {a}/ 2; if (b) c(); y = 1 / 2;", 1),
+        ("x = f({ a: 1 }/ 2, [a]/ 2); if (b) c(); y = 1 / 2;", 1),
+        ("x = `${{a}/ 2}`; if (b) c(); y = 1 / 2;", 1),
+        ("x = `${f(a)/ 2}`; if (b) c(); y = `${/[{]/.test(a)}`;", 1),
+    ],
+)
+def test_a_regular_expression_is_told_from_a_division(line, branches):
+    found = measured(line)
+    lines = 3 + line.count("\n")
+    nesting = int(any(braces in line for braces in ("{\n", "{a}", "{ a")))
+    assert (found.length, found.complexity, found.nesting) == (lines, 1 + branches, nesting)
+
+
 def test_the_text_of_a_page_hides_no_brace():
     found = measured("return <p>I'm at https://a.b {c.map((d) => {\n return 'd'; })}</p>;")
     assert (found.length, found.nesting) == (4, 2)

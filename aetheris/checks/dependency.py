@@ -105,10 +105,13 @@ _YARN_CLASSIC = re.compile(
 )
 _YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
 _BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
+_YAML_END = r"[ \t]*(?:#.*)?$"  # after a value: blanks and a comment
 # Pub writes `version: "1.2.3"`. The same without quotes, or between single ones, is the same YAML.
 _PUB_PACKAGE = re.compile(
-    r"^  (\w+):\n(?:    (?!source:).*\n)*+    source: [\"']?hosted[\"']?\n    version: "
-    r"(?:\"(?=[^\"'\s]+\")|'(?=[^\"'\s]+')|(?=[^\"'\s]+[ \t]*(?:#.*)?$))([^\"'\s#]+)",
+    r"^  (\w+):\n(?:    (?!source:).*\n)*+"
+    rf"    source: (?:\"hosted\"|'hosted'|hosted){_YAML_END}\n    version: "
+    rf"(?:\"(?=[^\"'\s]+\"{_YAML_END})|'(?=[^\"'\s]+'{_YAML_END})|(?=[^\"'\s#]+{_YAML_END}))"
+    r"([^\"'\s#]+)",
     re.M,
 )
 _TOML_PACKAGE = re.compile(r"name = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n")
@@ -132,7 +135,7 @@ def parse_pnpm_lock(text: str) -> list[Package]:
     out: list[Package] = []
     inside = False
     for line in text.split("\n"):
-        if line[:1] not in ("", " "):
+        if line[:1] not in ("", " ", "#"):  # a comment ends no section
             inside = line.startswith("packages:")
         elif inside and (match := _PNPM_PACKAGE.match(line)):
             out.append(("npm", match[1], match[2]))
@@ -273,6 +276,11 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
     """The ids OSV has for each package. What could not be asked goes to the errors."""
     found: dict[Package, list[str]] = defaultdict(list)
     pending = [(package, "") for package in packages]
+
+    def not_checked(reason: str) -> None:
+        left = len({package for package, _ in pending})
+        ctx.errors.append(f"osv_lookup: {reason}; {left} of {len(packages)} packages not checked")
+
     while pending:
         batch = pending[:BATCH_SIZE]
         queries = [
@@ -283,17 +291,17 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
         try:
             results = query_osv({"queries": queries}).get("results", [])
         except (requests.RequestException, ValueError) as exc:
-            ctx.errors.append(
-                f"osv_lookup: OSV unreachable ({type(exc).__name__}); "
-                f"{len(pending)} of {len(packages)} packages not checked"
-            )
+            not_checked(f"OSV unreachable ({type(exc).__name__})")
             break
-        del pending[:BATCH_SIZE]
+        del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
             result = result or {}
             found[package] += [v.get("id", "?") for v in result.get("vulns", [])]
             if token := result.get("next_page_token"):  # OSV cuts an answer that is too long
                 pending.append((package, token))
+        if len(results) < len(batch):
+            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
+            break
     return found
 
 

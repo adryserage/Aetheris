@@ -30,7 +30,9 @@ UNSAFE = "eval(x)\n"
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    monkeypatch.setattr(dependency, "query_osv", lambda payload: {"results": []})
+    monkeypatch.setattr(
+        dependency, "query_osv", lambda payload: {"results": [{}] * len(payload["queries"])}
+    )
 
 
 def findings(agent, files):
@@ -69,7 +71,7 @@ def test_a_file_python_cannot_parse_hides_nothing():
 def test_a_manifest_too_deep_is_reported_and_the_others_are_looked_up(monkeypatch):
     sent = []
     monkeypatch.setattr(
-        dependency, "query_osv", lambda p: sent.extend(p["queries"]) or {"results": []}
+        dependency, "query_osv", lambda p: sent.extend(p["queries"]) or {"results": [{}]}
     )
     files = {"package.json": "[" * DEEP, "requirements.txt": "requests==2.0.0\n"}
     assert [f["file"] for f in findings("dependency", files)] == ["package.json"]
@@ -115,6 +117,10 @@ HOSTILE = {
     "slashes after comments": "/**/" * (SIZE // 8) + "/**/ / " * (SIZE // 14),
     "templates in templates": "`${" * (SIZE // 3),
     "tagged templates": "sql<" * (SIZE // 8) + "sql`SELECT a FROM b ${c}` " * (SIZE // 52),
+    "parentheses": "(" * SIZE,
+    "conditions and slashes": "if (a) /" * (SIZE // 8) + ") {} /" * (SIZE // 6),
+    "blanks before slashes": ("(" + " " * 50 + "/ ") * (SIZE // 53),
+    "compared to sql": "sql < a && b" * (SIZE // 24) + " > `SELECT a FROM b ${c}`\n" * (SIZE // 52),
     "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
     "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {

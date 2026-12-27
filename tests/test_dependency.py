@@ -237,6 +237,41 @@ def test_a_dart_lockfile_with_other_quotes_is_read(repo, looked_up):
     assert looked_up == [("a", "1.2.0"), ("b", "2.0.0"), ("c", "3.0.0")]
 
 
+@pytest.mark.parametrize(
+    "source, version",
+    [
+        ("'hosted\"", '"1.2.0"'),
+        ("\"hosted'", '"1.2.0"'),
+        ("hosted'", '"1.2.0"'),
+        ("'hosted", '"1.2.0"'),
+        ("hosted", "'1.2.0'xyz"),
+        ("hosted", '"1.2.0"xyz'),
+        ("hosted", "1.2.0 xyz"),
+        ("hosted", "'1.2.0"),
+        ("hosted", "1.2.0'"),
+        ("hosted x", '"1.2.0"'),
+    ],
+)
+def test_a_dart_package_written_wrong_is_not_read(repo, looked_up, source, version):
+    write(repo, "pubspec.yaml", "dependencies:\n  a: ^1.0.0\n")
+    lock = "packages:\n  a:\n    source: %s\n    version: %s\n  b:\n    source: hosted # kept\n"
+    write(repo, "pubspec.lock", lock % (source, version) + '    version: "2.0.0" \t# kept\n')
+    run_checks("dependency")
+    assert sorted(looked_up) == [("a", "1.0.0"), ("b", "2.0.0")]
+
+
+def test_a_comment_does_not_end_the_packages_of_pnpm(repo, looked_up):
+    write(repo, "package.json", "{}")
+    write(
+        repo,
+        "pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\n# note\npackages:\n# note\n  a@1.0.0: {}\n#  c@3.0.0: {}\n\n"
+        "  b@2.0.0: {}\nsnapshots:\n  d@4.0.0: {}\n",
+    )
+    run_checks("dependency")
+    assert looked_up == [("a", "1.0.0"), ("b", "2.0.0")]
+
+
 def test_a_workspace_uses_the_closest_lockfile_even_when_only_it_is_reviewed(repo, looked_up):
     lock = json.dumps({"packages": {"node_modules/a": {"version": "4.6.7"}}})
     write(repo, "package-lock.json", lock)
@@ -332,6 +367,27 @@ def test_a_private_index_is_a_registry(looked_up):
     content = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
     check_sent_files("dependency", [SentFile(path="poetry.lock", content=content)])
     assert looked_up == [("foo-bar", "1.2.0")]
+
+
+@pytest.mark.parametrize("answered", [0, 1, 150])
+def test_the_queries_osv_leaves_without_an_answer_are_told(repo, monkeypatch, answered):
+    write(repo, "requirements.txt", "".join(f"p{i}==1.0\n" for i in range(1200)))
+    asked = []
+
+    def fake_osv(payload):
+        asked.append(len(payload["queries"]))
+        results = [{"vulns": [{"id": "GHSA-xxxx"}]} for _ in payload["queries"]]
+        return {"results": results[:answered] if len(asked) == 1 else results}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    result = run_checks("dependency")
+    assert asked == [dependency.BATCH_SIZE]
+    found = [f["message"].split("@")[0] for f in result["findings"]]
+    assert found == [f"osv_lookup: p{i}" for i in range(answered)]
+    assert result["errors"] == [
+        f"osv_lookup: OSV answered {answered} of {dependency.BATCH_SIZE} queries; "
+        f"{1200 - answered} of 1200 packages not checked"
+    ]
 
 
 def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
