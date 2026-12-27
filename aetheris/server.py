@@ -66,7 +66,7 @@ HOSTED_NEXT_STEPS = (
             f"run_checks(agent, files) with the path and full content of each file (at most "
             f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call, and "
             f"{MAX_BODY_BYTES // 2**20} MiB in all; split larger reviews into several calls; for "
-            "dependency, send the lockfile with its manifest)"
+            "dependency, send the lockfile too when it is within the limit)"
         )
     )
 )

@@ -15,7 +15,7 @@ from aetheris.checks.base import (
     pattern,
     scan_patterns,
 )
-from aetheris.checks.literals import Literal, blank
+from aetheris.checks.literals import Literal, blank, literals
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 from aetheris.files import language_of
@@ -120,7 +120,25 @@ def _sql_from_constants(content: str) -> set[int]:
     return {line for line, safe in lines.items() if safe}
 
 
-_SQL_TAG = re.compile(r"(?<![\w$])(?:sql|SQL)\s*(?:<[^`]*>\s*)?$")
+_SQL_TAG = re.compile(r"(?<![\w$])(?:sql|SQL)\Z")
+# These put a value in the text of the query. One that is a string cannot come from an input.
+_RAW_SQL = re.compile(r"[^`{}]*\b(?:raw|unsafe)\(\s*(?![\s\"'`])")
+
+
+def _is_sql_tag(before: str) -> bool:
+    """Whether the text before a template ends with `sql` or `sql<Row>`."""
+    before = before.rstrip(" ")  # a line break can end a comment, not a tag
+    if before.endswith(">") and not before.endswith("=>"):
+        depth = 0
+        for index in range(len(before) - 1, -1, -1):
+            if before[index] == ">" and before[index - 1] != "=":
+                depth += 1
+            elif before[index] == "<":
+                depth -= 1
+                if not depth:
+                    before = before[:index]
+                    break
+    return bool(_SQL_TAG.search(before))
 
 
 def _tagged_sql(content: str, language: str) -> set[int]:
@@ -128,12 +146,21 @@ def _tagged_sql(content: str, language: str) -> set[int]:
 
     Such a tag receives the values apart from the text, and sends them as parameters.
     """
+    raw = {
+        piece.opening
+        for piece in literals(content, language)
+        if content.endswith("${", piece.start, piece.end) and _RAW_SQL.match(content, piece.end)
+    }
 
-    def tagged(piece: Literal) -> bool:
-        before = content[max(0, piece.opening - 1000) : piece.opening]
-        return content[piece.opening] == "`" and bool(_SQL_TAG.search(before))
+    def is_safe(piece: Literal) -> bool:
+        start = piece.opening
+        return (
+            content[start] == "`"
+            and start not in raw
+            and _is_sql_tag(content[max(0, start - 1000) : start])
+        )
 
-    untagged = blank(content, language, tagged)
+    untagged = blank(content, language, is_safe)
     if untagged == content:
         return set()
     unsafe = {n for n, line in code_lines(untagged) if SQL.regex.search(line)}

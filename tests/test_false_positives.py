@@ -3,8 +3,10 @@
 import re
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
-from aetheris.checks.data_privacy import _luhn
+from aetheris.checks.data_privacy import _CARD, _luhn
 from aetheris.checks.secrets import find_secrets
 from aetheris.files import is_test_file
 from aetheris.server import run_checks
@@ -186,6 +188,12 @@ def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
         "db.query('SELECT ' + x)",
         "sql`SELECT a FROM t WHERE id = ${x}`; q(`SELECT * FROM t WHERE id = ${x}`)",
         "sql`WITH a AS ${sql.unsafe(`SELECT * FROM t WHERE id = ${x}`)} SELECT 1`",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sql.raw(req.query.sort)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${raw(sort)}`)",
+        "db.run(sql`SELECT * FROM t ORDER BY ${sort ? sql.raw(sort) : id}`)",
+        "db.run(Prisma.sql`SELECT * FROM t ORDER BY ${ Prisma.raw(sort) } LIMIT ${n}`)",
+        "const f = (w: SQL<unknown>, id: string) => `SELECT * FROM t WHERE id = ${id}`;",
+        "sql<Row>(text); f<Row>`SELECT * FROM t WHERE id = ${id}`;",
         "sql`SELECT a FROM t`; const q = 'SELECT * FROM t WHERE id = ' + x;",
     ],
 )
@@ -199,6 +207,11 @@ def test_a_nested_or_long_tagged_template_is_not_an_injection(repo):
         "  AND b IN (${c.map((d) => { return sql`SELECT * FROM t WHERE id = ${d}`; })})\n`;\n"
     )
     assert sql_lines(repo, code) == []
+
+
+def test_a_comment_or_a_constant_is_not_taken_for_a_tag_or_an_input(repo):
+    assert sql_lines(repo, "q(\n  // raw sql\n  `SELECT * FROM t WHERE id = ${id}`\n)\n") == [3]
+    assert sql_lines(repo, "sql`SELECT * FROM t ORDER BY ${sql.raw('a')} LIMIT ${n}`\n") == []
 
 
 def test_safe_sql_does_not_hide_the_injection_after_it(repo):
@@ -220,6 +233,7 @@ def test_numbers_that_are_not_cards(repo):
     index = [f"index 2222222..{n} 100644" for n in range(3_000_000, 10_000_000, 997)]
     index = [n for n in index if _luhn(re.sub(r"\D", "", n.split("..")[1]))]
     uuids = ["11111111-1111-4111-8111-111111111111", "abcd5555-5555-4444-8444-000000000000"]
+    uuids.append("11111111-2222-3333-4444-555555555555")
     matrix = [
         "0.4111111111111111 0 0 0 0",
         "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0",
@@ -228,6 +242,12 @@ def test_numbers_that_are_not_cards(repo):
     assert dates and index
     for line in [*dates, *index, *uuids, *matrix]:
         assert card_count(repo, f'x = "{line}"') == 0, line
+
+
+@given(st.from_regex(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{12}", fullmatch=True))
+def test_no_uuid_holds_a_card(uuid):
+    # Without the Luhn check, that nine out of ten would fail anyway.
+    assert not _CARD.search(uuid)
 
 
 @pytest.mark.parametrize(
@@ -243,6 +263,7 @@ def test_numbers_that_are_not_cards(repo):
     ],
 )
 def test_test_cards_are_found_with_and_without_separators(repo, groups):
+    assert card_count(repo, f"No.{groups[0]}-{' '.join(groups[1:])}") == 1
     for separator in ("", " ", "-"):
         number = separator.join(groups)
         assert card_count(repo, f'card = "{number}"') == 1

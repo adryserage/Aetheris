@@ -204,7 +204,8 @@ def test_python_lockfiles(repo, looked_up, name, content):
     write(repo, "requirements.txt", "foo-bar==1.1.0\n")  # pip does not read the lockfile
     write(repo, name, content)
     run_checks("dependency")
-    assert sorted(looked_up) == [("foo-bar", "1.1.0"), ("foo-bar", "1.2.0")]
+    # The version pyproject.toml pins is not the one locked: the lockfile is out of date.
+    assert sorted(looked_up) == [("Foo_Bar", "1.0.0"), ("foo-bar", "1.1.0"), ("foo-bar", "1.2.0")]
 
 
 def test_dart_lockfile(repo, looked_up):
@@ -279,3 +280,55 @@ def test_a_sent_lockfile_is_used(looked_up):
     ]
     assert check_sent_files("dependency", files)["errors"] == []
     assert looked_up == [("a", "4.6.7")]
+
+
+def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, looked_up):
+    lock = json.dumps({"packages": {"node_modules/a": {"version": "4.17.21"}}})
+    write(repo, "package-lock.json", lock)
+    write(repo, "web/package.json", '{"dependencies": {"a": "4.17.21"}}')
+    write(repo, "examples/old/package.json", '{"dependencies": {"a": "4.17.4"}}')
+    run_checks("dependency")
+    assert sorted(looked_up) == [("a", "4.17.21"), ("a", "4.17.4")]
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("poetry.lock", POETRY + '\n[package.source]\ntype = "directory"\nurl = "../foo"\n'),
+        ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
+        ("pdm.lock", POETRY + 'path = "./foo"\n'),
+        ("uv.lock", UV.replace("registry", "git")),
+        (
+            "yarn.lock",
+            '"a@file:../a":\n  version "1.0.0"\n\n"b@git+ssh://x/b":\n  version "1.0.0"\n',
+        ),
+        (
+            "package-lock.json",
+            '{"packages": {"node_modules/a": {"version": "1.0.0", "resolved": "git+ssh://x"}}}',
+        ),
+    ],
+)
+def test_a_package_that_is_not_from_a_registry_is_not_looked_up(looked_up, name, content):
+    check_sent_files("dependency", [SentFile(path=name, content=content)])
+    assert looked_up == []
+
+
+def test_a_private_index_is_a_registry(looked_up):
+    content = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
+    check_sent_files("dependency", [SentFile(path="poetry.lock", content=content)])
+    assert looked_up == [("foo-bar", "1.2.0")]
+
+
+def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
+    write(repo, "requirements.txt", "a==1.0\nb==1.0\n")
+    asked = []
+
+    def fake_osv(payload):
+        asked.append([(q["package"]["name"], q.get("page_token")) for q in payload["queries"]])
+        if len(asked) == 1:
+            return {"results": [{}, {"next_page_token": "next"}]}
+        return {"results": [{"vulns": [{"id": "GHSA-xxxx"}]}]}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    assert "b@1.0 has known" in run_checks("dependency")["findings"][0]["message"]
+    assert asked == [[("a", None), ("b", None)], [("b", "next")]]

@@ -1,7 +1,9 @@
 """Manifest and lockfile parsing, and the OSV lookup (the only network call a check makes)."""
 
+import functools
 import json
 import re
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -26,28 +28,32 @@ _PY_PIN_QUOTED = re.compile(
 Package = tuple[str, str, str]  # (ecosystem, name, version)
 
 
-def _clean(version: object) -> str | None:
+def _clean(version: object, operators: str = "^~=v ") -> str | None:
     if not isinstance(version, str):
         return None
-    cleaned = version.strip().lstrip("^~=v ")
+    cleaned = version.strip().lstrip(operators)
     return cleaned if _EXACT.match(cleaned) else None
 
 
-def _sections(data: Any, ecosystem: str, *sections: str) -> list[Package]:
+_EXACT_ONLY = "=v "
+
+
+def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list[Package]:
     return [
         (ecosystem, name, version)
         for section in sections
         for name, spec in (data.get(section) or {}).items()
-        if isinstance(name, str) and (version := _clean(spec))
+        if isinstance(name, str) and (version := _clean(spec, operators))
     ]
 
 
-def parse_package_json(text: str) -> list[Package]:
-    return _sections(json.loads(text), "npm", "dependencies", "devDependencies")
+def parse_package_json(text: str, operators: str = "^~=v ") -> list[Package]:
+    return _sections(json.loads(text), "npm", operators, "dependencies", "devDependencies")
 
 
-def parse_pubspec(text: str) -> list[Package]:
-    return _sections(yaml.safe_load(text) or {}, "Pub", "dependencies", "dev_dependencies")
+def parse_pubspec(text: str, operators: str = "^~=v ") -> list[Package]:
+    data = yaml.safe_load(text) or {}
+    return _sections(data, "Pub", operators, "dependencies", "dev_dependencies")
 
 
 def parse_requirements(text: str) -> list[Package]:
@@ -62,7 +68,8 @@ def parse_requirements(text: str) -> list[Package]:
     return out
 
 
-def parse_pyproject(text: str) -> list[Package]:
+def parse_pyproject(text: str, operators: str = "") -> list[Package]:
+    """The exact versions only, whatever operators says."""
     return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
 
 
@@ -71,7 +78,8 @@ def parse_package_lock(text: str) -> list[Package]:
     out: list[Package] = []
 
     def add(name: str, entry: dict[str, Any]) -> None:
-        if not entry.get("link") and (version := _clean(entry.get("version"))):
+        local = entry.get("link") or str(entry.get("resolved")).startswith(("git", "file:"))
+        if not local and (version := _clean(entry.get("version"))):
             out.append(("npm", name, version))
 
     if "packages" in data:
@@ -91,19 +99,29 @@ def parse_package_lock(text: str) -> list[Package]:
 _NPM_NAME = r"(?:@[^/@\s\"']+/)?[^/@\s\"']+"
 _PNPM_PACKAGE = re.compile(rf"  ['\"]?/?({_NPM_NAME})[@/](\d[^\s'\"(_:]*)")
 _YARN_CLASSIC = re.compile(
-    rf"^\"?(?:{_NPM_NAME}@npm:)?({_NPM_NAME})@[^\n]*:\n  version \"([^\"\n]+)\"", re.M
+    rf"^\"?(?:{_NPM_NAME}@npm:)?({_NPM_NAME})@"
+    r"(?!(?:file|link|portal|git[\w+]*|https?):)[^\n]*:\n  version \"([^\"\n]+)\"",
+    re.M,
 )
 _YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
 _BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
 _PUB_PACKAGE = re.compile(
     r"^  (\w+):\n(?:    (?!source:).*\n)*+    source: hosted\n    version: \"([^\"\n]+)\"", re.M
 )
-# A source other than a registry is the project itself, a folder or a git repository.
-_TOML_PACKAGE = re.compile(
-    r"^\[\[package\]\]\nname = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n"
-    r"(?!source = \{ (?!registry\b))",
-    re.M,
-)
+_TOML_PACKAGE = re.compile(r"name = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n")
+# The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
+_TOML_LOCAL = re.compile(r"^(?:source = \{ (?!registry\b)|(?:path|git) = \")", re.M)
+_POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype = \"(?!legacy\b)", re.M)
+
+
+def parse_python_lock(text: str) -> list[Package]:
+    out: list[Package] = []
+    for block in f"\n{text}".split("\n[[package]]\n")[1:]:
+        match = _TOML_PACKAGE.match(block)
+        own_keys = block.partition("\n[")[0]
+        if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
+            out.append(("PyPI", match[1], match[2]))
+    return out
 
 
 def parse_pnpm_lock(text: str) -> list[Package]:
@@ -130,7 +148,7 @@ def _with(ecosystem: str, *regexes: re.Pattern[str]) -> Callable[[str], list[Pac
 
 _PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
 
-_PARSERS = {
+_PARSERS: dict[str, Callable[..., list[Package]]] = {
     "package.json": parse_package_json,
     "pubspec.yaml": parse_pubspec,
     "requirements.txt": parse_requirements,
@@ -143,9 +161,9 @@ _LOCK_PARSERS: dict[str, Callable[[str], list[Package]]] = {
     "yarn.lock": _with("npm", _YARN_CLASSIC, _YARN_BERRY),
     "bun.lock": _with("npm", _BUN_PACKAGE),
     "pubspec.lock": _with("Pub", _PUB_PACKAGE),
-    "uv.lock": _with("PyPI", _TOML_PACKAGE),
-    "poetry.lock": _with("PyPI", _TOML_PACKAGE),
-    "pdm.lock": _with("PyPI", _TOML_PACKAGE),
+    "uv.lock": parse_python_lock,
+    "poetry.lock": parse_python_lock,
+    "pdm.lock": parse_python_lock,
 }
 _NPM_LOCKS = ("npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock")
 # requirements.txt has none: pip installs the versions it pins, whatever a lockfile says.
@@ -171,6 +189,9 @@ def _lockfile_of(ctx: CheckContext, manifest: str) -> str | None:
     return None
 
 
+_Versions = dict[str, set[str]]  # of each package a lockfile holds
+
+
 def _key(package: Package) -> str:
     """The name, written one way: PyPI takes `Foo_Bar` and `foo-bar` for the same package."""
     ecosystem, name, _ = package
@@ -180,29 +201,39 @@ def _key(package: Package) -> str:
 def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
     """(path, its packages, or why it cannot be parsed) of each manifest and its lockfile.
 
-    A package the lockfile holds has the version installed: the one in the manifest is left out.
+    A range the lockfile resolves is left out: the version installed is known. An exact version is
+    not, when it differs: the lockfile is then out of date, or not the one of this manifest.
     """
-    locked: dict[str, set[str]] = {}
+    locked: dict[str, _Versions] = {}
     for rel in ctx.files:
         name = Path(rel).name
         lock = rel if name in _LOCK_PARSERS else _lockfile_of(ctx, rel)
         if lock and lock not in locked:
-            locked[lock] = set()
-            found: list[Package] | Exception
-            if (text := ctx.read_lockfile(lock)) is None:
-                found = ValueError("binary, unreadable or too large")
-            else:
-                found = _parse(_LOCK_PARSERS[Path(lock).name], unix_newlines(text))
-            if not isinstance(found, Exception):
-                locked[lock] = {_key(package) for package in found}
+            found = _parse_lockfile(ctx, lock)
+            locked[lock] = defaultdict(set)
+            for package in [] if isinstance(found, Exception) else found:
+                locked[lock][_key(package)].add(package[2])
             yield lock, found
         parser = _PARSERS.get(name)
         content = ctx.read(rel) if parser else None
         if parser and content is not None:
             declared = _parse(parser, content)
             if lock and not isinstance(declared, Exception):
-                declared = [p for p in declared if _key(p) not in locked[lock]]
+                exact = set(parser(content, operators=_EXACT_ONLY))
+                declared = [p for p in declared if not _resolved(p, p in exact, locked[lock])]
             yield rel, declared
+
+
+def _resolved(package: Package, is_exact: bool, versions: _Versions) -> bool:
+    key = _key(package)
+    return key in versions and (not is_exact or package[2] in versions[key])
+
+
+def _parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
+    text = ctx.read_lockfile(lock)
+    if text is None:
+        return ValueError("binary, unreadable or too large")
+    return _parse(_LOCK_PARSERS[Path(lock).name], unix_newlines(text))
 
 
 def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] | Exception:
@@ -235,6 +266,34 @@ def query_osv(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list[str]]:
+    """The ids OSV has for each package. What could not be asked goes to the errors."""
+    found: dict[Package, list[str]] = defaultdict(list)
+    pending = [(package, "") for package in packages]
+    while pending:
+        batch = pending[:BATCH_SIZE]
+        queries = [
+            {"package": {"name": name, "ecosystem": eco}, "version": version}
+            | ({"page_token": token} if token else {})
+            for (eco, name, version), token in batch
+        ]
+        try:
+            results = query_osv({"queries": queries}).get("results", [])
+        except (requests.RequestException, ValueError) as exc:
+            ctx.errors.append(
+                f"osv_lookup: OSV unreachable ({type(exc).__name__}); "
+                f"{len(pending)} of {len(packages)} packages not checked"
+            )
+            break
+        del pending[:BATCH_SIZE]
+        for (package, _), result in zip(batch, results):
+            result = result or {}
+            found[package] += [v.get("id", "?") for v in result.get("vulns", [])]
+            if token := result.get("next_page_token"):  # OSV cuts an answer that is too long
+                pending.append((package, token))
+    return found
+
+
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
     entries = [
         (rel, package)
@@ -250,23 +309,7 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
             f"osv_lookup: {len(packages)} packages, only the first {MAX_PACKAGES} were looked up"
         )
         del packages[MAX_PACKAGES:]
-    found_ids: dict[Package, list[str]] = {}
-    for start in range(0, len(packages), BATCH_SIZE):
-        batch = packages[start : start + BATCH_SIZE]
-        queries = [
-            {"package": {"name": name, "ecosystem": eco}, "version": version}
-            for eco, name, version in batch
-        ]
-        try:
-            results = query_osv({"queries": queries}).get("results", [])
-        except (requests.RequestException, ValueError) as exc:
-            ctx.errors.append(
-                f"osv_lookup: OSV unreachable ({type(exc).__name__}); "
-                f"{len(packages) - start} of {len(packages)} packages not checked"
-            )
-            break
-        for package, result in zip(batch, results):
-            found_ids[package] = [v.get("id", "?") for v in (result or {}).get("vulns", [])]
+    found_ids = _known_ids(ctx, packages)
     findings: list[Finding] = []
     for rel, package in entries:
         _, name, version = package

@@ -33,7 +33,7 @@ def measured(line: str, language: str = "javascript"):
         "x = (a! / 2) * (b[0]! / 2);",
         "x = [ /\\{/, // open\n /\\}/, /* close } */ /{/ ];",
         "return <p>Don't</p>;",
-        "return <a href='{'>https://a.b/{c}</a>;",
+        "return <a href='{'>https://a.b/c</a>;",
         "return `${`{`}{${'}'}`;",
         "return a\n// if (a) {\n;",
     ],
@@ -41,6 +41,11 @@ def measured(line: str, language: str = "javascript"):
 def test_braces_in_literals_do_not_move_the_end_of_a_function(line):
     found = measured(line)
     assert (found.length, found.complexity, found.nesting) == (3 + line.count("\n"), 1, 0)
+
+
+def test_the_text_of_a_page_hides_no_brace():
+    found = measured("return <p>I'm at https://a.b {c.map((d) => {\n return 'd'; })}</p>;")
+    assert (found.length, found.nesting) == (4, 2)
 
 
 def test_code_inside_a_template_still_counts():

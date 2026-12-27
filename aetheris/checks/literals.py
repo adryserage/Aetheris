@@ -32,9 +32,9 @@ _C = (rf"{_COMMENT}|{_DOUBLE}|{_CHAR}", rf"{_OPEN_COMMENT}|{_OPEN_DOUBLE}")
 _JAVA = (rf"{_COMMENT}|{_LONG}|{_DOUBLE}|{_CHAR}", rf'{_OPEN_COMMENT}|""".*|{_OPEN_DOUBLE}')
 _JAVASCRIPT = (
     "\"'`/",
-    # An apostrophe stuck to a word is one of the text of a page: <p>Don't</p>
-    rf"{_COMMENT}|{_DOUBLE}|(?<![a-z0-9]){_SINGLE}",
-    rf"{_OPEN_COMMENT}|{_OPEN_DOUBLE}|(?<![a-z0-9]){_OPEN_SINGLE}",
+    # The text of a page is no literal: <p>Don't open https://a.b</p>
+    rf"(?<!:){_COMMENT}|{_DOUBLE}|(?<![a-zA-Z0-9]){_SINGLE}",
+    rf"{_OPEN_COMMENT}|{_OPEN_DOUBLE}|(?<![a-zA-Z0-9]){_OPEN_SINGLE}",
     "[`{}/]",
 )
 
@@ -117,6 +117,10 @@ _WORD_BEFORE_REGEX = re.compile(
 )
 
 
+def _regex_at(content: str, slash: int, comments: dict[int, int]) -> re.Match[str] | None:
+    return _REGEX.match(content, slash) if _starts_regex(content, slash, comments) else None
+
+
 def _starts_regex(content: str, slash: int, comments: dict[int, int]) -> bool:
     """Whether a `/` starts a regular expression: a division follows a value, `</a>` a `<`."""
     end = slash
@@ -162,12 +166,11 @@ def literals(content: str, language: str | None) -> list[Literal]:
             continue
         sign = token.group()
         if sign == "/":
-            if _starts_regex(content, start, comments):
-                regex = _REGEX.match(content, start)
-                if regex:
-                    position = regex.end()
-                    if regex[1]:
-                        found.append(Literal(start, position, start))
+            regex = _regex_at(content, start, comments)
+            if regex:
+                position = regex.end()
+            if regex and regex[1]:
+                found.append(Literal(start, position, start))
             continue
         if sign in "{}":
             text, opening, depth = holes[-1]

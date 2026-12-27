@@ -75,13 +75,13 @@ PATTERNS = [
     ),
 ]
 
-# The lengths, first digits and groups of real cards, with one separator throughout. Any 13 to 16
-# digits would also be a timestamp, a part of a UUID, a git `index` line or decimals.
+# The lengths, first digits and groups of real cards: a separator between all the groups, or none.
+# Any 13 to 16 digits would also be a timestamp, a part of a UUID, a git `index` line or decimals.
 _CARD = re.compile(
-    r"(?<![\w.])(?:"
-    r"(?:4\d|5\d|6\d|35|2[2-7])\d\d([ -]?)\d{4}\1\d{4}\1\d{4}"  # Visa, Mastercard and most others
-    r"|3[47]\d\d([ -]?)\d{6}\2\d{5}"  # American Express
-    r"|3[0689]\d\d([ -]?)\d{6}\3\d{4}"  # Diners Club
+    r"(?<!\w)(?<![^A-Za-z]\.)(?<!^\.)(?:"
+    r"(?:4\d|5\d|6\d|35|2[2-7])\d\d(?:(?:[ -]\d{4}){3}|\d{12})"  # Visa, Mastercard, most others
+    r"|3[47]\d\d(?:[ -]\d{6}[ -]\d{5}|\d{11})"  # American Express
+    r"|3[0689]\d\d(?:[ -]\d{6}[ -]\d{4}|\d{10})"  # Diners Club
     r"|4\d{12}"  # old Visa
     r")(?!\w|\.\d)"
 )
