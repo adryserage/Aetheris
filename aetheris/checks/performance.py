@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from aetheris.checks.base import (
+    COMMENT_PREFIXES,
     CheckContext,
     code_lines,
     demote_in_tests,
@@ -27,18 +28,30 @@ _LOOP_HEAD = re.compile(
 )
 _ASSIGN = re.compile(r"(?:^|[\s;{(])(?P<name>[A-Za-z_$][\w$]*)\s*=(?![=>])(?P<value>.*)")
 _WORD = re.compile(r"[A-Za-z_$][\w$]*")
+# Only a whole literal: another value may carry what the last turn built.
 _STARTS_OVER = re.compile(
-    r"^\s*(?:(?:const|let|var)\s+)?(?P<name>[A-Za-z_$][\w$]*)\s*=(?![=>])(?P<value>.*)"
+    r"^\s*(?:(?:const|let|var)\s+)?(?P<name>[A-Za-z_$][\w$]*)\s*="
+    r"\s*([\"'`])[^\"'`{$]*\2\s*;?\s*(?:(?:#|//).*)?$"
 )
 # An iterable made from one thing: `lines(text)`, `enumerate(rows, 1)`, `range(len(row))`.
+# Not `others.minus(item)` nor `list(item) + others`, which also go through something else.
 _MADE_FROM = re.compile(
-    r"(?P<calls>(?:[\w$.]+\(\s*)++)(?P<item>[A-Za-z_$][\w$]*)[\w$.]*+\s*(?P<rest>[),].*)"
+    r"(?P<calls>(?:(?:_?[A-Z][A-Z0-9_]*\.)?[A-Za-z_$][\w$]*\(\s*)++)"
+    r"(?P<item>[A-Za-z_$][\w$]*)(?:\.[\w$]+)*(?:\(\))?"
+    r"(?P<more>[\s)]*,[^()]*)?\)[\s)]*(?:[:{]|if\b|$)"
 )
-_PART = r"[A-Za-z_$][\w$]*(?:\.[\w$]+)*(?:\[[^\[\]:]*\])?(?:\.\w+\(\))?"
+# What looks like a name and is none: an attribute, a plain string.
+_NOT_READ = re.compile(r"""(?<=[\w$)\]])\.[\w$]+|(["'`])[\w$ .-]*\1""")
+_PART = r"[A-Za-z_$][\w$]*(?:\.[\w$]+)*(?:\[[^\[\]:\"'`]*\])?(?:\.\w+\(\))?"
 _SORTED = re.compile(
     rf"\bsorted\s*\(\s*(?P<given>{_PART})\s*[,)]|(?<![\w$.)\]])(?P<own>{_PART})\.sort\s*\("
 )
 _CONCAT = re.compile(r"(?<![\w$.\]])(?P<name>[A-Za-z_$][\w$]*)\s*\+=")
+
+
+def _reads(code: str) -> set[str]:
+    """The names a piece of code reads: `self.name` reads self, not name."""
+    return set(_WORD.findall(_NOT_READ.sub("", code)))
 
 
 def _is_made_from(iterable: str, names: set[str]) -> bool:
@@ -46,9 +59,12 @@ def _is_made_from(iterable: str, names: set[str]) -> bool:
     if not made or made["item"] not in names:
         return False
     calls = [call.strip() for call in made["calls"].split("(")[:-1]]
-    # `range(i)` counts up to the item, and `zip(item, others)` also reads something else.
-    more = made["rest"].lstrip(") ").startswith(",")
-    return calls[-1] != "range" and (not more or calls[0] in ("enumerate", "sorted"))
+    if "range" in calls:  # `range(i)` counts up to the item
+        return calls == ["range", "len"] and not made["more"]
+    # Other arguments only for these two, and not for a call inside: `sorted(zip(item, others))`.
+    return not made["more"] or (
+        calls[0] in ("enumerate", "sorted") and made["more"].count(")") == len(calls) - 1
+    )
 
 
 _SORT = re.compile(r"\.sort\s*\(|\bsorted\s*\(")
@@ -88,18 +104,21 @@ class _Line:
     """What a line assigns."""
 
     indent: int | None
-    """None for a blank line."""
+    """None for a blank line or a comment."""
     assigned: list[tuple[str, set[str]]]
     """Each name, with the words of its value."""
     starts_over: str | None
 
     @classmethod
     def of(cls, text: str) -> "_Line":
+        stripped = text.lstrip()
+        if not stripped or stripped.startswith(COMMENT_PREFIXES):
+            return cls(None, [], None)
         again = _STARTS_OVER.match(text)
         return cls(
-            len(text) - len(text.lstrip()) if text.strip() else None,
-            [(m["name"], set(_WORD.findall(m["value"]))) for m in _ASSIGN.finditer(text)],
-            again["name"] if again and again["name"] not in _WORD.findall(again["value"]) else None,
+            len(text) - len(stripped),
+            [(m["name"], _reads(m["value"])) for m in _ASSIGN.finditer(text)],
+            again["name"] if again else None,
         )
 
 
@@ -139,7 +158,10 @@ class _Loop:
         """Follow the assignments made in the loop before this line."""
         for index in range(self.read, number - 1):
             line = lines[index]
-            self.names.update(n for n, words in line.assigned if not words.isdisjoint(self.names))
+            # Not `kept = kept + [item]`: it holds more than the item.
+            self.names.update(
+                n for n, reads in line.assigned if n not in reads and reads & self.names
+            )
             if self.body is None:
                 self.body = line.indent
             if line.starts_over and line.indent == self.body:
@@ -164,7 +186,7 @@ class _Loop:
         """The work depends on the turn: it cannot move out of the loop, or does not add up."""
         self.learn(lines, number)
         if name == "sort_in_loop":
-            sorts = [set(_WORD.findall(m["given"] or m["own"])) for m in _SORTED.finditer(line)]
+            sorts = [_reads(m["given"] or m["own"]) for m in _SORTED.finditer(line)]
             return len(sorts) == len(_SORT.findall(line)) and all(s & self.names for s in sorts)
         if name == "string_concat_in_loop":
             grown = _CONCAT.findall(line)

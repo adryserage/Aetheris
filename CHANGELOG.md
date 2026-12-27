@@ -29,7 +29,7 @@ and a small change raises the last number of the version, a security fix the mid
 
 ### 🐛 Fixed
 
-- Fewer false positives: a variable or the name of an environment variable taken for a secret, addresses on example domains, the user of a URL or `git@` taken for an email, loops and sorts over the item of the outer loop, a string that starts over on each turn, and the complexity and repeated blocks of generated HTML pages (#168).
+- Fewer false positives: a variable or the name of an environment variable taken for a secret, addresses on example domains, the user of a URL without a password or `git@` taken for an email, loops and sorts over the item of the outer loop, a string that starts over on each turn, and the complexity and repeated blocks of generated HTML pages (#168).
 
 ## [7.1.0] - 2026-12-27
 

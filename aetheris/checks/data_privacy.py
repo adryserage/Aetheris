@@ -34,7 +34,7 @@ PATTERNS = [
     ),
     pattern(
         "email_literal",
-        # Not the user of a URL (`https://key@host`), nor the one of every Git server.
+        # Not the only user of a URL (`https://key@host`), nor the one of every Git server.
         r"(?<![a-zA-Z0-9._%+-])(?<!://)(?!git@)[a-zA-Z0-9._%+-]++@"
         rf"(?!{_RESERVED})[a-zA-Z0-9.-]+\.[a-zA-Z]{{2,}}",
         "low",

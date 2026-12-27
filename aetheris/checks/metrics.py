@@ -260,7 +260,10 @@ def find_duplicate_blocks(content: str) -> list[tuple[int, int, int]]:
     return blocks
 
 
-_GENERATED_PAGE = re.compile(r"""<meta\s+name=["']?generator\b""", re.I)
+# Not when the value is computed (`{{ version }}`, `<?php`): somebody writes that template.
+_GENERATED_PAGE = re.compile(
+    r"""<meta\s(?=[^<>{%]{0,300}\bname=["']?generator\b)[^<>{%]{0,300}>""", re.I
+)
 
 
 def _written(ctx: CheckContext) -> Iterator[tuple[str, str]]:

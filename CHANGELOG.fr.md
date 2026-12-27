@@ -29,7 +29,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🐛 Corrections
 
-- Moins de faux positifs : une variable ou le nom d'une variable d'environnement pris pour un secret, les adresses sur des domaines d'exemple, l'utilisateur d'une URL ou `git@` pris pour un courriel, les boucles et les tris sur l'élément de la boucle externe, une chaîne qui repart de zéro à chaque tour, et la complexité et les blocs répétés des pages HTML générées (#168).
+- Moins de faux positifs : une variable ou le nom d'une variable d'environnement pris pour un secret, les adresses sur des domaines d'exemple, l'utilisateur d'une URL sans mot de passe ou `git@` pris pour un courriel, les boucles et les tris sur l'élément de la boucle externe, une chaîne qui repart de zéro à chaque tour, et la complexité et les blocs répétés des pages HTML générées (#168).
 
 ## [7.1.0] - 2026-12-27
 
