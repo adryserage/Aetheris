@@ -1129,6 +1129,28 @@ def test_a_lockfile_changed_alone(git_repo, services):
     assert services.packages == [("b", "1.2.0")]
 
 
+def test_another_package_manager_changes_no_direct_dependency(git_repo, services):
+    install(git_repo, a="^1.0.0", up="^1.0.0")
+    versions = {"a": "1.2.0", "up": "1.2.0"}
+    text = "".join(f'{name}@^1.0.0:\n  version "{v}"\n\n' for name, v in versions.items())
+    write(git_repo, "yarn.lock", text)
+    commit(git_repo)
+    (git_repo / "yarn.lock").unlink()
+    write(git_repo, "package-lock.json", lock(a="1.2.0", up="1.3.0"))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert services.packages == [("up", "1.3.0")]
+
+
+def test_a_member_of_the_workspace_that_becomes_public_is_an_addition(git_repo, services):
+    write(git_repo, "package.json", ROOT % '["apps/*"]')
+    write(git_repo, "apps/foo/package.json", '{"name": "foo"}')
+    commit(git_repo)
+    assert run_checks("dependency", base="HEAD")["errors"] == [] and services.packages == []
+    (git_repo / "apps/foo/package.json").unlink()
+    run_checks("dependency", base="HEAD")
+    assert services.packages == [("foo", "1.0.0")]
+
+
 def test_a_version_the_lockfile_already_held_for_another_package(git_repo, services):
     """Its manifest moves the project to the version an indirect dependency had."""
 

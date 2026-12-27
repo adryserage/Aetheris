@@ -6,7 +6,7 @@ Their answers are data to check, like any other input.
 
 import json
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, NamedTuple
@@ -180,25 +180,33 @@ def _manifest_paths(ctx: CheckContext) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-def _versions(packages: list[Package]) -> dict[str, set[str]]:
-    held: dict[str, set[str]] = {}
-    for package in packages:
-        held.setdefault(package_key(package), set()).add(package[2])
-    return held
+_Locks = dict[str, dict[str, set[str]]]  # the versions of each package, by lockfile
+
+
+def _lockfile_versions(parsed: dict[str, list[Package]]) -> _Locks:
+    versions: _Locks = {}
+    for path, found in parsed.items():
+        if _base(path) in _LOCKFILE_MANIFESTS:
+            held = versions.setdefault(path, {})
+            for package in found:
+                held.setdefault(package_key(package), set()).add(package[2])
+    return versions
 
 
 def _declared_packages(
-    path: str,
-    text: str,
-    locks: list[dict[str, set[str]]],
-    is_local: Callable[[str, str], bool] = lambda key, spec: False,
+    ctx: CheckContext, path: str, versions: _Locks, local_packages: LocalPackages
 ) -> dict[str, Package]:
-    """The packages a manifest declares, in the version its lockfiles hold."""
+    """The packages a manifest declares, in the version its closest lockfiles hold."""
+    if (text := ctx.read(path)) is None:
+        return {}
+    lockfiles = lockfiles_of(ctx, path)
+    locks = [versions[lock] for lock in lockfiles if lock in versions]
+    local = local_packages.of(path, lockfiles)
     packages: dict[str, Package] = {}
     for ecosystem, name, version, exact, spec in _READERS[_base(path)](text):
         key = package_key((ecosystem, name, ""))
         # A workspace can declare its members like any other package.
-        if spec is not None and is_local(key, spec):
+        if spec is not None and local.holds(key, spec):
             continue
         locked = {v for lock in locks for v in lock.get(key, ())}
         if locked and exact not in locked:
@@ -214,24 +222,20 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
     With a base, only those it did not declare then, or that had another version.
     """
     paths = _manifest_paths(ctx)
-    parsed = dict(manifests(replace(ctx, files=paths)))  # each lockfile, read only once
-    versions = {  # of each lockfile
-        path: _versions(found)
-        for path, found in parsed.items()
-        if _base(path) in _LOCKFILE_MANIFESTS and not isinstance(found, Exception)
-    }
-    before = Before(ctx)
-    old_versions: dict[str, dict[str, set[str]]] = {}
-    texts = {path: text for path in paths if (text := ctx.read(path)) is not None}
+    reviewed = replace(ctx, files=paths)
+    before = Before(reviewed)
+    parsed = dict(manifests(reviewed))  # each lockfile, read only once
+    versions = _lockfile_versions(
+        {path: found for path, found in parsed.items() if not isinstance(found, Exception)}
+    )
     local_packages = LocalPackages(ctx)
+    old_versions = _lockfile_versions(before.parsed)
+    old_local = LocalPackages(before.ctx) if before.ctx else None
 
     out: list[tuple[str, Package]] = []
-    for path, text in texts.items():
-        lockfiles = lockfiles_of(ctx, path)
-        locks = [versions[lock] for lock in lockfiles if lock in versions]
+    for path in paths:
         try:
-            local = local_packages.of(path, lockfiles)
-            packages = _declared_packages(path, text, locks, local.holds)
+            packages = _declared_packages(ctx, path, versions, local_packages)
         except PARSE_ERRORS:
             if not isinstance(parsed.get(path), Exception):  # manifest_parse tells those
                 ctx.errors.append(
@@ -240,12 +244,9 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
                 )
             continue
         old: dict[str, Package] = {}
-        if packages and (old_text := before.read(path)) is not None:
-            for lock in lockfiles:
-                if lock not in old_versions:
-                    old_versions[lock] = _versions(before.packages(lock))
+        if before.ctx and old_local:
             try:
-                old = _declared_packages(path, old_text, [old_versions[lock] for lock in lockfiles])
+                old = _declared_packages(before.ctx, path, old_versions, old_local)
             except PARSE_ERRORS:  # every dependency is then an addition
                 pass
         out += [

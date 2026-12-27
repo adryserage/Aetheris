@@ -49,7 +49,7 @@ The checks that read code line by line skip lines over 2,000 characters, and all
 
 Some checks only see the files you pass. `circular_imports` and `orphan_endpoints` need the files that import each other or call each other, so run them on a directory or the whole repository, not on one file.
 
-With `base`, the git revision `plan_review` gives, `osv_lookup`, `depsdev_lookup` and `scorecard_lookup` only look up the packages that a file did not hold in the same version at that revision. The others are neither reported nor sent. A file that is new, or that cannot be read at that revision, is checked whole. An unknown revision goes to `errors`. Without `base`, and always in hosted mode, every package is checked.
+With `base`, the git revision `plan_review` gives, `osv_lookup`, `depsdev_lookup` and `scorecard_lookup` only look up the packages that a file did not hold in the same version at that revision. The others are neither reported nor sent. A new lockfile is compared with the closest one of that time, so a change of package manager is not a change of packages. Any other new file, or one that cannot be read at that revision, is checked whole. A development dependency that becomes an installed one is checked again for its licence only. An unknown revision goes to `errors`. Without `base`, and always in hosted mode, every package is checked.
 
 `osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, every lockfile you review, and those of the closest folder that has one, from the folder of the manifest up: `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` or `pdm.lock`, up to 32 MiB. Every package of the lockfile is looked up in its installed version, indirect dependencies included, and the finding names the lockfile. In hosted mode, send the lockfile with the manifest. Lockfiles are read since version 7.0.0: earlier versions only look up what the manifest declares.
 
@@ -104,8 +104,8 @@ Both lists are optional and hold [SPDX identifiers](https://spdx.org/licenses/),
 
 | Licence of the package | Finding |
 | --- | --- |
+| Missing, not standard, or unclear | `unknown_license`, `info`, even if a list names it |
 | In `refused`, even if `allowed` has it too | `refused_license`, `medium` |
-| Missing, not standard, or unclear | `unknown_license`, `info`, even with an `allowed` list |
 | In `allowed` | None |
 | Not in `allowed`, when the list exists | `refused_license`, `medium` |
 | Any other, without an `allowed` list | The comparison with the licence of your project, above |

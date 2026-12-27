@@ -10,6 +10,7 @@ from aetheris.checks.dependency import (
     parse_pyproject,
     parse_requirements,
 )
+from aetheris.checks.scorecard import scorecard_lookup
 from aetheris.files import LOCKFILES, MAX_FILE_BYTES, select_files
 from aetheris.server import (
     NamedFile,
@@ -644,3 +645,41 @@ def test_an_unknown_base_is_never_a_clean_result(git_repo, looked_up, base):
     assert looked_up == [] and result["findings"] == []
     assert [e.partition(":")[0] for e in result["errors"]] == ["osv_lookup", "depsdev_lookup"]
     assert all("GitError" in error for error in result["errors"])
+
+
+def test_an_unknown_base_is_told_even_when_there_is_nothing_to_look_up(git_repo, monkeypatch):
+    monkeypatch.setitem(CHECKS["dependency"], "scorecard_lookup", scorecard_lookup)
+    write(git_repo, "package-lock.json", '{"packages": {}}')
+    errors = run_checks("dependency", base="nope")["errors"]
+    names = ["osv_lookup", "depsdev_lookup", "scorecard_lookup"]
+    assert [e.split(":")[0] for e in errors] == names and all("GitError" in e for e in errors)
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+
+
+def test_a_range_that_becomes_an_exact_version_the_lockfile_does_not_hold(git_repo, looked_up):
+    write(git_repo, "package.json", '{"dependencies": {"a": "^1.0.0"}}')
+    write(git_repo, "package-lock.json", npm_lock(a="1.2.0"))
+    commit(git_repo)
+    write(git_repo, "package.json", '{"dependencies": {"a": "1.0.0"}}')
+    run_checks("dependency", base="HEAD")
+    assert looked_up == [("a", "1.0.0")]
+
+
+def test_an_exact_version_that_the_lockfile_leaves_is_not_a_change(git_repo, looked_up):
+    write(git_repo, "package.json", '{"dependencies": {"a": "1.0.0"}}')
+    write(git_repo, "package-lock.json", npm_lock(a="1.0.0"))
+    commit(git_repo)
+    write(git_repo, "package-lock.json", npm_lock(a="1.2.0"))
+    run_checks("dependency", base="HEAD")
+    assert looked_up == [("a", "1.2.0")]
+
+
+@pytest.mark.parametrize("folder", ["", "apps/web/"])
+def test_another_package_manager_changes_no_package(git_repo, looked_up, folder):
+    write(git_repo, folder + "package.json", '{"dependencies": {"a": "^1.0.0"}}')
+    write(git_repo, "yarn.lock", 'a@^1.0.0:\n  version "1.2.0"\n')
+    commit(git_repo)
+    (git_repo / "yarn.lock").unlink()
+    write(git_repo, folder + "package-lock.json", npm_lock(a="1.2.0", new="1.0.0"))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert looked_up == [("new", "1.0.0")]

@@ -69,6 +69,11 @@ def tree_of(root: Path, base: str) -> str:
     return tree.decode().strip()
 
 
+def files_at(root: Path, tree: str) -> set[str]:
+    """The files of a tree of tree_of that are under root, relative to it."""
+    return _names(_git(root, "ls-tree", "-r", "-z", "--name-only", tree))
+
+
 def content_at(root: Path, tree: str, rel: str, limit: int | None = None) -> str | None:
     """The text of a file in a tree of tree_of, or None when it was not there, or over the limit
     (MAX_FILE_BYTES by default)."""

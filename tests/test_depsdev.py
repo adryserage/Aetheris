@@ -1035,13 +1035,14 @@ REFUSED, NOT_ALLOWED, UNKNOWN_ONE = "refused", "allowed", "unknown"
         ({"refused": ["MIT"]}, ["MIT-0"], None),
         ({"refused": ["GPL-3.0"]}, ["MIT OR GPL-3.0"], None),
         ({"refused": ["GPL-3.0"]}, ["MIT AND GPL-3.0"], REFUSED),
-        ({"refused": ["MPL-2.0"]}, ["MPL-2.0 AND LicenseRef-x"], REFUSED),
+        ({"refused": ["MPL-2.0"]}, ["MPL-2.0 AND LicenseRef-x"], UNKNOWN_ONE),
         ({"refused": ["MIT"]}, ["MIT OR LicenseRef-x"], UNKNOWN_ONE),
         ({"refused": ["GPL-2.0"]}, ["GPL-2.0 WITH Classpath-exception-2.0"], REFUSED),
         ({"refused": ["GPL-2.0"]}, ["GPL-2.0-with-classpath-exception"], REFUSED),
         ({"refused": ["GPL-2.0-only"]}, ["GPL-2.0-with-classpath-exception"], REFUSED),
         ({"refused": ["GPL-2.0"]}, ["GPL-2.0 WITH something"], UNKNOWN_ONE),
-        ({"refused": ["LicenseRef-x"]}, ["LicenseRef-x"], REFUSED),
+        ({"refused": ["LicenseRef-x"]}, ["LicenseRef-x"], UNKNOWN_ONE),
+        ({"refused": ["GPL-3.0"]}, ["GPL-3.0-only AND LicenseRef-x"], REFUSED),
         ({"refused": ["Apache-2.0"]}, ["MIT", "Apache-2.0"], UNKNOWN_ONE),
         ({"refused": ["MIT", "Apache-2.0"]}, ["MIT", "Apache-2.0"], REFUSED),
         ({"allowed": ["MIT"]}, ["MIT"], None),
@@ -1177,9 +1178,10 @@ def test_no_policy_hides_an_unknown_or_a_refused_licence(name, refused, allowed)
         )
         return depsdev._licence_finding({"licenses": [name]}, None, rules)[0]
 
-    assert kind([*refused, name]) == "refused_license"
-    if licence_level(name) == UNKNOWN:
-        assert kind(refused) in ("unknown_license", "refused_license")
+    is_unknown = licence_level(name) == UNKNOWN
+    assert kind([*refused, name]) == ("unknown_license" if is_unknown else "refused_license")
+    if is_unknown:
+        assert kind(refused) == "unknown_license"
 
 
 # --- Only what changed since the base ---
@@ -1235,3 +1237,56 @@ def test_the_unchanged_packages_of_a_dart_lockfile_are_not_named(git_repo, deps)
     assert finding["message"].endswith(
         "1 not checked for deprecation and licence. " "deps.dev does not cover Dart: meta"
     )
+
+
+def dev_lock(is_dev):
+    entry = {"version": "1.0.0"} | ({"dev": True} if is_dev else {})
+    return json.dumps({"packages": {"node_modules/a": entry}})
+
+
+YARN_1 = 'a@^1.0.0:\n  version "1.0.0"\n'
+
+
+@pytest.mark.parametrize(
+    "lock, before, after",
+    [
+        (None, "", ""),
+        ("package-lock.json", dev_lock(True), dev_lock(False)),
+        ("yarn.lock", YARN_1, YARN_1),
+    ],
+)
+def test_the_licence_of_a_package_that_becomes_installed(git_repo, deps, lock, before, after):
+    """Its version does not change: only its licence has something new to say."""
+    deps.answers["a"] = {"licenses": ["GPL-3.0-only"], "isDeprecated": True}
+    policy(git_repo, refused=["GPL-3.0"])
+    package_json(git_repo, dev={"a": "^1.0.0"})
+    write(git_repo, lock or "other.txt", before)
+    commit(git_repo)
+    assert run_checks("dependency", base="HEAD")["findings"] == []
+    package_json(git_repo, a="^1.0.0")
+    write(git_repo, lock or "other.txt", after)
+    result = run_checks("dependency", base="HEAD")
+    assert result["errors"] == []
+    [finding] = result["findings"]
+    assert finding["file"] == (lock or "package.json")
+    assert finding["message"].startswith("refused_license: a@1.0.0 ")
+    commit(git_repo)
+    assert run_checks("dependency", base="HEAD")["findings"] == []
+    package_json(git_repo, dev={"a": "^1.0.0"})  # the other way, there is nothing to say
+    write(git_repo, lock or "other.txt", before)
+    assert run_checks("dependency", base="HEAD")["findings"] == []
+
+
+def test_the_workspaces_of_the_base_are_read_too(git_repo, deps):
+    """Version 1 of yarn.lock names no workspace: the package.json files of each time do."""
+    deps.answers["a"] = {"licenses": ["GPL-3.0-only"]}
+    root = {"private": True, "license": "MIT", "workspaces": ["apps/*"]}
+    write(git_repo, "package.json", json.dumps(root))
+    write(git_repo, "yarn.lock", YARN_1)
+    package_json(git_repo, "apps/web/", dev={"a": "^1.0.0"})
+    commit(git_repo)
+    write(git_repo, "package.json", json.dumps(root | {"description": "x"}))
+    assert run_checks("dependency", ["package.json"], base="HEAD")["findings"] == []
+    package_json(git_repo, "apps/web/", a="^1.0.0")
+    [finding] = run_checks("dependency", ["apps/web/package.json"], base="HEAD")["findings"]
+    assert finding["file"] == "yarn.lock" and "license_conflict: a@1.0.0" in finding["message"]

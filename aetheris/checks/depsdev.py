@@ -23,6 +23,7 @@ from aetheris.checks.dependency import (
     package_key,
     paths_up,
     read_toml,
+    version_of,
 )
 from aetheris.checks.development import development_packages
 from aetheris.checks.vulnerabilities import Package, get_json, is_valid, read_each
@@ -453,11 +454,13 @@ def _licence_finding(
     """(name of the finding, severity, message), the name empty when there is nothing to say."""
     licences = answer["licenses"]
     shown = _short(", ".join(licences), MAX_LICENCE)
-    level, rule = policy.judge(licences)
-    if level == REFUSED:
-        return "refused_license", "medium", f"is under {shown}, {rule}"
-    if policy.allowed is None:  # else the list decides, whatever the licence of the project
-        level = max(level, _together(map(licence_level, licences)))
+    level = _together(map(licence_level, licences))
+    if level != UNKNOWN:  # no list makes an unknown licence known
+        judged, rule = policy.judge(licences)
+        if judged == REFUSED:
+            return "refused_license", "medium", f"is under {shown}, {rule}"
+        # An `allowed` list decides, whatever the licence of the project.
+        level = max(level, judged) if policy.allowed is None else judged
     if level == UNKNOWN:
         if not licences:
             text = "has no licence in its registry"
@@ -488,6 +491,7 @@ def _file_findings(
     project: Licence | None,
     development: set[Package],
     policy: Policy,
+    moved: set[Package],
 ) -> list[Finding]:
     """One finding for each package and problem, whatever the number of its versions."""
     versions: dict[tuple[str, Severity, str, str], list[str]] = defaultdict(list)
@@ -497,7 +501,7 @@ def _file_findings(
         if answer is None:
             continue
         name = package_key(package)
-        if reason := _deprecation(answer):
+        if package not in moved and (reason := _deprecation(answer)):
             versions["deprecated_package", "medium", name, ""].append(package[2])
             reasons[name].append(reason)
         if package not in development:
@@ -535,7 +539,7 @@ def _dart_names(
     if rel.rpartition("/")[2] == "pubspec.yaml":
         listed = {name for lock in lockfiles_of(ctx, rel) for name in locked.get(lock, ())}
         try:
-            old = _pubspec(before.read(rel))
+            old = _pubspec(before.ctx.read(rel) if before.ctx else None)
         except PARSE_ERRORS:  # every name is then an addition
             old = {}
         names += [
@@ -563,18 +567,40 @@ def unchecked(rel: str, subject: str, groups: dict[str, list[str]]) -> list[Find
     return [make_finding("unchecked_packages", "dependency", "info", message, rel)]
 
 
+def _newly_installed(
+    ctx: CheckContext, before: Before, rel: str, packages: list[Package]
+) -> list[Package]:
+    """Those the file already held, but only for development: their licence did not matter yet."""
+    if before.ctx is None or not packages:
+        return []
+    development = development_packages(ctx, rel, packages)
+    installed = {version_of(p) for p in packages if p not in development}
+    if not installed:
+        return []
+    served: set[tuple[str, str]] = set()
+    for path, held in before.held(rel).items():
+        for_development = development_packages(before.ctx, path, held)
+        served |= {version_of(p) for p in for_development}
+        installed -= {version_of(p) for p in held if p not in for_development}
+    return [p for p in packages if version_of(p) in installed & served]
+
+
 def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
     policy = _policy(ctx)
     before = Before(ctx)
     whole = [(rel, found) for rel, found in manifests(ctx) if not isinstance(found, Exception)]
     names = {rel: {name for _, name, _ in packages} for rel, packages in whole}
-    files = [(rel, before.added(rel, packages)) for rel, packages in whole]
-    known = _known(ctx, [p for _, packages in files for p in packages if _is_supported(p)])
+    files = []
+    for rel, packages in whole:
+        added = before.added(rel, packages)
+        files.append((rel, added, _newly_installed(ctx, before, rel, packages)))
+    asked = [p for _, added, moved in files for p in [*added, *moved] if _is_supported(p)]
+    known = _known(ctx, asked)
     licences = _Licences(ctx)
     findings = []
-    for rel, packages in files:
+    for rel, packages, moved in files:
         dart = _dart_names(ctx, rel, packages, names, before)
-        covered = [package for package in packages if package[0] in SYSTEMS]
+        covered = [package for package in [*packages, *moved] if package[0] in SYSTEMS]
         unknown = [
             f"{package[1]}@{package[2]}"
             for package in covered
@@ -583,7 +609,9 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
         if covered:
             project = licences.of(rel, covered[0][0])
             development = development_packages(ctx, rel, covered)
-            findings += _file_findings(rel, covered, known, project, development, policy)
+            findings += _file_findings(
+                rel, covered, known, project, development, policy, set(moved)
+            )
         groups = {"deps.dev does not cover Dart": dart, "deps.dev does not know": unknown}
         findings += unchecked(rel, "deprecation and licence", groups)
     return findings
