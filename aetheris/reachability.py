@@ -92,11 +92,14 @@ class Project:
 # --- Imports --------------------------------------------------------------------------------
 
 
+_DYNAMIC_IMPORTS = ("import_module", "__import__")
+
+
 def _import_regex(names: list[str]) -> re.Pattern[str]:
-    # A `.` before require is a spread, `...require("a")`. Before `from`, it is a method.
+    # After a `.`, it is a method, but for the spread `...require("a")` and `module.require("a")`.
     return re.compile(
         r"(?:(?<![\w$.])(?:from|import)\s*+|(?<![\w$.])import\s*+\(\s*+"
-        r"|(?<![\w$])require(?:\s*+\.\s*+resolve)?\s*+\(\s*+)"
+        r"|(?:(?<![\w$.])|(?<=\.\.\.)|(?<=\bmodule\.))require(?:\s*+\.\s*+resolve)?\s*+\(\s*+)"
         r"(?P<quote>[\"'`])"
         rf"(?P<module>(?:{'|'.join(map(re.escape, names))})(?:[/?#][^\"'`\n]*+)?)(?P=quote)"
     )
@@ -108,9 +111,13 @@ def _script_imports(rel: str, content: str, regex: re.Pattern[str]) -> Found:
     def is_comment(span: Span) -> bool:
         return code.startswith(("//", "/*"), span.start)
 
-    code = blank(code, language_of(rel), is_comment)
+    language = language_of(rel)
+    outside = blank(code, language)  # without what a string or a regular expression quotes
+    code = blank(code, language, is_comment)
     line, done = 1, 0
     for match in regex.finditer(code):
+        if outside[match.start()] == " ":
+            continue
         line += code.count("\n", done, match.start("module"))
         done = match.start("module")
         yield line, match["module"]
@@ -137,12 +144,15 @@ def _python_imports(tree: ast.Module, names: set[str]) -> Found:
             for alias in node.names:  # from google.cloud import storage
                 if is_package(module := f"{node.module}.{alias.name}"):
                     yield alias.lineno, module
-        elif isinstance(node, ast.Call) and node.args:
+        elif isinstance(node, ast.Call):
             called = getattr(node.func, "attr", getattr(node.func, "id", ""))
-            text = getattr(node.args[0], "value", None)
-            if called in ("import_module", "__import__") and isinstance(text, str):
-                if is_package(text):
-                    yield node.lineno, text
+            if called not in _DYNAMIC_IMPORTS:
+                continue
+            given = node.args[:1] or [k.value for k in node.keywords if k.arg == "name"]
+            for value in given:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    if is_package(value.value):
+                        yield node.lineno, value.value
 
 
 def _mentions(ecosystem: str, text: str, name: str) -> bool:
@@ -169,7 +179,9 @@ def _imports(
         if content is None:
             unread.append(f"{rel}: binary or unreadable, its imports are not known")
             continue
-        if not any(_mentions(ecosystem, content, name) for name in names):
+        # `import_module("ya" "ml")` names the package, but only once Python has read the file.
+        dynamic = ecosystem == "PyPI" and any(call in content for call in _DYNAMIC_IMPORTS)
+        if not dynamic and not any(_mentions(ecosystem, content, name) for name in names):
             continue
         if ecosystem == "PyPI":
             tree = parse_python(content)
@@ -319,9 +331,9 @@ def _holds(ctx: CheckContext, lock: str, ecosystem: str, wanted: str) -> bool:
 # --- Answer ---------------------------------------------------------------------------------
 
 
-def _vulnerability(flaw: Flaw, has_kev: bool) -> dict[str, Any]:
+def _vulnerability(flaw: Flaw, current: bool) -> dict[str, Any]:
     in_kev = flaw.exploited is not None
-    checked = has_kev and flaw.cve is not None  # the catalog only lists CVEs
+    checked = current and flaw.cve is not None  # the catalog only lists CVEs
     return {
         "ids": flaw.ids,
         "cve": flaw.cve,
@@ -331,10 +343,8 @@ def _vulnerability(flaw: Flaw, has_kev: bool) -> dict[str, Any]:
         "details": flaw.details,
         "functions": flaw.functions,
         "url": None if flaw.unread else f"https://osv.dev/vulnerability/{flaw.ids[0]}",
-        "exploited": in_kev if checked else None,
-        "can_lower": not (
-            in_kev or flaw.malicious or flaw.unread or (flaw.cve is not None and not has_kev)
-        ),
+        "exploited": in_kev if in_kev or checked else None,
+        "can_lower": current and not (in_kev or flaw.malicious),
     }
 
 
@@ -361,7 +371,7 @@ _LOWER = (
     "same finding at severity low and the verdict and its proof in the message. Only when every "
     "vulnerability of the package is not_reachable with can_lower true, and "
     "vulnerability_count is the number of vulnerabilities listed. can_lower is false for a "
-    "vulnerability in CISA KEV, a malicious package, or data that could not be read."
+    "vulnerability in CISA KEV, a malicious package, or data that could not be read or is out of date."
 )
 _WRONG_NAME = (
     "If the package is imported under a name missing from import_names, call check_reachability "
@@ -425,7 +435,7 @@ def check_package(
     ids = known_ids([package], cache, osv_errors)
     answered = package in ids and not osv_errors
     errors = list(osv_errors)
-    known, has_kev = known_flaws(ids, cache, errors)
+    known, _, current = known_flaws(ids, cache, errors)
     flaws = sorted(known.get(package, []), key=lambda flaw: flaw.rank)
 
     searched = ecosystem in ("npm", "PyPI")
@@ -462,7 +472,7 @@ def check_package(
         "package": printable(name),
         "version": printable(version),
         "ecosystem": ecosystem,
-        "vulnerabilities": [_vulnerability(f, has_kev) for f in flaws[:MAX_VULNERABILITIES]],
+        "vulnerabilities": [_vulnerability(f, current) for f in flaws[:MAX_VULNERABILITIES]],
         "vulnerability_count": len(flaws),
         "import_names": names if searched else None,
         "imports": found[:MAX_IMPORTS] if searched else None,

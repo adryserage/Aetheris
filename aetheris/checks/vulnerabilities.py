@@ -150,7 +150,8 @@ def _functions(specific: dict[str, Any]) -> list[str]:
     for imported in _dicts(specific.get("imports")):
         if path := _text(imported.get("path"), MAX_FUNCTION_CHARS):
             # Without symbols, the whole Go package is vulnerable.
-            found += [f"{path}.{name}" for name in names(imported.get("symbols"))] or [path]
+            symbols = names(imported.get("symbols"))
+            found += names([f"{path}.{name}" for name in symbols]) or [path]
     return _cut(found)
 
 
@@ -497,8 +498,12 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
 
 def known_flaws(
     known: dict[Package, list[str]], cache: Cache, errors: list[str]
-) -> tuple[dict[Package, list[Flaw]], bool]:
-    """(the vulnerabilities of each package that has ids, whether CISA KEV was read)."""
+) -> tuple[dict[Package, list[Flaw]], bool, bool]:
+    """(the vulnerabilities of each package that has ids, whether CISA KEV was read, is all current).
+
+    Current: every advisory and CISA KEV were read, and none is an expired answer of the cache.
+    """
+    problems = len(errors)
     # An id that is not one never hides the package: OSV did find something.
     known = {package: _ids(found) or ["unknown"] for package, found in known.items() if found}
     ids = sorted({i for found in known.values() for i in found})
@@ -516,6 +521,8 @@ def known_flaws(
             advisories[key] = _trim(value)  # again: the cache is a file anyone can edit
         except ValueError:
             pass
+    # lookup reports what is missing, and the expired answers it uses.
+    current = len(advisories) == len(ids) and len(errors) == problems
     flaws = {
         package: [_flaw(same, advisories, package) for same in _same(found, advisories)]
         for package, found in known.items()
@@ -537,6 +544,7 @@ def known_flaws(
             "the vulnerabilities used in attacks are not marked",
             errors,
         )
+        current = current and len(errors) == problems
         scores = lookup(
             cache, "epss", wanted, _read_epss, "{left} of {total} CVEs without a score", errors
         )
@@ -557,12 +565,12 @@ def known_flaws(
                 if flaw.cve is None or other.rank < flaw.rank:
                     flaw.cve, flaw.epss, flaw.percentile = cve, epss, percentile
                     flaw.exploited = other.exploited
-    return flaws, bool(catalog)
+    return flaws, bool(catalog), current
 
 
 def rank_packages(
     known: dict[Package, list[str]], cache: Cache, errors: list[str]
 ) -> dict[Package, Risk]:
     """The risk of each package that has vulnerability ids."""
-    flaws, has_kev = known_flaws(known, cache, errors)
+    flaws, has_kev, _ = known_flaws(known, cache, errors)
     return {package: _risk(package, found, has_kev) for package, found in flaws.items()}

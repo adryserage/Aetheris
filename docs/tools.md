@@ -119,8 +119,8 @@ Returns `package`, `version`, `ecosystem` and:
 
 - `vulnerabilities`: the first 30, the most urgent first, and `vulnerability_count` for all of them. Each has its `ids`, `cve`, `severity` (null when the advisory gives none, which counts as `high`), `fixed` version, `summary`, `details`, `functions`, `url`, `exploited` and `can_lower`.
 - `functions`: the vulnerable functions. Only Go and Rust advisories list them. For npm and PyPI, the name is in `summary` or `details`, when the advisory gives it.
-- `exploited`: whether the vulnerability is in CISA KEV, or null when that is not known.
-- `can_lower`: `false` for a vulnerability in CISA KEV, a malicious package, an advisory that could not be read, or a CVE when the KEV catalog could not be read.
+- `exploited`: whether the vulnerability is in CISA KEV, or null when that is not known, for example without a CVE or with out-of-date data.
+- `can_lower`: `false` for a vulnerability in CISA KEV, a malicious package, or when an advisory or the KEV catalog could not be read, or only from an expired answer of the cache.
 - `imports`: the first 100 places where the project imports the package, and `import_count` for all of them. Each has a `file`, a `line` (the one of the module name), the `module`, `changed` (null without `base`) and `test`. Changed files come first, then the code outside the tests.
 - `import_names`: the names searched. They include the npm aliases of `package.json` and the usual names of PyPI packages, such as `yaml` for `PyYAML`.
 - `imported`: `false` when no import was found. For an ecosystem that is not searched, `imports`, `import_count`, `import_names` and `imported` are null.

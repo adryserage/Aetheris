@@ -11,8 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import reachability, registry
-from aetheris.cache import Cache
-from aetheris.checks.vulnerabilities import MAX_FUNCTIONS, _trim, known_flaws
+from aetheris.checks.vulnerabilities import MAX_FUNCTION_CHARS, MAX_FUNCTIONS, _trim
 from aetheris.server import (
     HOSTED_NEXT_STEPS,
     NEXT_STEPS,
@@ -184,6 +183,17 @@ def test_the_rule_and_the_next_steps_say_when_to_call_the_tool(git_repo):
         ("import a from 'lodash-es'; import b from './lodash'; import c from 'x/lodash'", []),
         ("import a from 'lodash.template'; Array.from('lodash'); myrequire('lodash')", []),
         ("const name = 'lodash'", []),
+        ("const example = \"require('lodash')\"", []),
+        ("const a = `import 'lodash'`, b = 'import(\"lodash\")'", []),
+        ("const a = /require('lodash')/, b = /from 'lodash'/.test(c)", []),
+        (
+            "const a = `require('lodash') ${require('lodash/fp')} import 'lodash'`",
+            [(1, "lodash/fp")],
+        ),
+        ("const a = `${`x${await import('lodash')}`}`", [(1, "lodash")]),
+        ("const a = 'require(\"lodash\")'\nrequire('lodash')", [(2, "lodash")]),
+        ("mock.require('lodash'); a?.require('lodash')", []),
+        ("module.require('lodash')", [(1, "lodash")]),
     ],
 )
 def test_javascript_imports(osv, code, expected):
@@ -213,6 +223,13 @@ def test_an_npm_alias_is_searched_and_declares_the_package(osv):
         ("PyYAML", "from .yaml import a\nfrom . import yaml\nimport yamllint\n# yaml", []),
         ("PyYAML", "import importlib\nimportlib.import_module('yaml')", [(2, "yaml")]),
         ("PyYAML", "__import__('yaml')\nimport_module(name)\nprint('yaml')", [(1, "yaml")]),
+        ("PyYAML", "import importlib\nimportlib.import_module(name='yaml')", [(2, "yaml")]),
+        ("PyYAML", "__import__(globals=g, name='yaml')", [(1, "yaml")]),
+        ("PyYAML", "import_module('ya' 'ml')", [(1, "yaml")]),
+        ("PyYAML", "import_module('ya' + 'ml')", []),
+        ("PyYAML", "__import__('\\x79aml')", [(1, "yaml")]),
+        ("PyYAML", "import_module(name=yaml)\nimport_module(**yaml)\nimport_module()", []),
+        ("PyYAML", "import_module('json', name='yaml')\nimport_module(package='yaml')", []),
         ("google-cloud-storage", "from google.cloud import storage", [(1, "google.cloud.storage")]),
         (
             "google_cloud.storage",
@@ -402,6 +419,35 @@ def test_an_unreadable_catalog_a_malicious_package_or_an_unread_advisory_lowers_
     assert lowered(osv) == [(None, False)]
 
 
+def test_an_expired_answer_lowers_nothing_but_still_shows_what_is_in_cisa_kev(
+    repo, osv, monkeypatch
+):
+    osv.add(advisory("GHSA-b", aliases=["CVE-2022-2222"]))
+    osv.kev["CVE-2022-2222"] = {}
+    write(repo, "a.js", CALLS_TEMPLATE)
+
+    def answer():
+        found = check_reachability(**LODASH)["vulnerabilities"]
+        return [(f["cve"], f["exploited"], f["can_lower"]) for f in found]
+
+    in_kev = ("CVE-2022-2222", True, False)
+    assert answer() == [in_kev, ("CVE-2021-23337", False, True)]
+    now = time.time
+    for hours, down in ((25, "kev"), (50, "advisory")):
+        # Each round renews the answers of the services that are up.
+        osv.down = {down}
+        monkeypatch.setattr("aetheris.cache.time.time", lambda: now() + hours * 3600)
+        assert answer() == [in_kev, ("CVE-2021-23337", None, False)], down
+    osv.down = set()
+    assert answer() == [in_kev, ("CVE-2021-23337", False, True)]
+
+
+def test_a_copy_of_an_advisory_that_was_not_read_lowers_nothing(osv):
+    osv.packages["lodash"] = ["GHSA-35jh-r3h4-6jhm", "GHSA-missing"]
+    osv.advisories["GHSA-35jh-r3h4-6jhm"]["aliases"].append("GHSA-missing")
+    assert lowered(osv) == [(None, False)]
+
+
 def test_without_osv_the_verdict_is_unknown(osv):
     osv.down = {"osv"}
     result = sent({"a.js": CALLS_TEMPLATE}, **LODASH)
@@ -494,6 +540,25 @@ def test_wrong_types_never_crash_and_trimming_twice_changes_nothing(junk):
     trimmed = _trim(one)
     assert _trim(trimmed) == trimmed
     json.dumps(trimmed)
+
+
+@given(st.text("a. ", max_size=250), st.lists(st.text("b …", max_size=250), max_size=3))
+def test_a_long_go_name_is_cut_once(path, symbols):
+    one = advisory("X-1")
+    one["affected"][0]["ecosystem_specific"] = {"imports": [{"path": path, "symbols": symbols}]}
+    trimmed = _trim(one)
+    functions = trimmed["affected"][0]["ecosystem_specific"]["affects"]["functions"]
+    assert all(len(name) <= MAX_FUNCTION_CHARS for name in functions)
+    assert _trim(trimmed) == trimmed
+
+
+def test_a_go_name_over_the_limit_is_the_same_after_two_passes():
+    one = advisory("X-1")
+    specific = {"imports": [{"path": "p" * 180, "symbols": ["s" * 30]}]}
+    one["affected"][0]["ecosystem_specific"] = specific
+    trimmed = _trim(one)
+    functions = trimmed["affected"][0]["ecosystem_specific"]["affects"]["functions"]
+    assert functions == ["p" * 180 + "." + "s" * 18 + "…"] and _trim(trimmed) == trimmed
 
 
 def test_many_functions_are_cut_once():
