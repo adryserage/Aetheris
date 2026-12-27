@@ -120,12 +120,14 @@ def _own_name(table: dict[Any, Any]) -> set[str]:
 
 
 _PART = r"(?:\d+|[xX*])"
+# The blanks belong to the operator: after a separator, only one split of them can match.
 _ONE_VERSION = (
-    rf"(?:[<>]=?|[~^=])?\s*{_PART}(?:\.{_PART}(?:\.{_PART}(?:-[\w.\-]+)?(?:\+[\w.\-]+)?)?)?"
+    rf"(?:(?:[<>]=?|[~^=])\s*)?{_PART}(?:\.{_PART}(?:\.{_PART}(?:-[\w.\-]+)?(?:\+[\w.\-]+)?)?)?"
 )
 # What follows `npm:` when Yarn means the same name. `3d-view` or `7-zip` is another package.
 _RANGE = re.compile(
-    rf"(?:latest|next|{_ONE_VERSION}(?:(?:\s*\|\|\s*|\s+-\s+|\s+){_ONE_VERSION})*)?", re.ASCII
+    rf"(?:latest|next|{_ONE_VERSION}(?:\s*(?:\|\|\s*|(?<=\s)-\s+|(?<=\s)){_ONE_VERSION})*)?",
+    re.ASCII,
 )
 
 
@@ -140,7 +142,7 @@ def _npm_target(name: str, spec: object) -> str | None:
             return target
         # Yarn also writes `npm:^1.0.0` for the same name, and `npm:other` is an alias.
         alias = at + spec[4:].removeprefix("@")
-        return name if _RANGE.fullmatch(alias) else alias
+        return name if _RANGE.fullmatch(alias.strip()) else alias
     if re.search(r"[:/\\]", spec) or spec.startswith("."):
         return None
     return name

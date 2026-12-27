@@ -174,6 +174,8 @@ def test_a_mistake_of_one_letter_gives_the_name_it_resembles(
         ("zz-fine", 50, OLD, None),
         ("zz-fine", None, RECENT, "low"),
         ("zz-fine", None, OLD, None),
+        ("expresss", None, RECENT, "high"),  # no count: the age is still judged
+        ("expresss", None, OLD, None),
         ("cors2", 60, OLD, "high"),
         ("cor", 60, OLD, None),  # too short: every name is close to another
         ("@types/nodee", 60, OLD, "high"),
@@ -1040,6 +1042,24 @@ def test_a_cache_with_unexpected_values_does_not_stop_the_check(repo, registry, 
     cache_module.Cache.for_project(repo).write("package", {"npm/zz-fine": cached})
     manifest(repo, "package.json", "zz-fine")
     assert check() == ([], [])
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "1" + (" " * 40 + "1") * 40 + " !",
+        "1" + (" " * 40 + "|| 1") * 40 + " !",
+        "1" + (" " * 40 + "- 1") * 40 + " !",
+        ">=1" + (" " * 40 + "<" + " " * 40 + "2") * 40 + " !",
+        "1" + " " * 500_000 + "1 !",
+        "1" + " 1" * 250_000 + " !",
+    ],
+)
+def test_the_time_grows_with_the_size_of_a_range_that_is_not_one(repo, registry, spec):
+    write(repo, "package.json", package_json()({"alias": f"npm:{spec}"}))
+    begin = packages.datetime.now()
+    assert check() == ([], [])  # not a range, and not a name either
+    assert (packages.datetime.now() - begin).total_seconds() < 10
 
 
 @pytest.mark.parametrize(
