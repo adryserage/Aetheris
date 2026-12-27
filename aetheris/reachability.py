@@ -121,20 +121,32 @@ def _is_method(code: str, match: re.Match[str]) -> bool:
     """
 
     def is_member(end: int) -> bool:
-        return code.startswith(".", end - 1) and not code.startswith("...", end - 3)
+        if end < 1 or code[end - 1] != "." or code[max(0, end - 3) : end] == "...":
+            return False
+        start = end - 1  # `1.` ends a number, but `a1.b`, `1.5.b` and `1 .b` read a member
+        while start and code[start - 1] in "0123456789_":
+            start -= 1
+        is_number = start < end - 1 and code[start].isdigit()
+        return not is_number or (
+            start > 0 and (code[start - 1].isalnum() or code[start - 1] in "_$.")
+        )
 
     end = _code_end(code, match.start())
     if not is_member(end):
         return False
     receiver = _code_end(code, end - 1)
     is_module = match["require"] and _MODULE.search(code, max(0, receiver - 7), receiver)
-    return not is_module or is_member(_code_end(code, receiver - 6))
+    return not is_module or is_member(_code_end(code, receiver - len("module")))
 
 
 # The text a page of JSX shows is no code: <p>Run require('lodash') first</p>
-_MARK = re.compile(r"[<{}]")
-_TAG = re.compile(r"<(?:([A-Za-z_$][\w$.:-]*+)(?=[\s/>])|(?=>))")
-_ATTRIBUTES = re.compile(r"[\w$.:=/\s-]*+")
+_MARK = re.compile(r"[<>{}]")
+# The name of a tag and the types it takes: <Select<Option> value={a}>. All of it is bounded.
+_TAG = re.compile(
+    r"<(?:([A-Za-z_$][\w$.:-]*+)(?:<(?:[^<>{}]|<[^<>{}]{0,100}+>){0,200}+>)?(?=[\s/>])|(?=>))"
+)
+# A string is still there when the literals of the file could not be read, or when it has lines.
+_ATTRIBUTES = re.compile(r"(?:[\w$.:=/\s-]|\"[^\"]{0,300}+\"|'[^']{0,300}+')*+")
 _CLOSING_TAG = re.compile(r"</\s*+([\w$.:-]*+)\s*+>")
 _WORD_BEFORE_TAG = re.compile(
     r"(?<![\w$.])(?:return|yield|default|case|else|do|await|typeof|void|delete|in|of|throw)$"
@@ -192,6 +204,19 @@ def _shown_text(code: str) -> list[tuple[int, int]]:
             return sorted(found)
         start, sign = mark.start(), mark.group()
         position = start + 1
+        if top and top.kind == "children" and sign in "}>":
+            # No text holds one: the tag was none, as in `<T>(a: T) => a`.
+            while frames and frames[-1].kind != "code":
+                frame = frames.pop()
+                if frame.kind == "children":
+                    names[frame.name] -= 1
+                if sign == ">":
+                    break
+            top = frames[-1] if frames else None
+            if top:
+                top.start = position
+            if sign == ">":
+                continue
         if top is None or top.kind == "code":
             if sign == "<":
                 tag = _TAG.match(code, start) if _starts_tag(code, start) else None
@@ -200,28 +225,28 @@ def _shown_text(code: str) -> list[tuple[int, int]]:
                     position = tag.end()
             elif top and sign == "{":
                 top.depth += 1
-            elif top and top.depth:
+            elif top and sign == "}" and top.depth:
                 top.depth -= 1
-            elif top:
+            elif top and sign == "}":
                 frames.pop()
                 frames[-1].start = position
-            continue
-        if sign == "}":
             continue
         closing = _CLOSING_TAG.match(code, start) if sign == "<" else None
         tag = _TAG.match(code, start) if sign == "<" and not closing else None
         if closing and names.get(closing[1]):
             top.texts.append((top.start, start))
-            while True:  # the tags left open inside were none
+            while True:  # a tag left open inside lost its end: <p>a // b</p>
                 frame = frames.pop()
                 if frame.kind == "children":
                     names[frame.name] -= 1
+                    found += frame.texts
                     if frame.name == closing[1]:
                         break
-            found += frame.texts
             position = closing.end()
             if frames:
                 frames[-1].start = position
+        elif closing:
+            position = closing.end()
         elif tag or sign == "{":
             top.texts.append((top.start, start))
             frames.append(_Frame("tag", tag[1] or "") if tag else _Frame("code"))

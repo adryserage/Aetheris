@@ -100,6 +100,35 @@ def test_an_import_of_lodash_comes_with_what_proves_reachable(repo, osv):
     assert "import_names" in text and ".vue" in text
 
 
+TYPED_COMPONENT = """export const Help: React.FC<{ a?: string }> = ({ a = "x" }) => {
+  const short = a.length <5;
+  return <>
+    <h1>Usage</h1>
+    <pre>import template from 'lodash/template'</pre>
+    <p>It's easy: call require('lodash').</p>
+    <Trans<Keys> i18nKey="a">from 'lodash'</Trans>
+  </>;
+};
+"""
+GENERIC_COMPONENT = """type Props<T> = { items: T[]; render: (item: T) => React.ReactNode };
+export function List<T extends { id: string }>({ items, render }: Props<T>): JSX.Element {
+  const [n, setN] = useState<number>(0);
+  if (items.length > 0 && n < 3) setN(n + 1);
+  return (
+    <ul className="list" onClick={() => setN((v) => v + 1)}>
+      {/* a comment */}
+      {items.map((item) => (
+        <li key={item.id}>{render(item)} - don't import 'lodash' here</li>
+      ))}
+      To install, run require('lodash') or import _ from 'lodash'
+      <br />
+      {n > 2 ? <b>from 'lodash'</b> : null}
+    </ul>
+  );
+}
+"""
+
+
 @pytest.mark.parametrize(
     "arguments, name, content",
     [
@@ -107,6 +136,9 @@ def test_an_import_of_lodash_comes_with_what_proves_reachable(repo, osv):
         (LODASH, "a.js", "mock. require('lodash'); mock\n.require('lodash')\n"),
         (LODASH, "a.jsx", "export const a = <p>import 'lodash'</p>;\n"),
         (LODASH, "a.jsx", "export default () => (\n  <p>\n    require('lodash')\n  </p>\n);\n"),
+        (LODASH, "a.tsx", TYPED_COMPONENT),
+        (LODASH, "a.tsx", GENERIC_COMPONENT),
+        (LODASH, "a.js", "const x = <p>.</p>;\nconst y = 1.5.require('lodash')\n"),
         (YAML, "a.py", "import json\n"),
     ],
 )
@@ -213,6 +245,15 @@ def test_the_rule_and_the_next_steps_say_when_to_call_the_tool(git_repo):
             "const a = {... require('lodash'), ...module.require('lodash/fp')}",
             [(1, "lodash"), (1, "lodash/fp")],
         ),
+        ("require('lodash')\nconst x = 1.", [(1, "lodash")]),
+        ("module.require('lodash')\nconst x = 1.", [(1, "lodash")]),
+        ("module.require('lodash').", [(1, "lodash")]),
+        ("const x = 1.\nrequire('lodash')", [(2, "lodash")]),
+        ("const x = 1_0.\nmodule.require('lodash')", [(2, "lodash")]),
+        ("f(2. , 1. /* a */ + require('lodash'))", [(1, "lodash")]),
+        ("a1.require('lodash'); 1.5.require('lodash'); 1 .require('lodash')", []),
+        ("1..require('lodash'); _1.require('lodash'); $1.require('lodash')", []),
+        (".require('lodash')", []),
     ],
 )
 def test_javascript_imports(osv, code, expected):
@@ -251,6 +292,23 @@ def test_javascript_imports(osv, code, expected):
             [(1, "lodash"), (1, "lodash/fp")],
         ),
         ("for (i = 0; i <n; i++) {}\nrequire('lodash'); a = b </n> c", [(2, "lodash")]),
+        ("const a = <Select<Option> value={b}>import 'lodash'</Select>", []),
+        ("const a = <A<B<C>, D> e='f'>\n  require('lodash')\n</A>", []),
+        ("const a = <p title=\"a\nb > c\">import 'lodash'</p>", []),
+        ("const a = <p>Use the ` key, then import 'lodash'</p>", []),
+        ("const a = <p className=\"b\">It's `c`: import 'lodash'</p>", []),
+        (
+            "const f = <T extends object>({ a }: P<T>) => (\n  <ul>import 'lodash'</ul>\n);",
+            [],
+        ),
+        (
+            "const a = <div>\n{b.map(<T extends C>(d: T) => d)}\nimport 'lodash'\n</div>",
+            [],
+        ),
+        ("const a = <div>{b <c && d}import 'lodash'</div>", []),
+        ("const a = <div>\n<p>b // c</p>\nimport 'lodash'\n</div>", []),
+        ("const f = <T extends object>(a: T) => a;\nrequire('lodash'); <T>b</T>", [(2, "lodash")]),
+        ("let f: <T>(a: T) => T;\nimport 'lodash';\nlet g = </T>", [(2, "lodash")]),
         ("const a = <p>x</q>;\nrequire('lodash')", [(2, "lodash")]),
     ],
 )
@@ -390,6 +448,13 @@ def test_every_generated_import_is_found_at_its_line(quote, before, sub):
         ("a.js", " </a>"),
         ("a.js", " <a "),
         ("a.js", " <a>{<b>"),
+        ("a.js", " <a<"),
+        ("a.js", " <a<<b>"),
+        ("a.js", ' <a "'),
+        ("a.js", " <a>}"),
+        ("a.js", " {<a>"),
+        ("a.js", "1"),
+        ("a.js", "1."),
         ("a.js", "<a>" * 9 + "</b>" * 9),
         ("a.py", "import_module('yaml')\n"),
         ("a.py", "import yaml\n"),
