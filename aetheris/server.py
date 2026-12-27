@@ -34,6 +34,7 @@ from aetheris.files import (
     code_text,
     is_html,
     is_in_root,
+    is_lockfile,
     is_manifest,
     language_of,
     printable,
@@ -58,7 +59,8 @@ _STEPS = (
     "When an agent lists playbooks, read each one with get_playbook(id) before judging, and "
     "keep its attribution if you reproduce it."
 )
-NEXT_STEPS = _STEPS.format(run="run_checks(agent, paths)")
+_WITH_LOCKFILES = " (for dependency, add the lockfiles to the paths)"
+NEXT_STEPS = _STEPS.format(run="run_checks(agent, paths)" + _WITH_LOCKFILES)
 HOSTED_NEXT_STEPS = (
     "This Aetheris server cannot see your files: you send their contents. "
     + _STEPS.format(
@@ -95,6 +97,7 @@ def _code_languages(files: list[str], read: Reader) -> dict[str, str]:
 
 def _select_agents(
     files: list[str],
+    lockfiles: list[str],
     preset: str | None,
     agents: list[AgentId] | None,
     code: dict[str, str],
@@ -113,6 +116,8 @@ def _select_agents(
         chosen.update(_CODE_REASONS)
     if any(is_manifest(f) for f in files):
         chosen["dependency"] = "a dependency manifest is in scope"
+    elif lockfiles:
+        chosen["dependency"] = "a lockfile is in scope"
     typed = sorted(lang for lang in languages if lang in ("typescript", "python", "java"))
     if typed:
         chosen["type_safety"] = "typed languages detected: " + ", ".join(typed)
@@ -173,6 +178,7 @@ def list_agents() -> dict[str, Any]:
 
 def _plan(
     selected: list[str],
+    lockfiles: list[str],
     scope: str,
     preset: str | None,
     agents: list[AgentId] | None,
@@ -188,10 +194,11 @@ def _plan(
         "scope": scope,
         "files": [printable(f) for f in files],
         "file_count": len(files),
+        "lockfiles": [printable(f) for f in sorted(lockfiles)],
         "languages": dict(languages.most_common()),
         "agents": [
             {**a, "playbooks": _playbooks_for(a["id"], scope, files)}
-            for a in _select_agents(files, preset, agents, code, read)
+            for a in _select_agents(files, lockfiles, preset, agents, code, read)
         ],
     }
 
@@ -204,7 +211,7 @@ def plan_review(
     agents: list[AgentId] | None = None,
     root: str | None = None,
 ) -> dict[str, Any]:
-    """Plan a review: files in priority order, languages, agents to run, next steps.
+    """Plan a review: files in priority order, lockfiles, languages, agents to run, next steps.
 
     scope "diff" uses git changes against base plus untracked files; "paths" uses the given
     files and folders; "repo" uses every text file left after .gitignore and default exclusions.
@@ -226,14 +233,21 @@ def plan_review(
         selection = select_files(top)
     return {
         "root": str(top),
-        **_plan(selection.files, scope, preset, agents, functools.partial(read_text, top)),
+        **_plan(
+            selection.files,
+            selection.lockfiles,
+            scope,
+            preset,
+            agents,
+            functools.partial(read_text, top),
+        ),
         "base": base if scope == "diff" else None,
         "truncated": selection.truncated,
         "max_files": MAX_FILES,
         "next_steps": (
             NEXT_STEPS
             if root is None
-            else _STEPS.format(run=f"run_checks(agent, paths, root={str(top)!r})")
+            else _STEPS.format(run=f"run_checks(agent, paths, root={str(top)!r})" + _WITH_LOCKFILES)
         ),
     }
 
@@ -276,7 +290,14 @@ def plan_sent_files(
     contents = {check_label(f.path): f.content for f in named if f.content is not None}
     labels = list(dict.fromkeys(check_label(f.path) for f in named))
     return {
-        **_plan(labels, "provided", preset, agents, contents.get),
+        **_plan(
+            [f for f in labels if not is_lockfile(f)],
+            [f for f in labels if is_lockfile(f)],
+            "provided",
+            preset,
+            agents,
+            contents.get,
+        ),
         "max_files": MAX_SENT_FILES,
         "next_steps": HOSTED_NEXT_STEPS,
     }
@@ -359,7 +380,8 @@ def run_checks(
     """
     top = review_root(root)
     selection = select_files(top, paths)
-    return _run(agent, CheckContext(root=top, files=selection.files), selection.truncated)
+    files = selection.files + (selection.lockfiles if agent == "dependency" else [])
+    return _run(agent, CheckContext(root=top, files=files), selection.truncated)
 
 
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:

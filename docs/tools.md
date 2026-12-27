@@ -47,12 +47,12 @@ The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-s
 | `agents` | list of agent ids | none | Chooses the agents. Takes priority over `preset` |
 | `root` | string | the project root | Top folder of a git worktree of the project. Relative `paths` start from it, and so do the `files` returned |
 
-Returns `root`, `scope`, `base` (null unless the scope is `diff`), `files`, `file_count`, `truncated`, `max_files`, `languages` (file count per language), `agents` and `next_steps`. Each entry of `agents` has an `id`, a `reason` and the `playbooks` that apply (each with `id`, `task` and `reason`).
+Returns `root`, `scope`, `base` (null unless the scope is `diff`), `files`, `file_count`, `lockfiles`, `truncated`, `max_files`, `languages` (file count per language), `agents` and `next_steps`. Each entry of `agents` has an `id`, a `reason` and the `playbooks` that apply (each with `id`, `task` and `reason`).
 
-Files are sorted with code files first, then dependency manifests, then other files. Without `agents` or `preset`, the agents come from the files:
+Files are sorted with code files first, then dependency manifests, then other files. The lockfiles are listed apart, in `lockfiles`: only the `dependency` checks read them, so add them to the `paths` of `run_checks` for that agent and to no other. Without `agents` or `preset`, the agents come from the files:
 
 - Any code file (see [Languages](agents.md#languages)) selects `security`, `code_quality`, `metrics`, `architecture`, `data_privacy` and `performance`.
-- A manifest (`package.json`, `pubspec.yaml`, `requirements.txt` or `pyproject.toml`) adds `dependency`.
+- A manifest (`package.json`, `pubspec.yaml`, `requirements.txt` or `pyproject.toml`) or a lockfile adds `dependency`.
 - TypeScript, Python or Java files add `type_safety`.
 - A path containing `api`, `route`, `controller`, `endpoint` or `handler` adds `api_contract`. So does a code file that declares HTTP routes or answers requests by method, such as a Node server that checks `req.method`.
 - With no match, only `security` runs. `qa_synthesis` is always added last.
@@ -60,8 +60,8 @@ Files are sorted with code files first, then dependency manifests, then other fi
 Limits and errors:
 
 - With the scope `diff`, the files of a submodule, of a repository inside the project or of a linked folder are left out: git reports the folder, not its files.
-- At most 500 files (`max_files`). Past that, `truncated` is `true`.
-- Files over 1 MiB, binary files, lockfiles (only the `dependency` checks read them), minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
+- At most 500 files (`max_files`), and as many lockfiles. Past that, `truncated` is `true`.
+- Files over 1 MiB (32 MiB for a lockfile), binary files, minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
 - A path outside the project root is refused. So is a `root` that is not the top folder of a git worktree of the project, or of a repository inside the project.
 - In a file name that is not valid UTF-8, the unreadable bytes are shown as `?`.
 - An unknown `preset`, `scope` `paths` without `paths`, a revision git rejects or a directory that is not a git repository raises an error.
