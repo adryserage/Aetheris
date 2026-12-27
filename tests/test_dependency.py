@@ -360,6 +360,22 @@ def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, look
         ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
         ("pdm.lock", POETRY + 'path = "./foo"\n'),
         ("uv.lock", UV.replace("registry", "git")),
+        *(
+            (name, content.replace('"', "'"))
+            for name, content in [
+                (
+                    "poetry.lock",
+                    POETRY + '\n[package.source]\ntype = "directory"\nurl = "../foo"\n',
+                ),
+                ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
+                ("pdm.lock", POETRY + 'path = "./foo"\n'),
+                ("pdm.lock", POETRY + 'git = "https://x/y"\n'),
+                ("uv.lock", UV.replace("registry", "git")),
+                ("uv.lock", UV.replace("registry", "path")),
+            ]
+        ),
+        ("poetry.lock", POETRY.replace('"', "'") + '\n[package.source]\ntype = "git"\n'),
+        ("pdm.lock", POETRY + "path = './foo'\n"),
         (
             "yarn.lock",
             '"a@file:../a":\n  version "1.0.0"\n\n"b@git+ssh://x/b":\n  version "1.0.0"\n',
@@ -373,6 +389,14 @@ def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, look
 def test_a_package_that_is_not_from_a_registry_is_not_looked_up(looked_up, name, content):
     check_sent_files("dependency", [SentFile(path=name, content=content)])
     assert looked_up == []
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_a_registry_written_with_either_quote_is_looked_up(looked_up, quote):
+    lock = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
+    files = [SentFile(path="poetry.lock", content=lock.replace('"', quote))]
+    check_sent_files("dependency", files)
+    assert looked_up == [("foo-bar", "1.2.0")]
 
 
 def test_a_private_index_is_a_registry(looked_up):

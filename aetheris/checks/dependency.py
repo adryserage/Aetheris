@@ -117,8 +117,8 @@ _PUB_PACKAGE = re.compile(
 _TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
 _TOML_PACKAGE = re.compile(rf"name = {_TOML_STRING}\nversion = {_TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
-_TOML_LOCAL = re.compile(r"^(?:source = \{ (?!registry\b)|(?:path|git) = \")", re.M)
-_POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype = \"(?!legacy\b)", re.M)
+_TOML_LOCAL = re.compile(r"^(?:source = \{ (?!registry\b)|(?:path|git) = [\"'])", re.M)
+_POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype = [\"'](?!legacy\b)", re.M)
 
 
 def parse_python_lock(text: str) -> list[Package]:

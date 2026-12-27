@@ -110,6 +110,23 @@ def test_a_regular_expression_can_follow_a_function_that_is_a_statement(function
     assert blank(code, "typescript") == f"{function}\n     .test(a); if (b) c();"
 
 
+@pytest.mark.parametrize("word", ["return", "yield"])
+@pytest.mark.parametrize(
+    "gap", ["\n", " \n  ", " // a\n", " /* a\n */ ", " /* a */ // b\n", "\r\n", "\u2028"]
+)
+def test_a_line_break_ends_a_return_before_a_function(word, gap):
+    code = f"function outer(){{{word}{gap}function g() {{}}\n/[{{]/.test(a);\n}}\n{AFTER}"
+    functions = compute_metrics(code, "javascript").functions
+    lines = code.count("\n") - AFTER.count("\n")  # U+2028 ends a statement, not a counted line
+    assert [(f.name, f.length) for f in functions] == [("outer", lines), ("g", 1), ("next", 4)]
+
+
+@pytest.mark.parametrize("gap", [" ", " /* a */ ", "\t"])
+def test_a_function_on_the_line_of_a_return_is_its_value(gap):
+    code = f"return{gap}function g() {{}} / 2; if (b) c(); y = 1 / 2;"
+    assert blank(code, "javascript") == code.replace("/* a */", " " * 7)
+
+
 def test_the_text_of_a_page_hides_no_brace():
     found = measured("return <p>I'm at https://a.b {c.map((d) => {\n return 'd'; })}</p>;")
     assert (found.length, found.nesting) == (4, 2)

@@ -135,12 +135,23 @@ def _code_end(content: str, position: int, comments: dict[int, int]) -> int:
     return end
 
 
-def _is_value(content: str, end: int) -> bool:
-    """Whether a function written after the code that ends there is a value, not a statement."""
-    return end > 0 and (
-        content[end - 1] in "(,=:[&|?*%~^!+-<>"
-        or bool(_WORD_BEFORE_VALUE.search(content, max(0, end - 12), end))
-    )
+_LINE_BREAK = re.compile(r"[\n\r\u2028\u2029]")
+
+
+def _is_value(content: str, end: int, start: int) -> bool:
+    """Whether a function that starts there, after the code that ends at end, is a value.
+
+    Not when it is a statement, nor after a `return` or a `yield` that a line break ends, be it
+    in a comment.
+    """
+    if not end:
+        return False
+    if content[end - 1] in "(,=:[&|?*%~^!+-<>":
+        return True
+    word = _WORD_BEFORE_VALUE.search(content, max(0, end - 12), end)
+    if word and word.group() in ("return", "yield"):
+        return not _LINE_BREAK.search(content, end, start)
+    return bool(word)
 
 
 def _starts_regex(content: str, end: int, known: dict[int, bool]) -> bool:
@@ -206,7 +217,9 @@ def literals(content: str, language: str | None) -> list[Literal]:
             continue
         if sign == "(":
             function = _FUNCTION.search(content, max(0, before - 80), before)
-            if function and _is_value(content, _code_end(content, function.start(), comments)):
+            if function and _is_value(
+                content, _code_end(content, function.start(), comments), function.start()
+            ):
                 conditions.append(None)
             else:
                 conditions.append(bool(_CONDITION.search(content, max(0, before - 12), before)))
