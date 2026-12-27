@@ -184,6 +184,10 @@ def sql_lines(repo, code: str) -> list[int]:
         "sql  <Row>",
         "sql \t< Map<string, () => void> > \t",
         "sql<'&&' | \"||\" | `a || b` | A & B>",
+        "sql<'it\\'s &&'>",
+        "sql<'it\\'s ||'>",
+        'sql<"a \\" || b" | `a \\` && b`>',
+        "sql<'a\\\\' | '&&'>",
     ],
 )
 def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
@@ -219,6 +223,8 @@ def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
         "if (sql < b || c > `SELECT * FROM t WHERE id = ${id}`) f();",
         "if (sql<b&&c>`SELECT * FROM t WHERE id = ${id}`) f();",
         "if (sql < b('&&') || c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < 'a\\\\' && b || c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < 'it\\'s' && c > `SELECT * FROM t WHERE id = ${id}`) f();",
         "sql`SELECT a FROM t`; const q = 'SELECT * FROM t WHERE id = ' + x;",
     ],
 )

@@ -117,6 +117,11 @@ _WORD_BEFORE_REGEX = re.compile(
 )
 
 
+# `function`, with its name, before the `(` of its parameters.
+_FUNCTION = re.compile(r"(?<![\w$.])(?:async\s++)?function\s*+\*?\s*+[\w$]*+$")
+_WORD_BEFORE_VALUE = re.compile(
+    r"(?<![\w$.])(?:return|typeof|instanceof|case|in|of|delete|void|throw|new|await|yield)$"
+)
 _CONDITION = re.compile(r"(?<![\w$.])(?:if|while|with|for(?:\s+await)?)$")
 # Not after a `{`: the one of `${{a}}` opens a value.
 _BEFORE_BLOCK = re.compile(r"(?:^|[);}]|=>|(?<![\w$.])(?:else|do|try|finally))$")
@@ -128,6 +133,14 @@ def _code_end(content: str, position: int, comments: dict[int, int]) -> int:
     while end and (end in comments or content[end - 1].isspace()):
         end = comments.get(end, end - 1)
     return end
+
+
+def _is_value(content: str, end: int) -> bool:
+    """Whether a function written after the code that ends there is a value, not a statement."""
+    return end > 0 and (
+        content[end - 1] in "(,=:[&|?*%~^!+-<>"
+        or bool(_WORD_BEFORE_VALUE.search(content, max(0, end - 12), end))
+    )
 
 
 def _starts_regex(content: str, end: int, known: dict[int, bool]) -> bool:
@@ -159,8 +172,10 @@ def literals(content: str, language: str | None) -> list[Literal]:
     comments: dict[int, int] = {}  # end -> start
     # For each `${` being read: the text it interrupts, where that opened, the braces open in it.
     holes: list[tuple[re.Pattern[str], int, int]] = []
-    # For JavaScript: whether each open `(` is the one of a condition, each open `{` a block.
-    conditions: list[bool] = []
+    # For JavaScript: whether each open `(` is the one of a condition, or of the parameters of a
+    # function that is a value, and whether each open `{` is a block.
+    conditions: list[bool | None] = []
+    values: set[int] = set()  # where the parameters of such a function end: its body is no block
     blocks: list[bool] = []
     known: dict[int, bool] = {}  # see _starts_regex
     position = 0
@@ -190,16 +205,26 @@ def literals(content: str, language: str | None) -> list[Literal]:
                 found.append(Literal(start, position, start))
             continue
         if sign == "(":
-            conditions.append(bool(_CONDITION.search(content, max(0, before - 12), before)))
+            function = _FUNCTION.search(content, max(0, before - 80), before)
+            if function and _is_value(content, _code_end(content, function.start(), comments)):
+                conditions.append(None)
+            else:
+                conditions.append(bool(_CONDITION.search(content, max(0, before - 12), before)))
             continue
         if sign == ")":
-            if conditions and conditions.pop():
+            kind = conditions.pop() if conditions else False
+            if kind:
                 known[position] = True
+            elif kind is None:
+                values.add(position)
             continue
         if sign in "{}":
             if sign == "{" or not holes or holes[-1][2]:
                 if sign == "{":
-                    blocks.append(bool(_BEFORE_BLOCK.search(content, max(0, before - 8), before)))
+                    block = before not in values and _BEFORE_BLOCK.search(
+                        content, max(0, before - 8), before
+                    )
+                    blocks.append(bool(block))
                 elif blocks and blocks.pop():
                     known[position] = True
                 if holes:

@@ -196,9 +196,21 @@ version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 """
 POETRY = '[[package]]\nname = "foo-bar"\nversion = "1.2.0"\ndescription = ""\n'
+SINGLE_QUOTES = (
+    "[[package]]\nname = 'foo-bar'\nversion = '1.2.0'\n\n[[package]]\nname = 'x\"\nversion = '2'\n"
+)
 
 
-@pytest.mark.parametrize("name, content", [("uv.lock", UV), ("poetry.lock", POETRY)])
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("uv.lock", UV),
+        ("poetry.lock", POETRY),
+        ("uv.lock", UV.replace('"', "'")),
+        ("poetry.lock", SINGLE_QUOTES),
+        ("pdm.lock", POETRY.replace('"1.2.0"', "'1.2.0'")),
+    ],
+)
 def test_python_lockfiles(repo, looked_up, name, content):
     write(repo, "pyproject.toml", 'dependencies = ["Foo_Bar==1.0.0"]')
     write(repo, "requirements.txt", "foo-bar==1.1.0\n")  # pip does not read the lockfile
@@ -387,6 +399,26 @@ def test_the_queries_osv_leaves_without_an_answer_are_told(repo, monkeypatch, an
     assert result["errors"] == [
         f"osv_lookup: OSV answered {answered} of {dependency.BATCH_SIZE} queries; "
         f"{1200 - answered} of 1200 packages not checked"
+    ]
+
+
+def test_an_answer_with_more_results_than_queries_is_refused(repo, monkeypatch):
+    write(repo, "requirements.txt", "".join(f"p{i}==1.0\n" for i in range(250)))
+    asked = []
+
+    def fake_osv(payload):
+        asked.append([q["package"]["name"] for q in payload["queries"]])
+        extra = len(asked) == 2
+        return {"results": [{"vulns": [{"id": "X"}]}] * (len(payload["queries"]) + extra)}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 100)
+    result = run_checks("dependency")
+    assert asked == [[f"p{i}" for i in range(100)], [f"p{i}" for i in range(100, 200)]]
+    found = [f["message"].split("@")[0] for f in result["findings"]]
+    assert found == [f"osv_lookup: p{i}" for i in range(100)]
+    assert result["errors"] == [
+        "osv_lookup: OSV answered 101 of 100 queries; 150 of 250 packages not checked"
     ]
 
 

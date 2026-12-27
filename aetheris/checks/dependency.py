@@ -114,7 +114,8 @@ _PUB_PACKAGE = re.compile(
     r"([^\"'\s#]+)",
     re.M,
 )
-_TOML_PACKAGE = re.compile(r"name = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n")
+_TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
+_TOML_PACKAGE = re.compile(rf"name = {_TOML_STRING}\nversion = {_TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
 _TOML_LOCAL = re.compile(r"^(?:source = \{ (?!registry\b)|(?:path|git) = \")", re.M)
 _POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype = \"(?!legacy\b)", re.M)
@@ -126,7 +127,7 @@ def parse_python_lock(text: str) -> list[Package]:
         match = _TOML_PACKAGE.match(block)
         own_keys = block.partition("\n[")[0]
         if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
-            out.append(("PyPI", match[1], match[2]))
+            out.append(("PyPI", match[1] or match[2], match[3] or match[4]))
     return out
 
 
@@ -292,6 +293,9 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
             results = query_osv({"queries": queries}).get("results", [])
         except (requests.RequestException, ValueError) as exc:
             not_checked(f"OSV unreachable ({type(exc).__name__})")
+            break
+        if len(results) > len(batch):  # which result answers which query is not known
+            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
             break
         del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):

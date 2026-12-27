@@ -128,7 +128,7 @@ _RAW_SQL = re.compile(
 )
 
 
-_STRING = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'|`[^`]*`")
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|`(?:[^`\\]|\\.)*+`", re.S)
 _LOGIC = re.compile(r"&&|\|\|")
 
 

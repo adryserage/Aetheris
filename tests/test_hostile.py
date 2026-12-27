@@ -21,6 +21,7 @@ from aetheris.checks import (
     type_safety,
 )
 from aetheris.checks.api_contract import Route, _matches, _Paths
+from aetheris.checks.base import MAX_LINE_CHARS, MAX_PER_FILE_PATTERN, code_lines
 from aetheris.server import SentFile, check_sent_files
 from tests.conftest import FAKE_CARD
 
@@ -120,13 +121,39 @@ HOSTILE = {
     "parentheses": "(" * SIZE,
     "conditions and slashes": "if (a) /" * (SIZE // 8) + ") {} /" * (SIZE // 6),
     "blanks before slashes": ("(" + " " * 50 + "/ ") * (SIZE // 53),
-    "compared to sql": "sql < a && b" * (SIZE // 24) + " > `SELECT a FROM b ${c}`\n" * (SIZE // 52),
+    "compared to sql": ("sql < a && b" * 80 + " > `SELECT a FROM b ${c}`\n") * (SIZE // 986),
+    "strings in a type of sql": ("sql<" + "'\\'&&' | " * 90 + "'a'>`SELECT a FROM b ${c}`\n")
+    * (SIZE // 1068),
     "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
     "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
     for unit in ("a", "log.a(", "AK" + "IA", "eyJ.", "redis://:")
 }
+
+
+@pytest.mark.parametrize(
+    "case, tagged", [("compared to sql", False), ("strings in a type of sql", True)]
+)
+def test_the_hostile_lines_about_sql_reach_the_rule(case, tagged, monkeypatch):
+    content = HOSTILE[case]
+    lines = content.splitlines()
+    assert len(lines) > 100 and all(len(line) <= MAX_LINE_CHARS for line in lines)
+    assert [line for _, line in code_lines(content)] == lines
+    answers = []
+    is_sql_tag = security._is_sql_tag
+
+    def spy(before):
+        answers.append((before[-40:], is_sql_tag(before)))
+        return answers[-1][1]
+
+    head = lines[0][: lines[0].index("`")]
+
+    monkeypatch.setattr(security, "_is_sql_tag", spy)
+    found = findings("security", {"a.ts": content})
+    assert len(answers) >= len(lines)  # once for each piece of a template
+    assert set(answers) == {(head[-40:], tagged)}
+    assert len(found) == (0 if tagged else MAX_PER_FILE_PATTERN)
 
 
 @pytest.mark.parametrize("case", HOSTILE)

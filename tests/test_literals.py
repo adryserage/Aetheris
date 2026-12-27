@@ -64,13 +64,50 @@ def test_braces_in_literals_do_not_move_the_end_of_a_function(line):
         ("x = f({ a: 1 }/ 2, [a]/ 2); if (b) c(); y = 1 / 2;", 1),
         ("x = `${{a}/ 2}`; if (b) c(); y = 1 / 2;", 1),
         ("x = `${f(a)/ 2}`; if (b) c(); y = `${/[{]/.test(a)}`;", 1),
+        ("x = function() {} / 2; if (b) c(); y = 1 / 2;", 1),
+        ("x = async function* /* g */ (a) {} / 2; if (b) c(); y = 1 / 2;", 1),
+        ("f(function () {} / 2, a); if (b) c(); y = 1 / 2;", 1),
+        ("a.function(b) / 2; if (b) c(); y = 1 / 2;", 1),
     ],
 )
 def test_a_regular_expression_is_told_from_a_division(line, branches):
     found = measured(line)
     lines = 3 + line.count("\n")
-    nesting = int(any(braces in line for braces in ("{\n", "{a}", "{ a")))
+    nesting = int(any(braces in line for braces in ("{\n", "{a}", "{ a", "{}")))
     assert (found.length, found.complexity, found.nesting) == (lines, 1 + branches, nesting)
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        "x = function f(a, b = (c)) {}",
+        "return function () {}",
+        "return async function* g() {}",
+        "f(a, function () {})",
+        "x = { f: function () {} }",
+        "x = a ? function () {} : function () {}",
+        "new function () {}",
+        "x = (a) => function () {}",
+    ],
+)
+def test_the_body_of_a_function_that_is_a_value_ends_no_statement(function):
+    code = f"{function} / 2; if (b) c(); y = 1 / 2;"
+    assert blank(code, "typescript") == code
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        "function g() {}",
+        "async function g() {}",
+        "export default function () {}",
+        "if (a) b(); else function g() {}",
+        "a.function(b) {}",
+    ],
+)
+def test_a_regular_expression_can_follow_a_function_that_is_a_statement(function):
+    code = f"{function}\n/[{{]/.test(a); if (b) c();"
+    assert blank(code, "typescript") == f"{function}\n     .test(a); if (b) c();"
 
 
 def test_the_text_of_a_page_hides_no_brace():
