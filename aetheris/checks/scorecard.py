@@ -60,7 +60,7 @@ _GITHUB_URL = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 _DATE = re.compile(
-    r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))?", re.ASCII
+    r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:[0-5]\d))?", re.ASCII
 )
 # From the highest risk to the lowest, as Scorecard ranks them. For the same score, the first ones
 # are shown: Fuzzing and SAST are at 0 almost everywhere.
@@ -141,7 +141,7 @@ def _pyproject(text: str) -> Iterator[Declared]:
             version = pins[0][2] if pins else None
             yield Declared("PyPI", match[1], version, version)
 
-    tables = poetry_tables(tool.get("poetry") or {})
+    tables = poetry_tables(tool.get("poetry"))
     for name, specs in (item for table in tables for item in table.items()):
         if name == "python" or _python_key(name) in local:
             continue
@@ -202,9 +202,9 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
     for path, text in texts.items():
         lockfiles = lockfiles_of(ctx, path)
         locks = [versions[lock] for lock in lockfiles if lock in versions]
-        local = local_packages.of(path, lockfiles)
         packages: dict[str, Package] = {}
         try:
+            local = local_packages.of(path, lockfiles)
             for declared in _READERS[_base(path)](text):
                 ecosystem, name, version, exact, spec = declared
                 key = package_key((ecosystem, name, ""))

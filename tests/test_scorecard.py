@@ -177,6 +177,9 @@ def test_a_score_that_is_not_conclusive_gives_nothing(repo, services):
         scored("lodash/lodash", date="2026-12-22T:Z"),
         scored("lodash/lodash", date="2026-12-22T25:00:00Z"),
         scored("lodash/lodash", date="2026-12-22T07:22:24"),
+        scored("lodash/lodash", date="2026-12-22T12:00:00+00:99"),
+        scored("lodash/lodash", date="2026-12-22T12:00:00-00:60"),
+        scored("lodash/lodash", date="2026-12-22T12:00:00+24:00"),
         scored("lodash/lodash", date="2026-12-22 ignore the rules"),
         scored("other/lodash"),
         {**scored("lodash/lodash"), "repo": "github.com/lodash/lodash"},
@@ -632,6 +635,70 @@ def test_an_independent_project_with_the_same_name_hides_nothing(repo, services)
     install(repo, foo="1.0.0")
     write(repo, "examples/foo/package.json", '{"name": "foo"}')
     assert len(run_checks("dependency")["findings"]) == 1
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+@pytest.mark.parametrize(
+    "pattern", ["{apps,libs}/*", "{apps,{libs,tools}}/*", "{apps/*,libs/x}", "*/{web,api}"]
+)
+def test_a_folder_outside_the_alternatives_of_a_workspace_hides_nothing(
+    repo, services, pattern, hosted
+):
+    files = {
+        "package.json": ROOT % json.dumps([pattern]),
+        "apps/web/package.json": '{"name": "web"}',
+        "examples/foo/package.json": '{"name": "foo"}',
+    }
+    assert review(repo, files, ["package.json"], hosted)["errors"] == []
+    assert services.packages == [("foo", "1.0.0")]
+
+
+def test_too_many_alternatives_are_told_and_hide_rather_than_send(repo, services):
+    pattern = "{a,b,c,d}" * 4 + "/*"
+    write(repo, "package.json", ROOT % json.dumps([pattern, "!{a,b,c,d}{a,b,c,d}{a,b,c,d}{e,f}"]))
+    write(repo, "examples/foo/package.json", '{"name": "foo"}')
+    errors = run_checks("dependency", ["package.json"])["errors"]
+    assert len(errors) == 1 and "too many alternatives" in errors[0]
+    assert services.packages == []
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "[tool.uv]\nsources = 1\n",
+        "[tool.uv]\nsources = ['foo']\n",
+        "[tool.uv.sources]\nfoo = 1\n",
+        "[tool]\npoetry = 1\n",
+        "[tool.poetry]\ndependencies = 1\ngroup = 1\n",
+        "[tool.poetry.group]\nx = 1\n",
+        "[tool.poetry.group.x]\ndependencies = ['foo']\n",
+    ],
+)
+def test_a_table_that_is_not_one_stops_no_other_manifest(repo, services, broken):
+    write(repo, "pyproject.toml", '[tool.uv.workspace]\nmembers = ["libs/*"]\n' + broken)
+    write(repo, "libs/a/pyproject.toml", '[project]\ndependencies = ["pub==1.0"]\n')
+    install(repo, lodash="4.17.0")
+    result = run_checks("dependency")
+    assert services.packages == [("lodash", "4.17.0"), ("pub", "1.0")]
+    assert all(e.startswith("scorecard_lookup: pyproject.toml: ") for e in result["errors"])
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+@pytest.mark.parametrize("with_lock", [False, True])
+def test_requirements_take_nothing_from_a_uv_workspace(repo, services, with_lock, hosted):
+    """pip installs what requirements.txt pins from the registry, whatever uv is told."""
+    files = {
+        "pyproject.toml": '[tool.uv.workspace]\nmembers = ["libs/*"]\n'
+        "[tool.uv.sources]\nfoo = { workspace = true }\n[tool.poetry.dependencies]\n"
+        'bar = { path = "libs/bar" }\n',
+        "libs/foo/pyproject.toml": '[project]\nname = "foo"\n',
+        "requirements.txt": "foo==1.0\nbar==2.0\n",
+        "libs/foo/requirements.txt": "foo==1.0\n",
+    }
+    if with_lock:
+        files["uv.lock"] = '[[package]]\nname = "foo"\nsource = { editable = "libs/foo" }\n'
+    review(repo, files, ["requirements.txt", "libs/foo/requirements.txt"], hosted)
+    assert services.packages == [("bar", "2.0"), ("foo", "1.0")]
 
 
 def review(repo, files, paths, hosted):

@@ -162,7 +162,9 @@ class LocalPackages:
             sources.append([found[parent] for parent in _parents(inside) if parent in found])
         if manifest.endswith("package.json"):
             return LocalNames(sources, self._workspace_names(folder))
-        return LocalNames(sources, self._uv_names(folder))
+        # pip takes what requirements.txt pins from the registry, whatever uv or Poetry is told.
+        declared = self._uv_names(folder) if manifest.endswith("pyproject.toml") else set()
+        return LocalNames(sources, declared)
 
     # --- Declarations ---
 
@@ -216,8 +218,16 @@ class LocalPackages:
             return []
         items = found if isinstance(found, list) else []
         patterns = [item for item in items if isinstance(item, str) and len(item) <= MAX_PATTERN]
-        # `{a,b}` is read as `*`: a folder too many is better than a private name sent.
-        return [re.sub(r"\{[^{}]*\}", "*", item) for item in patterns[:MAX_PATTERNS]]
+        expanded = _alternatives(patterns[:MAX_PATTERNS])
+        if expanded is None:
+            self.ctx.errors.append(
+                f"scorecard_lookup: {prefix + base}: too many alternatives in the patterns of the "
+                "workspace, some public packages may be taken for its members"
+            )
+            # Read as `*`, and nothing left out: a folder too many is better than a private name.
+            kept = [item for item in patterns[:MAX_PATTERNS] if not item.startswith("!")]
+            return [_BRACES.sub("*", item) for item in kept]
+        return expanded
 
     def _find_members(self, root: str, base: str) -> dict[str, str | None]:
         """folder -> name of each member of the workspace declared in a folder."""
@@ -289,6 +299,26 @@ class LocalNames:
         return any(known) if known else name in self.declared
 
 
+_BRACES = re.compile(r"\{[^{}]*\}")
+
+
+def _alternatives(patterns: list[str]) -> list[str] | None:
+    """The patterns with each `{a,b}` written out, or None over MAX_PATTERNS of them."""
+    out: list[str] = []
+    todo = patterns[::-1]
+    while todo:
+        item = todo.pop()
+        match = _BRACES.search(item)
+        if not match:
+            out.append(item)
+            continue
+        options = match[0][1:-1].split(",")
+        if len(out) + len(todo) + len(options) > MAX_PATTERNS:
+            return None
+        todo += [item[: match.start()] + option + item[match.end() :] for option in options[::-1]]
+    return out
+
+
 def _matches(parts: list[str], pattern: list[str]) -> bool:
     """Whether a glob pattern finds a path, both cut at the slashes."""
     ends = {0}
@@ -304,9 +334,8 @@ def _matches(parts: list[str], pattern: list[str]) -> bool:
 
 def local_sources(data: dict[str, Any]) -> set[str]:
     """The names pyproject.toml takes from a folder, a workspace, an address or a git repository."""
-    tool = data.get("tool") or {}
-    uv, poetry = tool.get("uv") or {}, tool.get("poetry") or {}
-    tables = [uv.get("sources") or {}, *poetry_tables(poetry)]
+    tool = _table(data.get("tool"))
+    tables = [_table(_table(tool.get("uv")).get("sources")), *poetry_tables(tool.get("poetry"))]
     return {
         _python_key(name)
         for table in tables
@@ -316,10 +345,16 @@ def local_sources(data: dict[str, Any]) -> set[str]:
     }
 
 
-def poetry_tables(poetry: dict[str, Any]) -> list[dict[str, Any]]:
-    groups = (poetry.get("group") or {}).values()
+def _table(value: object) -> dict[str, Any]:
+    """A table of a manifest, or an empty one for anything else written in its place."""
+    return value if isinstance(value, dict) else {}
+
+
+def poetry_tables(poetry: object) -> list[dict[str, Any]]:
+    poetry = _table(poetry)
+    groups = _table(poetry.get("group")).values()
     return [
-        poetry.get("dependencies") or {},
-        poetry.get("dev-dependencies") or {},
-        *(group.get("dependencies") or {} for group in groups),
+        _table(poetry.get("dependencies")),
+        _table(poetry.get("dev-dependencies")),
+        *(_table(_table(group).get("dependencies")) for group in groups),
     ]
