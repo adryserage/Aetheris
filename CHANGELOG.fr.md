@@ -9,7 +9,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
-## [7.0.0] - 2026-12-25
+## [7.0.0] - 2026-12-27
 
 ### 🐛 Corrections
 

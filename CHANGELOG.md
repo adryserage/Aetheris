@@ -9,7 +9,7 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
-## [7.0.0] - 2026-12-25
+## [7.0.0] - 2026-12-27
 
 ### 🐛 Fixed
 
