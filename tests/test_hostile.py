@@ -129,6 +129,20 @@ HOSTILE = {
     )
     * (SIZE // 885),
     "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
+    "commands in commands": "const {exec} = require('child_process');" + "exec(a + " * (SIZE // 9),
+    "commands": "const {exec} = require('child_process');" + "exec(`ls ${a}`, b);" * (SIZE // 18),
+    "commands with many arguments": "const {exec} = require('child_process');exec(a"
+    + ", b" * (SIZE // 3)
+    + ")",
+    "constants": "const {exec} = require('child_process');" + "const a = b;exec(a);" * (SIZE // 21),
+    "routes": "app.post('/a', (req) => { if (a) db.find(req.body) });" * (SIZE // 54),
+    "routes in routes": "app.post('/a', db.find(req.body, " * (SIZE // 33),
+    "one route": "app.post('/a', (req) => {"
+    + "const a = req.body;db.find(a);" * (SIZE // 30)
+    + "})",
+    "python commands": "import os\n" + "os.system('a' + b)\n" * (SIZE // 19),
+    "python route": "@app.post('/a')\ndef a():\n"
+    + "    a = request.json; db.find(a)\n" * (SIZE // 33),
     "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from aetheris.checks.base import CheckContext, code_lines, demote_in_tests, make_finding
+from aetheris.checks.input_validation import unvalidated_inputs
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 
@@ -112,7 +113,7 @@ def api_patterns(ctx: CheckContext) -> list[Finding]:
                     "name the resource and let the HTTP method carry the action",
                 )
             )
-    return demote_in_tests(findings)
+    return demote_in_tests(findings + unvalidated_inputs(ctx))
 
 
 def orphan_endpoints(ctx: CheckContext) -> list[Finding]:
