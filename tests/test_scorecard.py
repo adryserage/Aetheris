@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import pytest
 import requests
-from hypothesis import assume, given
+from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
@@ -678,6 +678,13 @@ MANY = "{a,b,c,d}{a,b,c,d}{a,b,c,d}"
         (["{a,b{1..2}}/**"], "b2/x/y", "b3/x"),
         (["{**/x,y}/z"], "a/b/x/z", "a/b/y/z"),
         (["a/{**,b}"], "a/c/d", "c/a"),
+        (["a/{**,b}/c"], "a/c", "a/d"),
+        (["{{**,a}/b,c}/d"], "b/d", "d"),
+        (["a/{**,b}/c"], "a/d/e/c", "a/d/e"),
+        (["a/{**,b}x"], "a/ex", "a/d/ex"),
+        (["{a/**,b}x"], "a/ex", "a/d/ex"),
+        (["packages/l{-2..2}"], "packages/l-1", "packages/l-3"),
+        (["packages/l{-02..2}"], "packages/l002", "packages/l2"),
         (["a/lib{1}", "b/{c}"], "a/lib{1}", "a/lib1"),
         (["a/[bc]{d,e}?"], "a/cex", "a/dex"),
     ],
@@ -709,7 +716,7 @@ def _written_out(pattern):
 
 
 _word = st.recursive(
-    st.sampled_from(["a", "b", "*", "?", "a/b", "*/a", ""]),
+    st.sampled_from(["a", "b", "*", "?", "a/b", "*/a", "", "**", "a/**", "**/a"]),
     lambda inner: st.builds(
         lambda options, tail: "{" + ",".join(options) + "}" + tail,
         st.lists(inner, min_size=2, max_size=3),
@@ -719,6 +726,15 @@ _word = st.recursive(
 )
 
 
+def _finds(parts, names):
+    """`**` alone is any number of folders, none included. Else it is `*`."""
+    if not parts:
+        return not names
+    if parts[0] == "**":
+        return any(_finds(parts[1:], names[i:]) for i in range(len(names) + 1))
+    return bool(names) and fnmatchcase(names[0], parts[0]) and _finds(parts[1:], names[1:])
+
+
 @given(
     st.lists(_word, min_size=1, max_size=3).map("/".join),
     st.lists(st.sampled_from(["a", "b", "ab", "ba", "aa"]), min_size=1, max_size=4).map("/".join),
@@ -726,11 +742,7 @@ _word = st.recursive(
 def test_a_pattern_finds_what_its_alternatives_written_out_find(pattern, folder):
     written = "/".join(part for part in pattern.split("/") if part)
     plain = [p.split("/") for p in _written_out(written)]
-    assume(not any("**" in part for parts in plain for part in parts))
-    expected = any(
-        len(parts) == len(folder.split("/")) and all(map(fnmatchcase, folder.split("/"), parts))
-        for parts in plain
-    )
+    expected = any(_finds(parts, folder.split("/")) for parts in plain)
     found, steps = workspaces._matches(workspaces._compile(pattern), "/" + folder, 10**6)
     assert found == expected and steps <= 10**4
 

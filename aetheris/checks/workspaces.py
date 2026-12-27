@@ -304,7 +304,7 @@ Edge = tuple[int, Any, int]  # kind, what it takes, next state
 Glob = tuple[list[list[Edge]], int]  # the edges of each state, the last state
 
 _FREE, _CHAR, _ANY, _CLASS, _RANGE = range(5)
-_NUMBERS = re.compile(r"(\d{1,18})\.\.(\d{1,18})(?:\.\.-?(\d{1,9}))?", re.ASCII)
+_NUMBERS = re.compile(r"(-?\d{1,18})\.\.(-?\d{1,18})(?:\.\.-?(\d{1,9}))?", re.ASCII)
 _LETTERS = re.compile(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.-?(\d{1,9}))?", re.ASCII)
 
 
@@ -320,7 +320,7 @@ def _range(text: str) -> tuple[bool, int, int, int, int, int] | None:
     """What `1..3`, `01..10`, `a..e` or `1..9..2` allows."""
     if match := _NUMBERS.fullmatch(text):
         first, last = match[1], match[2]
-        padded = any(len(bound) > 1 and bound[0] == "0" for bound in (first, last))
+        padded = any(re.match("-?0[0-9]", bound) for bound in (first, last))
         width = max(len(first), len(last)) if padded else 0
         ends = int(first), int(last)
     elif match := _LETTERS.fullmatch(text):
@@ -356,6 +356,21 @@ def _braces(text: str) -> tuple[dict[int, int], set[int], dict[int, tuple[int, A
     return groups, commas, ranges
 
 
+def _slash_of(text: str, start: int, groups: dict[int, int], commas: set[int]) -> int | None:
+    """The slash before the `**` that starts there, or None when it is only a part of a name.
+
+    What is around it is read as if the groups were written out: `{**,a}x` is `**x`, a `*`.
+    """
+    before, after = start - 1, start + 2
+    while before in groups or before in commas:
+        before = max(g for g, end in groups.items() if g <= before < end) - 1
+    ends = set(groups.values())
+    while after in commas or after in ends:
+        after = min(end for g, end in groups.items() if g < after <= end) + 1
+    alone = text[before] == "/" and text[after : after + 1] in ("", "/")
+    return before if alone else None
+
+
 def _compile(pattern: str) -> Glob:
     """The automaton of a pattern. It reads the path of a folder, each name after a slash."""
     text = "".join(f"/{part}" for part in pattern.split("/") if part not in ("", "."))
@@ -372,10 +387,10 @@ def _compile(pattern: str) -> Glob:
 
     state = 0
     inside: list[tuple[int, int]] = []  # where each open group starts and ends
+    slashes: dict[int, int] = {}  # the state before each slash
     at = 0
     while at < len(text):
         char = text[at]
-        after = at + 3
         if at in groups:
             edges.append([])
             inside.append((state, len(edges) - 1))
@@ -389,9 +404,7 @@ def _compile(pattern: str) -> Glob:
         elif at in ranges:
             at, allowed = ranges[at]
             state = link(state, _RANGE, allowed)
-        elif text.startswith("/**", at) and (
-            after == len(text) or text[after] == "/" or after in commas or after in closes
-        ):
+        elif text.startswith("/**", at) and _slash_of(text, at + 1, groups, commas) == at:
             # Any number of folders: `/name`, again and again.
             name = link(link(state, _CHAR, "/"), _ANY)
             link(name, _ANY, target=name)
@@ -400,16 +413,17 @@ def _compile(pattern: str) -> Glob:
         elif (
             text.startswith("**", at)
             and (at - 1 in groups or at - 1 in commas)
-            and (text.startswith("/", at + 2) or at + 2 in commas or at + 2 in closes)
+            and (slash := _slash_of(text, at, groups, commas)) is not None
         ):
             name = link(state, _ANY)
             link(name, _ANY, target=name)
             if text.startswith("/", at + 2):  # `name/`, again and again
                 link(name, _CHAR, "/", target=state)
                 at += 2
-            else:  # the slashes are out of the group: one folder or more
+            else:  # the slashes are out of the group: one folder or more, or not even the slash
                 link(link(name, _CHAR, "/"), _ANY, target=name)
-                state = name
+                state = link(name)
+                link(slashes[slash], target=state)
                 at += 1
         elif char == "*":
             link(state, _ANY, target=state)
@@ -419,6 +433,8 @@ def _compile(pattern: str) -> Glob:
             state = link(state, _CLASS, text[at : end + 1])
             at = end
         else:
+            if char == "/":
+                slashes[at] = state
             state = link(state, _CHAR, char)
         at += 1
     return edges, state
@@ -431,10 +447,13 @@ def _range_ends(allowed: tuple[bool, int, int, int, int, int], path: str, at: in
         value = ord(path[at])
         return [at + 1] if low <= value <= high and (value - first) % step == 0 else []
     ends = []
-    for end in range(at + 1, min(len(path), at + 18) + 1):
+    start = at + path.startswith("-", at)
+    for end in range(start + 1, min(len(path), start + 18) + 1):
         if path[end - 1] not in "0123456789":
             break
         digits = path[at:end]
+        if start > at and not int(digits):  # `-0` is never written
+            continue
         if len(digits) == width if width else digits == str(int(digits)):
             if low <= int(digits) <= high and (int(digits) - first) % step == 0:
                 ends.append(end)
