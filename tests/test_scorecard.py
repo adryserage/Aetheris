@@ -3,11 +3,12 @@
 import json
 import re
 import sqlite3
+from fnmatch import fnmatchcase
 from urllib.parse import quote
 
 import pytest
 import requests
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
@@ -653,13 +654,94 @@ def test_a_folder_outside_the_alternatives_of_a_workspace_hides_nothing(
     assert services.packages == [("foo", "1.0.0")]
 
 
-def test_too_many_alternatives_are_told_and_hide_rather_than_send(repo, services):
-    pattern = "{a,b,c,d}" * 4 + "/*"
-    write(repo, "package.json", ROOT % json.dumps([pattern, "!{a,b,c,d}{a,b,c,d}{a,b,c,d}{e,f}"]))
-    write(repo, "examples/foo/package.json", '{"name": "foo"}')
+MANY = "{a,b,c,d}{a,b,c,d}{a,b,c,d}"
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+@pytest.mark.parametrize(
+    "patterns, member, other",
+    [
+        # More combinations than can be written out: 256, then 512.
+        ([MANY + "{a,b,c,d}/*"], "abcd/x", "examples/foo"),
+        (["{apps/*,libs/*}" + MANY], "apps/fooaaa", "apps/fooaae"),
+        (
+            ["{apps/*,libs/*}" + MANY, "!{apps,libs}/foo" + MANY[:-3] + "e}"],
+            "libs/xdcb",
+            "apps/fooaae",
+        ),
+        (["packages/lib{1..3}"], "packages/lib2", "packages/lib4"),
+        (["packages/lib{1..3}"], "packages/lib3", "packages/lib1..3"),
+        (["packages/lib{08..10}"], "packages/lib09", "packages/lib9"),
+        (["packages/lib{3..1}"], "packages/lib1", "packages/lib0"),
+        (["packages/lib{1..9..4}"], "packages/lib5", "packages/lib4"),
+        (["packages/{a..c}"], "packages/b", "packages/d"),
+        (["{a,b{1..2}}/**"], "b2/x/y", "b3/x"),
+        (["{**/x,y}/z"], "a/b/x/z", "a/b/y/z"),
+        (["a/{**,b}"], "a/c/d", "c/a"),
+        (["a/lib{1}", "b/{c}"], "a/lib{1}", "a/lib1"),
+        (["a/[bc]{d,e}?"], "a/cex", "a/dex"),
+    ],
+)
+def test_the_alternatives_and_ranges_of_a_workspace(
+    repo, services, patterns, member, other, hosted
+):
+    """Both ways: a member is never sent, and a folder outside hides no public package."""
+    files = {
+        "package.json": '{"workspaces": %s, "dependencies": {"foo": "1.0.0", "pub": "1.0.0"}}'
+        % json.dumps(patterns),
+        f"{member}/package.json": '{"name": "foo"}',
+        f"{other}/package.json": '{"name": "pub"}',
+    }
+    assert review(repo, files, ["package.json"], hosted)["errors"] == []
+    assert services.packages == [("pub", "1.0.0")]
+
+
+def _written_out(pattern):
+    """Each pattern without braces that a pattern stands for, the slow way."""
+    match = re.search(r"\{([^{}]*)\}", pattern)
+    if not match:
+        return [pattern]
+    return [
+        found
+        for option in match[1].split(",")
+        for found in _written_out(pattern[: match.start()] + option + pattern[match.end() :])
+    ]
+
+
+_word = st.recursive(
+    st.sampled_from(["a", "b", "*", "?", "a/b", "*/a", ""]),
+    lambda inner: st.builds(
+        lambda options, tail: "{" + ",".join(options) + "}" + tail,
+        st.lists(inner, min_size=2, max_size=3),
+        st.sampled_from(["", "a", "/b"]),
+    ),
+    max_leaves=6,
+)
+
+
+@given(
+    st.lists(_word, min_size=1, max_size=3).map("/".join),
+    st.lists(st.sampled_from(["a", "b", "ab", "ba", "aa"]), min_size=1, max_size=4).map("/".join),
+)
+def test_a_pattern_finds_what_its_alternatives_written_out_find(pattern, folder):
+    written = "/".join(part for part in pattern.split("/") if part)
+    plain = [p.split("/") for p in _written_out(written)]
+    assume(not any("**" in part for parts in plain for part in parts))
+    expected = any(
+        len(parts) == len(folder.split("/")) and all(map(fnmatchcase, folder.split("/"), parts))
+        for parts in plain
+    )
+    found, steps = workspaces._matches(workspaces._compile(pattern), "/" + folder, 10**6)
+    assert found == expected and steps <= 10**4
+
+
+def test_a_pattern_is_compared_within_the_work_left(repo, services, monkeypatch):
+    monkeypatch.setattr(workspaces, "MAX_WORK", 300)
+    pattern = "{a,b}" * 60 + "c"
+    write(repo, "package.json", ROOT % json.dumps([pattern]))
+    write(repo, "a" * 60 + "/package.json", '{"name": "foo"}')
     errors = run_checks("dependency", ["package.json"])["errors"]
-    assert len(errors) == 1 and "too many alternatives" in errors[0]
-    assert services.packages == []
+    assert len(errors) == 1 and "are too large" in errors[0]
 
 
 @pytest.mark.parametrize(

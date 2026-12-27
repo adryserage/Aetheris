@@ -218,38 +218,35 @@ class LocalPackages:
             return []
         items = found if isinstance(found, list) else []
         patterns = [item for item in items if isinstance(item, str) and len(item) <= MAX_PATTERN]
-        expanded = _alternatives(patterns[:MAX_PATTERNS])
-        if expanded is None:
-            self.ctx.errors.append(
-                f"scorecard_lookup: {prefix + base}: too many alternatives in the patterns of the "
-                "workspace, some public packages may be taken for its members"
-            )
-            # Read as `*`, and nothing left out: a folder too many is better than a private name.
-            kept = [item for item in patterns[:MAX_PATTERNS] if not item.startswith("!")]
-            return [_BRACES.sub("*", item) for item in kept]
-        return expanded
+        return patterns[:MAX_PATTERNS]
 
     def _find_members(self, root: str, base: str) -> dict[str, str | None]:
         """folder -> name of each member of the workspace declared in a folder."""
-        kept: list[list[str]] = []
-        left_out: list[list[str]] = []
+        kept: list[Glob] = []
+        left_out: list[Glob] = []
         for pattern in self._patterns(root, base):
-            parts = [part for part in pattern.lstrip("!").split("/") if part not in ("", ".")]
-            (left_out if pattern.startswith("!") else kept).append(parts)
+            (left_out if pattern.startswith("!") else kept).append(_compile(pattern.lstrip("!")))
         members: dict[str, str | None] = {}
-        cost = sum(map(len, kept + left_out))
         for folder in self._folders(root, base) if kept else ():
-            if not self._spend(cost):
+            path = "/" + folder[len(root) :].strip("/")
+            member = self._finds(path, kept) and not self._finds(path, left_out)
+            if self.work < 0:
                 break
-            parts = folder[len(root) :].strip("/").split("/")
-            if any(_matches(parts, p) for p in kept) and not any(
-                _matches(parts, p) for p in left_out
-            ):
+            if member:
                 name = (
                     self._json(f"{folder}/{base}").get("name") if base == "package.json" else None
                 )
                 members[folder] = name if isinstance(name, str) else None
         return members
+
+    def _finds(self, path: str, globs: list["Glob"]) -> bool:
+        for glob in globs:
+            found, steps = _matches(glob, path, max(self.work, 0))
+            if not self._spend(steps):
+                return False
+            if found:
+                return True
+        return False
 
     def _spend(self, cost: int) -> bool:
         """Whether there is time left to look for members. When it runs out, it is told once."""
@@ -299,37 +296,177 @@ class LocalNames:
         return any(known) if known else name in self.declared
 
 
-_BRACES = re.compile(r"\{[^{}]*\}")
+# --- Patterns -------------------------------------------------------------------------------
+
+# A pattern as the states of an automaton: `{a,b}` and `{1..3}` are compared to a folder without
+# being written out, which a few groups would make millions of patterns.
+Edge = tuple[int, Any, int]  # kind, what it takes, next state
+Glob = tuple[list[list[Edge]], int]  # the edges of each state, the last state
+
+_FREE, _CHAR, _ANY, _CLASS, _RANGE = range(5)
+_NUMBERS = re.compile(r"(\d{1,18})\.\.(\d{1,18})(?:\.\.-?(\d{1,9}))?", re.ASCII)
+_LETTERS = re.compile(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.-?(\d{1,9}))?", re.ASCII)
 
 
-def _alternatives(patterns: list[str]) -> list[str] | None:
-    """The patterns with each `{a,b}` written out, or None over MAX_PATTERNS of them."""
-    out: list[str] = []
-    todo = patterns[::-1]
-    while todo:
-        item = todo.pop()
-        match = _BRACES.search(item)
-        if not match:
-            out.append(item)
-            continue
-        options = match[0][1:-1].split(",")
-        if len(out) + len(todo) + len(options) > MAX_PATTERNS:
-            return None
-        todo += [item[: match.start()] + option + item[match.end() :] for option in options[::-1]]
-    return out
+def _class_end(text: str, start: int) -> int:
+    """Where the `[...]` that opens at start closes, as fnmatch reads it, or -1."""
+    end = start + 1
+    end += text.startswith("!", end)
+    end += text.startswith("]", end)
+    return text.find("]", end)
 
 
-def _matches(parts: list[str], pattern: list[str]) -> bool:
-    """Whether a glob pattern finds a path, both cut at the slashes."""
-    ends = {0}
-    for wanted in pattern:
-        if wanted == "**":
-            ends = set(range(min(ends), len(parts) + 1))
+def _range(text: str) -> tuple[bool, int, int, int, int, int] | None:
+    """What `1..3`, `01..10`, `a..e` or `1..9..2` allows."""
+    if match := _NUMBERS.fullmatch(text):
+        first, last = match[1], match[2]
+        padded = any(len(bound) > 1 and bound[0] == "0" for bound in (first, last))
+        width = max(len(first), len(last)) if padded else 0
+        ends = int(first), int(last)
+    elif match := _LETTERS.fullmatch(text):
+        width, ends = -1, (ord(match[1]), ord(match[2]))
+    else:
+        return None
+    return width < 0, ends[0], min(ends), max(ends), int(match[3] or 0) or 1, width
+
+
+def _braces(text: str) -> tuple[dict[int, int], set[int], dict[int, tuple[int, Any]]]:
+    """Where the groups open and close, their commas, and the ranges. The rest is plain text."""
+    groups: dict[int, int] = {}
+    commas: set[int] = set()
+    ranges: dict[int, tuple[int, Any]] = {}
+    opened: list[tuple[int, list[int]]] = []
+    at = 0
+    while at < len(text):
+        char = text[at]
+        if char == "[" and (end := _class_end(text, at)) > 0:
+            at = end
+        elif char == "{":
+            opened.append((at, []))
+        elif char == "," and opened:
+            opened[-1][1].append(at)
+        elif char == "}" and opened:
+            start, found = opened.pop()
+            if found:
+                groups[start] = at
+                commas.update(found)
+            elif allowed := _range(text[start + 1 : at]):
+                ranges[start] = (at, allowed)
+        at += 1
+    return groups, commas, ranges
+
+
+def _compile(pattern: str) -> Glob:
+    """The automaton of a pattern. It reads the path of a folder, each name after a slash."""
+    text = "".join(f"/{part}" for part in pattern.split("/") if part not in ("", "."))
+    groups, commas, ranges = _braces(text)
+    closes = set(groups.values())
+    edges: list[list[Edge]] = [[]]
+
+    def link(state: int, kind: int = _FREE, taken: Any = None, target: int = -1) -> int:
+        if target < 0:
+            edges.append([])
+            target = len(edges) - 1
+        edges[state].append((kind, taken, target))
+        return target
+
+    state = 0
+    inside: list[tuple[int, int]] = []  # where each open group starts and ends
+    at = 0
+    while at < len(text):
+        char = text[at]
+        after = at + 3
+        if at in groups:
+            edges.append([])
+            inside.append((state, len(edges) - 1))
+            state = link(state)
+        elif at in commas:
+            link(state, target=inside[-1][1])
+            state = link(inside[-1][0])
+        elif at in closes:
+            link(state, target=inside[-1][1])
+            state = inside.pop()[1]
+        elif at in ranges:
+            at, allowed = ranges[at]
+            state = link(state, _RANGE, allowed)
+        elif text.startswith("/**", at) and (
+            after == len(text) or text[after] == "/" or after in commas or after in closes
+        ):
+            # Any number of folders: `/name`, again and again.
+            name = link(link(state, _CHAR, "/"), _ANY)
+            link(name, _ANY, target=name)
+            link(name, target=state)
+            at += 2
+        elif (
+            text.startswith("**", at)
+            and (at - 1 in groups or at - 1 in commas)
+            and (text.startswith("/", at + 2) or at + 2 in commas or at + 2 in closes)
+        ):
+            name = link(state, _ANY)
+            link(name, _ANY, target=name)
+            if text.startswith("/", at + 2):  # `name/`, again and again
+                link(name, _CHAR, "/", target=state)
+                at += 2
+            else:  # the slashes are out of the group: one folder or more
+                link(link(name, _CHAR, "/"), _ANY, target=name)
+                state = name
+                at += 1
+        elif char == "*":
+            link(state, _ANY, target=state)
+        elif char == "?":
+            state = link(state, _ANY)
+        elif char == "[" and (end := _class_end(text, at)) > 0:
+            state = link(state, _CLASS, text[at : end + 1])
+            at = end
         else:
-            ends = {i + 1 for i in ends if i < len(parts) and fnmatchcase(parts[i], wanted)}
-        if not ends:
-            return False
-    return len(parts) in ends
+            state = link(state, _CHAR, char)
+        at += 1
+    return edges, state
+
+
+def _range_ends(allowed: tuple[bool, int, int, int, int, int], path: str, at: int) -> list[int]:
+    """Where a name or a number of the range can end, when one starts here."""
+    letter, first, low, high, step, width = allowed
+    if letter:
+        value = ord(path[at])
+        return [at + 1] if low <= value <= high and (value - first) % step == 0 else []
+    ends = []
+    for end in range(at + 1, min(len(path), at + 18) + 1):
+        if path[end - 1] not in "0123456789":
+            break
+        digits = path[at:end]
+        if len(digits) == width if width else digits == str(int(digits)):
+            if low <= int(digits) <= high and (int(digits) - first) % step == 0:
+                ends.append(end)
+    return ends
+
+
+def _matches(glob: Glob, path: str, limit: int) -> tuple[bool, int]:
+    """Whether the pattern finds the path, and the steps it took. Over the limit, it stops."""
+    edges, last = glob
+    seen = {(0, 0)}
+    todo = [(0, 0)]
+    while todo and len(seen) <= limit:
+        state, at = todo.pop()
+        if state == last and at == len(path):
+            return True, len(seen)
+        for kind, taken, target in edges[state]:
+            ends: list[int] = []
+            if kind == _FREE:
+                ends = [at]
+            elif at == len(path):
+                continue
+            elif kind == _RANGE:
+                ends = _range_ends(taken, path, at)
+            elif kind == _CHAR:
+                ends = [at + 1] if path[at] == taken else []
+            elif path[at] != "/" and (kind == _ANY or fnmatchcase(path[at], taken)):
+                ends = [at + 1]
+            for end in ends:
+                if (target, end) not in seen:
+                    seen.add((target, end))
+                    todo.append((target, end))
+    return False, len(seen)
 
 
 def local_sources(data: dict[str, Any]) -> set[str]:
