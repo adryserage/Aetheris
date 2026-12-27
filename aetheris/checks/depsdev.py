@@ -66,7 +66,38 @@ _NOT_STANDARD = re.compile(
     r"non-standard|unknown|none|noassertion|unlicensed|A?GPL.*|(?:DocumentRef-.*:)?LicenseRef-.*",
     re.IGNORECASE,
 )
-_EXCEPTION = re.compile(r"[\w.\-]*(?:exception|-note)[\w.\-]*", re.IGNORECASE)
+# The exceptions of the SPDX list 3.29.0: any other word after WITH is not a known licence.
+_EXCEPTIONS = frozenset(
+    (
+        "389-exception Asterisk-exception Asterisk-linking-protocols-exception "
+        "Autoconf-exception-2.0 Autoconf-exception-3.0 Autoconf-exception-generic "
+        "Autoconf-exception-generic-3.0 Autoconf-exception-macro Bison-exception-1.24 "
+        "Bison-exception-2.2 Bootloader-exception CGAL-linking-exception CLISP-exception-2.0 "
+        "Classpath-exception-2.0 Classpath-exception-2.0-short DigiRule-FOSS-exception "
+        "Digia-Qt-LGPL-exception-1.1 FLTK-exception Fawkes-Runtime-exception Font-exception-2.0 "
+        "GCC-exception-2.0 GCC-exception-2.0-note GCC-exception-3.1 GNAT-exception "
+        "GNOME-examples-exception GNU-compiler-exception GPL-3.0-389-ds-base-exception "
+        "GPL-3.0-interface-exception GPL-3.0-linking-exception GPL-3.0-linking-source-exception "
+        "GPL-CC-1.0 GStreamer-exception-2005 GStreamer-exception-2008 Gmsh-exception "
+        "Google-Patent-WebM Independent-modules-exception KiCad-libraries-exception "
+        "LGPL-3.0-linking-exception LLGPL LLVM-exception LZMA-exception Libtool-exception "
+        "Linux-syscall-note Nokia-Qt-exception-1.1 OCCT-exception-1.0 "
+        "OCaml-LGPL-linking-exception OpenJDK-assembly-exception-1.0 PCRE2-exception "
+        "PS-or-PDF-font-exception-20170817 QPL-1.0-INRIA-2004-exception Qt-GPL-exception-1.0 "
+        "Qt-LGPL-exception-1.1 Qwt-exception-1.0 RRDtool-FLOSS-exception-2.0 SANE-exception "
+        "SHL-2.0 SHL-2.1 SWI-exception Simple-Library-Usage-exception "
+        "Spelling-Provider-LGPL-exception Swift-exception Texinfo-exception UBDL-exception "
+        "Universal-FOSS-exception-1.0 WxWindows-exception-3.1 cryptsetup-OpenSSL-exception "
+        "eCos-exception-2.0 erlang-otp-linking-exception fmt-exception freertos-exception-2.0 "
+        "gnu-javamail-exception harbour-exception i2p-gpl-java-exception "
+        "kvirc-openssl-exception libpri-OpenH323-exception mif-exception mxml-exception "
+        "openvpn-openssl-exception polyparse-exception romic-exception rsync-linking-exception "
+        "sqlitestudio-OpenSSL-exception stunnel-exception u-boot-exception-2.0 "
+        "vsftpd-openssl-exception x11vnc-openssl-exception "
+    )
+    .lower()
+    .split()
+)
 _PROPRIETARY = re.compile(r"UNLICENSED|(?:LicenseRef-)?Proprietary", re.IGNORECASE)
 _PERMISSIVE = re.compile(
     r"0BSD|MIT(?:-0|-CMU|-Modern-Variant)?|BSD(?:-[1234]-Clause)?|BSD-2-Clause-(?:Patent|Views)"
@@ -116,7 +147,7 @@ def licence_level(expression: str, level_of: Callable[[str], int] = _dependency_
         level = level_of(token)
         if tokens and tokens[-1] == "WITH":
             tokens.pop()
-            if not _EXCEPTION.fullmatch(tokens.pop()):
+            if tokens.pop().lower() not in _EXCEPTIONS:
                 raise ValueError("not an exception")
             return WEAK if level == STRONG else level
         return level

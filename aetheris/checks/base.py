@@ -1,10 +1,13 @@
 """Shared plumbing for the deterministic checks."""
 
 import ast
+import os
+import posixpath
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
@@ -24,6 +27,8 @@ from aetheris.files import (
 MAX_PER_FILE_PATTERN = 20
 MAX_LINE_CHARS = 2000
 COMMENT_PREFIXES = ("//", "#", "*", "/*")
+MAX_MATCHING = 50_000  # folder entries and paths looked at by one CheckContext.matching
+_WILDCARD = re.compile(r"[*?\[]")
 
 
 @dataclass
@@ -68,15 +73,49 @@ class CheckContext:
             return rel in self._cache
         return is_in_root(self.root, rel) and (self.root / rel).is_file()
 
-    def matching(self, pattern: str) -> list[str] | None:
-        """The files of the project a glob pattern finds. None when they cannot all be known."""
-        if self.root is None:
-            return None
+    def matching(self, patterns: Iterable[str]) -> set[str] | None:
+        """The files of the project that glob patterns find: `*` and `?`, within one name.
+
+        None when they cannot all be known: the contents were sent, a folder to list or a file
+        found is outside the project, the disk fails, or there is more than MAX_MATCHING to look
+        at. A folder is checked before it is listed, so nothing outside the project is.
+        """
+        found: set[str] = set()
+        left = MAX_MATCHING
         try:
-            found = [path.relative_to(self.root).as_posix() for path in self.root.glob(pattern)]
-        except (OSError, ValueError, NotImplementedError):
+            for pattern in dict.fromkeys(patterns):
+                paths = [""]
+                for part in pattern.split("/"):
+                    if not _WILDCARD.search(part):
+                        paths = [posixpath.join(folder, part) for folder in paths]
+                        continue
+                    folders, paths = paths, []
+                    for folder in folders:
+                        if self.root is None or not is_in_root(self.root, folder):
+                            return None
+                        try:
+                            with os.scandir(self.root / folder) as entries:
+                                for entry in entries:
+                                    if (left := left - 1) < 0:
+                                        return None
+                                    if fnmatchcase(entry.name, part):
+                                        paths.append(posixpath.join(folder, entry.name))
+                        except (FileNotFoundError, NotADirectoryError):
+                            pass
+                if (left := left - 1 - len(paths)) < 0:
+                    return None
+                for path in paths:
+                    if self.root is None:
+                        if path not in self._cache:
+                            return None
+                    elif not is_in_root(self.root, path):
+                        return None
+                    elif not (self.root / path).is_file():
+                        continue
+                    found.add(path)
+        except (OSError, RuntimeError, ValueError):
             return None
-        return found if all(map(self.has_file, found)) else None
+        return found
 
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""

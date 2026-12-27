@@ -153,27 +153,21 @@ _YARN_NEED = re.compile(rf"    \"?({NPM_NAME})\"?:? \"?([^\"\n]*)")
 _WORKSPACE = re.compile(r"[\w.@*?\-]+(?:/[\w.@*?\-]+){0,5}")
 
 
-def _workspaces(ctx: CheckContext, folder: str, project: dict[str, Any]) -> list[str] | None:
+def _workspaces(ctx: CheckContext, folder: str, project: dict[str, Any]) -> set[str] | None:
     """The package.json of each workspace of a project. None when one of them may be missing."""
     declared = project.get("workspaces") or []
     patterns = declared.get("packages") if isinstance(declared, dict) else declared
-    if not isinstance(patterns, list):
+    if not isinstance(patterns, list) or re.search(r"[*?\[]", folder):
         return None
-    found: list[str] = []
+    wanted = []
     for pattern in patterns:
         pattern = pattern.removeprefix("./").rstrip("/")
         if pattern.startswith("!"):  # reading one too many proves nothing wrong
             continue
         if not _WORKSPACE.fullmatch(pattern) or ".." in pattern or "**" in pattern:
             return None
-        path = posixpath.join(folder, pattern, "package.json")
-        if not re.search(r"[*?]", pattern) and ctx.has_file(path):
-            found.append(path)
-        elif pattern.count("*") > 3 or (matching := ctx.matching(path)) is None:
-            return None
-        else:
-            found += matching
-    return found
+        wanted.append(posixpath.join(folder, pattern, "package.json"))
+    return ctx.matching(wanted)  # each pattern once, within a bounded work
 
 
 def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:

@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache
-from aetheris.checks import dependency, depsdev, vulnerabilities
+from aetheris.checks import base, dependency, depsdev, vulnerabilities
 from aetheris.checks.base import CheckContext
 from aetheris.checks.dependency import manifests
 from aetheris.checks.depsdev import FINE, STRONG, UNKNOWN, licence_level
@@ -151,7 +151,10 @@ def test_an_old_package_is_not_deprecated(repo, deps):
         ([], "unknown_license"),
         (["non-standard"], "unknown_license"),
         (["GPL-99"], "unknown_license"),
+        (["GPL-2.0 WITH linux-syscall-note"], None),
         (["GPL-3.0 WITH something"], "unknown_license"),
+        (["GPL-3.0 WITH fake-exception"], "unknown_license"),
+        (["GPL-3.0 WITH some-note"], "unknown_license"),
         (["LicenseRef-Custom"], "unknown_license"),
         (["MIT", "GPL-3.0"], "unknown_license"),
         (["MIT AND non-standard"], "unknown_license"),
@@ -194,6 +197,8 @@ def test_a_conflict_names_both_licences(repo, deps):
         ("GPL-99", "info"),
         ("GPL-3.0-custom", "info"),
         ("MIT WITH something", "info"),
+        ("MIT WITH fake-exception", "info"),
+        ("MIT WITH a-note", "info"),
         ("Apache-2.0 WITH LLVM-exception", "medium"),
         ("BSD-2-Clause", "medium"),
         ("GPL-3.0+", None),
@@ -558,6 +563,37 @@ def test_a_workspace_that_cannot_be_read_or_is_outside_proves_nothing(repo):
     write(repo.parent, "out/package.json", '{"dependencies": {"a": "^1.0.0"}}')
     (repo / "w/link").symlink_to(repo.parent / "out")
     assert development(CheckContext(repo, ["yarn.lock"]), "yarn.lock")[0] == set()
+
+
+def test_a_folder_of_workspaces_outside_the_project_is_not_listed(repo):
+    write(repo, "package.json", '{"workspaces": ["w/*"], "devDependencies": {"a": "^1.0.0"}}')
+    write(repo, "yarn.lock", YARN_1)
+    (repo.parent / "out/x").mkdir(parents=True)  # nothing to find there: only listing it tells
+    (repo / "w").symlink_to(repo.parent / "out")
+    ctx = CheckContext(repo, ["yarn.lock"])
+    assert ctx.matching(["w/*/package.json"]) is None
+    assert ctx.matching(["w/x/package.json"]) is None
+    assert development(ctx, "yarn.lock")[0] == set()
+    write(repo, "in/x/package.json", "{}")
+    (repo / "v").symlink_to(repo / "in")
+    assert ctx.matching(["v/*/package.json", "v/?/package.json"]) == {"v/x/package.json"}
+    assert ctx.matching(["gone/*/package.json", "in/x/package.json/*"]) == set()
+
+
+def test_the_workspaces_of_yarn_1_are_found_within_a_bounded_work(repo, monkeypatch):
+    monkeypatch.setattr(base, "MAX_MATCHING", 150)
+    for number in range(60):
+        write(repo, f"w/{number}/package.json", "{}")
+    write(repo, "yarn.lock", YARN_1)
+
+    def only(patterns):
+        manifest = {"workspaces": patterns, "devDependencies": {"a": "^1.0.0"}}
+        write(repo, "package.json", json.dumps(manifest))
+        return development(CheckContext(repo, ["yarn.lock"]), "yarn.lock")[0]
+
+    assert only(["w/*"] * 1000) == {"a"}  # the same pattern is walked once
+    assert only(["w/*", "w/?*"]) == set()  # too much to walk: nothing is proved
+    assert only([f"w/{number}" for number in range(200)]) == set()
 
 
 POETRY_GROUPS = """[tool.poetry]
