@@ -1,0 +1,111 @@
+"""Strings, regular expressions, templates and comments are not code."""
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from aetheris.checks.literals import blank, literals
+from aetheris.checks.metrics import compute_metrics
+
+NOISE = "{}()&|?:'\"`/*#$[]\\ if(a"
+AFTER = "function next() {\n  a;\n  b;\n}\n"
+
+
+def measured(line: str, language: str = "javascript"):
+    code = f"function first(s) {{\n  {line}\n}}\n{AFTER}"
+    functions = compute_metrics(code, language).functions
+    assert [f.name for f in functions] == ["first", "next"]
+    assert functions[1].length == 4
+    return functions[0]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "return /[*?[{]/.test(s);",
+        'return "{";',
+        "return '}';",
+        "return `{`;",
+        "return s.replace(/>/g, '{').replace(/\\/{/, '');",
+        "return s.split(/[/{]/);",
+        "x = a / b; y = '{' / c;",
+        "x = i++ / 2; // {",
+        "x = (a! / 2) * (b[0]! / 2);",
+        "x = [ /\\{/, // open\n /\\}/, /* close } */ /{/ ];",
+        "return <p>Don't</p>;",
+        "return <a href='{'>https://a.b/{c}</a>;",
+        "return `${`{`}{${'}'}`;",
+        "return a\n// if (a) {\n;",
+    ],
+)
+def test_braces_in_literals_do_not_move_the_end_of_a_function(line):
+    found = measured(line)
+    assert (found.length, found.complexity, found.nesting) == (3 + line.count("\n"), 1, 0)
+
+
+def test_code_inside_a_template_still_counts():
+    found = measured("return `{${a.map((b) => { if (b) { return c && `}${d ? e : f}`; } })}`;")
+    assert (found.length, found.complexity, found.nesting) == (3, 4, 2)
+
+
+@pytest.mark.parametrize(
+    "language, line",
+    [
+        ("java", 'char c = \'{\'; String s = """\n  {\n """;'),
+        ("go", "s := `{\n` + \"{\"; r := '{'"),
+        ("rust", 'let s = r#"{""#; let c = \'{\'; let d: &\'a str = "{\n";'),
+        ("cpp", "auto s = R\"x({)\")x\"; int n = 1'000; char c = '{';"),
+        ("csharp", 'var s = @"C:\\"; var t = $@"{{""{a}"; var u = "}";'),
+        ("kotlin", 'val s = "${if (a) "{" else "}"}"; val t = """{\\"""; val c = \'{\''),
+        ("dart", "var s = r'\\'; var t = '{${a['}']}'; var u = '''{'\n''';"),
+        ("php", "$s = '{'; # {\n $t = \"{$a['b']}\";"),
+        ("swift", 'let r = #"{""#; let s = "{"; let t = """\n{\n""";'),
+    ],
+)
+def test_the_literals_of_each_language(language, line):
+    text = blank(f"a {{\n{line}\n}} b", language)
+    assert (text.count("{"), text.count("}")) == (1, 1), text
+
+
+STRING = st.text(alphabet=NOISE + "\n", max_size=12)
+
+
+@given(st.sampled_from("'\"`"), STRING)
+def test_any_string_is_blank(quote, text):
+    for char in ("\\", quote, "\n", "$"):
+        text = text.replace(char, "\\" + ("n" if char == "\n" else char))
+    found = measured(f"return {quote}{text}{quote};")
+    assert (found.length, found.complexity, found.nesting) == (3, 1, 0)
+
+
+# Any character, escaped when it means something in a regular expression, alone or in a class.
+_PLAIN = st.sampled_from([c if c in "\"'`#: ia" else "\\" + c for c in NOISE])
+_CLASS = st.lists(st.sampled_from([c if c not in "[]\\" else "\\" + c for c in NOISE]), min_size=1)
+REGEX = st.lists(_PLAIN | _CLASS.map(lambda chars: f"[{''.join(chars)}]"), min_size=1, max_size=8)
+
+
+@given(st.sampled_from(["return ", "a = ", "f(", "a && ", "() => ", "[1, // x\n"]), REGEX)
+def test_any_regular_expression_is_blank(before, pieces):
+    code = f"{before}/{''.join(pieces)}/g"
+    text = blank(f"{code};{{", "typescript")
+    assert text == blank(before, "typescript") + " " * (len(code) - len(before)) + ";{"
+
+
+@given(
+    st.sampled_from(["javascript", "java", "kotlin", "dart", "rust", "cpp", "csharp", "go", "php"]),
+    st.lists(st.sampled_from([*NOISE, "\n", "${", '"""', "'''", "//", "/*", "*/", 'r#"', '@"'])),
+)
+def test_the_literals_are_in_order_and_blanking_moves_nothing(language, pieces):
+    content = "".join(pieces)
+    end = 0
+    for literal in literals(content, language):
+        assert end <= literal.start < literal.end
+        end = literal.end
+    text = blank(content, language)
+    assert len(text) == len(content)
+    assert all(a == b or (b == " " and a != "\n") for a, b in zip(content, text))
+
+
+def test_a_template_that_never_closes_hides_nothing():
+    code = "<p>a ` b</p>; function f() { if (a) { b; } }"
+    assert blank(code, "javascript") == code

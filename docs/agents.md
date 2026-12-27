@@ -24,14 +24,14 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | Agent and check | Finding names (rule) |
 | --- | --- |
 | `security` / `secret_scan` | Provider keys and tokens, private key headers and similar secrets (SEC-005). Values are masked in the evidence. High confidence matches are `critical`, the others `medium`, in every file, tests and docs included. Documented sample values, such as AWS keys ending in `EXAMPLE`, are not reported |
-| `security` / `security_patterns` | `sql_injection` (SEC-001, not reported for a Python f-string that only inserts module constants), `xss` (SEC-003, JavaScript and TypeScript only), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
+| `security` / `security_patterns` | `sql_injection` (SEC-001, not reported for a Python f-string that only inserts module constants, nor for a JavaScript or TypeScript template tagged `sql`, which sends its values as parameters), `xss` (SEC-003, JavaScript and TypeScript only), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
 | `security` / `hidden_git_repository` | A folder not named `.git` but laid out like one (SEC-029). git run inside it obeys its config. `critical` when it has an active hook or any setting not known to be harmless, `medium` otherwise. Looks at every folder of the project, including those `.gitignore` excludes, whatever `paths` says, and never runs git. In hosted mode, it only sees the files sent |
 | `architecture` / `circular_imports` | `circular_imports` (ARC-001) for Python, JavaScript and TypeScript |
 | `code_quality` / `metric_thresholds` | `complexity` (CQ-004, above 15), `nesting` (CQ-005, above 4), `function_length` (CQ-006, above 80 lines) |
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocks of 5 lines or more repeated within one file |
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
-| `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest that could not be parsed |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): a pinned package with known vulnerabilities in [OSV](https://osv.dev) |
+| `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev) |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
@@ -40,11 +40,13 @@ Each finding message starts with a finding name. When a rule is listed, the find
 
 In a test file (a `tests/`, `test/`, `__tests__/`, `fixtures/` or `testdata/` directory, `conftest.py`, or names such as `test_*.py`, `*_test.go`, `*_spec.rb`, `*.spec.ts`, `UserTest.java`), the findings of `security_patterns`, `type_patterns`, `performance_patterns` and `api_patterns` drop to `info` and end with `(test file)`, because fixtures hold unsafe code on purpose. Secrets and personal data keep their severity there: committed in a test, they still leak.
 
-The checks that read code line by line skip lines over 2,000 characters, and all of them except `secret_scan` skip comment lines. `security_patterns`, `type_patterns` and `pii_patterns` report each pattern at most 20 times per file. The `credit_card` search has none of these limits. The metrics leave out functions with over 10,000 characters of parameters. A Python file nested too deep for Python to parse, or that imports a dotted name of more than 200 parts, gets the metrics of any other language, and is left out of the import graph.
+The checks that read code line by line skip lines over 2,000 characters, and all of them except `secret_scan` skip comment lines. `security_patterns`, `type_patterns` and `pii_patterns` report each pattern at most 20 times per file. The `credit_card` search has none of these limits. The metrics ignore what is inside strings, regular expressions, templates and comments, except the code of a `${}`. They leave out functions with over 10,000 characters of parameters. A Python file nested too deep for Python to parse, or that imports a dotted name of more than 200 parts, gets the metrics of any other language, and is left out of the import graph.
 
 Some checks only see the files you pass. `circular_imports` and `orphan_endpoints` need the files that import each other or call each other, so run them on a directory or the whole repository, not on one file.
 
-`osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, not lock files. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
+`osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, and the closest lockfile in the folder of the manifest or above it: `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` or `pdm.lock`, up to 32 MiB. Every package of the lockfile is looked up in its installed version, indirect dependencies included, and the finding names the lockfile. In hosted mode, send the lockfile with the manifest.
+
+A package that no lockfile holds is looked up as the manifest declares it, and so is every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
 
 ## Which playbooks apply
 

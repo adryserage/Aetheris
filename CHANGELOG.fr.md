@@ -20,9 +20,13 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Les `.gitignore` donnent le même résultat que git, même imbriqués : une règle comme `!a.log` dans un sous-dossier ramène un fichier qu'un dossier parent ignore (#129).
 - La revue d'un diff ne prend plus tous les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié pour des changements (#129).
 - Les numéros de ligne restent justes après un saut de page ou un caractère U+2028 (#129).
-- `django==4.2.*` n'est plus cherché comme la version `4.2.`, et la réponse dit quand seuls les 500 premiers paquets ont été cherchés (#129).
+- `django==4.2.*` n'est plus cherché comme la version `4.2.`, et la réponse dit quand une partie seulement des paquets a été cherchée (#129).
 - Les ternaires imbriqués, et les conditions placées dans un ternaire, comptent tous dans la complexité du code de type JavaScript (#129).
 - Le mode hébergé dit à l'assistant qu'une requête est limitée à 4 Mio en tout, et plus seulement 1 Mio par fichier (#129).
+- Un gabarit JavaScript ou TypeScript étiqueté `sql` n'est plus signalé comme une injection SQL : ses valeurs partent en paramètres. `sql.unsafe` et les gabarits sans étiquette le sont toujours, et du SQL sûr ne cache plus une injection située plus bas dans le fichier (#131).
+- Les horodatages, les UUID, les lignes `index` de git et les décimales ne sont plus pris pour des numéros de carte : il faut la longueur, les premiers chiffres et les groupes d'une vraie carte (#131).
+- Les vulnérabilités sont cherchées pour les versions installées selon le fichier de verrouillage npm, pnpm, Yarn, Bun, uv, Poetry, PDM ou Dart, dépendances indirectes comprises, et pour 10 000 paquets au plus au lieu de 500 (#131).
+- La longueur, la complexité et l'imbrication des fonctions ignorent les accolades et les mots-clés placés dans les chaînes, les expressions régulières, les gabarits et les commentaires (#131).
 
 ### ⚡ Performance
 

@@ -1,15 +1,21 @@
 """Security regex patterns. Hardcoded secrets are covered by secret_scan."""
 
 import ast
+import functools
+import re
 from collections import Counter
+from collections.abc import Callable
 
 from aetheris.checks.base import (
     CheckContext,
+    LinePattern,
+    code_lines,
     demote_in_tests,
     parse_python,
     pattern,
     scan_patterns,
 )
+from aetheris.checks.literals import Literal, blank
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 from aetheris.files import language_of
@@ -28,14 +34,15 @@ SQL_REGEX = (
     r"""|`[^`]*?""" + _SQL_VERB + r"""[^`]*\$\{"""
 )
 
+SQL = pattern(
+    "sql_injection",
+    SQL_REGEX,
+    "high",
+    "SQL built by concatenation or formatting; use parameterized queries",
+    ("execute", "query", "select", "insert", "update", "delete"),
+)
 PATTERNS = [
-    pattern(
-        "sql_injection",
-        SQL_REGEX,
-        "high",
-        "SQL built by concatenation or formatting; use parameterized queries",
-        ("execute", "query", "select", "insert", "update", "delete"),
-    ),
+    SQL,
     pattern(
         "xss",
         r"innerHTML\s*=|dangerouslySetInnerHTML|document\.write\s*\(",
@@ -113,19 +120,40 @@ def _sql_from_constants(content: str) -> set[int]:
     return {line for line, safe in lines.items() if safe}
 
 
-def _drop_constant_sql(ctx: CheckContext, findings: list[Finding]) -> list[Finding]:
-    safe_lines: dict[str, set[int]] = {}
-    kept = []
-    for f in findings:
-        if f.rule_id == "SEC-001" and f.file and language_of(f.file) == "python":
-            if f.file not in safe_lines:
-                safe_lines[f.file] = _sql_from_constants(ctx.read(f.file) or "")
-            if f.line in safe_lines[f.file]:
-                continue
-        kept.append(f)
-    return kept
+_SQL_TAG = re.compile(r"(?<![\w$])(?:sql|SQL)\s*(?:<[^`]*>\s*)?$")
+
+
+def _tagged_sql(content: str, language: str) -> set[int]:
+    """Lines whose SQL is only in templates tagged `sql`.
+
+    Such a tag receives the values apart from the text, and sends them as parameters.
+    """
+
+    def tagged(piece: Literal) -> bool:
+        before = content[max(0, piece.opening - 1000) : piece.opening]
+        return content[piece.opening] == "`" and bool(_SQL_TAG.search(before))
+
+    untagged = blank(content, language, tagged)
+    if untagged == content:
+        return set()
+    unsafe = {n for n, line in code_lines(untagged) if SQL.regex.search(line)}
+    return {n for n, _ in code_lines(content)} - unsafe
+
+
+def _safe_sql(ctx: CheckContext) -> Callable[[LinePattern, str, int], bool]:
+    """Whether the SQL of a line receives no input, or only as parameters."""
+
+    @functools.cache
+    def lines(rel: str) -> set[int]:
+        content, language = ctx.code(rel) or "", language_of(rel)
+        if language == "python":
+            return _sql_from_constants(content)
+        if language in ("javascript", "typescript"):
+            return _tagged_sql(content, language)
+        return set()
+
+    return lambda pat, rel, number: pat.name == "sql_injection" and number in lines(rel)
 
 
 def security_patterns(ctx: CheckContext) -> list[Finding]:
-    found = scan_patterns(ctx, "security", PATTERNS, evidence)
-    return demote_in_tests(_drop_constant_sql(ctx, found))
+    return demote_in_tests(scan_patterns(ctx, "security", PATTERNS, evidence, _safe_sql(ctx)))

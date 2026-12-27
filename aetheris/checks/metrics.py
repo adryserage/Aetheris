@@ -14,6 +14,7 @@ from aetheris.checks.base import (
     split_lines,
     unix_newlines,
 )
+from aetheris.checks.literals import blank
 from aetheris.domain import Finding, Severity
 from aetheris.files import language_of
 
@@ -227,6 +228,7 @@ def compute_metrics(content: str, language: str | None) -> FileMetrics:
             return result
     content = unix_newlines(content)
     lines, lines_of_code = _count_lines(content)
+    content = blank(content, language)
     blocks, max_nesting = _blocks(content)
     branches = [match.start() for match in _BRANCH.finditer(content)]
     return FileMetrics(

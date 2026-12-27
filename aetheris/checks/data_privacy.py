@@ -75,7 +75,16 @@ PATTERNS = [
     ),
 ]
 
-_CARD = re.compile(r"\b(?:\d[ -]?){13,16}\b")
+# The lengths, first digits and groups of real cards, with one separator throughout. Any 13 to 16
+# digits would also be a timestamp, a part of a UUID, a git `index` line or decimals.
+_CARD = re.compile(
+    r"(?<![\w.])(?:"
+    r"(?:4\d|5\d|6\d|35|2[2-7])\d\d([ -]?)\d{4}\1\d{4}\1\d{4}"  # Visa, Mastercard and most others
+    r"|3[47]\d\d([ -]?)\d{6}\2\d{5}"  # American Express
+    r"|3[0689]\d\d([ -]?)\d{6}\3\d{4}"  # Diners Club
+    r"|4\d{12}"  # old Visa
+    r")(?!\w|\.\d)"
+)
 
 
 def _luhn(digits: str) -> bool:
@@ -92,7 +101,7 @@ def _card_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
         for number, line in numbered_lines(content):
-            cards = [c for c in _CARD.findall(line) if _luhn(re.sub(r"\D", "", c))]
+            cards = [c for m in _CARD.finditer(line) if _luhn(re.sub(r"\D", "", c := m.group()))]
             if not cards:
                 continue
             masked = line
