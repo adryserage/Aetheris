@@ -178,16 +178,15 @@ def list_agents() -> dict[str, Any]:
 
 def _plan(
     selected: list[str],
+    lockfiles: list[str],
     scope: str,
     preset: str | None,
     agents: list[AgentId] | None,
     read: Reader,
 ) -> dict[str, Any]:
-    lockfiles = sorted(f for f in selected if is_lockfile(f))
-    others = [f for f in selected if not is_lockfile(f)]
-    code = _code_languages(others, read)
+    code = _code_languages(selected, read)
     files = sorted(
-        others,
+        selected,
         key=lambda f: (0 if f in code else 1 if is_manifest(f) else 2, f),
     )
     languages = Counter(code.values())
@@ -195,7 +194,7 @@ def _plan(
         "scope": scope,
         "files": [printable(f) for f in files],
         "file_count": len(files),
-        "lockfiles": [printable(f) for f in lockfiles],
+        "lockfiles": [printable(f) for f in sorted(lockfiles)],
         "languages": dict(languages.most_common()),
         "agents": [
             {**a, "playbooks": _playbooks_for(a["id"], scope, files)}
@@ -225,16 +224,23 @@ def plan_review(
         changed = [
             f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
         ]
-        selection = select_files(top, changed, lockfiles=True)
+        selection = select_files(top, changed)
     elif scope == "paths":
         if not paths:
             raise ValueError("scope 'paths' needs a non-empty paths list")
-        selection = select_files(top, paths, lockfiles=True)
+        selection = select_files(top, paths)
     else:
-        selection = select_files(top, lockfiles=True)
+        selection = select_files(top)
     return {
         "root": str(top),
-        **_plan(selection.files, scope, preset, agents, functools.partial(read_text, top)),
+        **_plan(
+            selection.files,
+            selection.lockfiles,
+            scope,
+            preset,
+            agents,
+            functools.partial(read_text, top),
+        ),
         "base": base if scope == "diff" else None,
         "truncated": selection.truncated,
         "max_files": MAX_FILES,
@@ -284,7 +290,14 @@ def plan_sent_files(
     contents = {check_label(f.path): f.content for f in named if f.content is not None}
     labels = list(dict.fromkeys(check_label(f.path) for f in named))
     return {
-        **_plan(labels, "provided", preset, agents, contents.get),
+        **_plan(
+            [f for f in labels if not is_lockfile(f)],
+            [f for f in labels if is_lockfile(f)],
+            "provided",
+            preset,
+            agents,
+            contents.get,
+        ),
         "max_files": MAX_SENT_FILES,
         "next_steps": HOSTED_NEXT_STEPS,
     }
@@ -366,8 +379,9 @@ def run_checks(
     root: top folder of a git worktree of this project, when the files are there.
     """
     top = review_root(root)
-    selection = select_files(top, paths, lockfiles=agent == "dependency")
-    return _run(agent, CheckContext(root=top, files=selection.files), selection.truncated)
+    selection = select_files(top, paths)
+    files = selection.files + (selection.lockfiles if agent == "dependency" else [])
+    return _run(agent, CheckContext(root=top, files=files), selection.truncated)
 
 
 def check_sent_files(agent: AgentId, files: list[SentFile]) -> dict[str, Any]:

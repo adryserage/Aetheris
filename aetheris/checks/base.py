@@ -58,7 +58,7 @@ class CheckContext:
         return self._cache[rel]
 
     def read_lockfile(self, rel: str) -> str | None:
-        """A lockfile next to a manifest: never selected, and often over MAX_FILE_BYTES."""
+        """A lockfile, often over MAX_FILE_BYTES."""
         if self.root is None:
             return self._cache.get(rel)
         return read_text(self.root, rel, MAX_LOCKFILE_BYTES)

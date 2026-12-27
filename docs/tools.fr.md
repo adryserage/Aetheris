@@ -60,8 +60,8 @@ Les fichiers de code viennent d'abord, puis les manifestes de dépendances, puis
 Limites et erreurs :
 
 - Avec la portée `diff`, les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié sont laissés de côté : git signale le dossier, pas ses fichiers.
-- 500 fichiers au plus (`max_files`). Au-delà, `truncated` vaut `true`.
-- Les fichiers de plus de 1 Mio, les fichiers binaires, les fichiers minifiés et ceux qu'excluent `.gitignore` ou les exclusions par défaut (comme `node_modules`, `.git`, `dist`, `build`, `vendor`) sont ignorés.
+- 500 fichiers au plus (`max_files`), et autant de fichiers de verrouillage. Au-delà, `truncated` vaut `true`.
+- Les fichiers de plus de 1 Mio (32 Mio pour un fichier de verrouillage), les fichiers binaires, les fichiers minifiés et ceux qu'excluent `.gitignore` ou les exclusions par défaut (comme `node_modules`, `.git`, `dist`, `build`, `vendor`) sont ignorés.
 - Un chemin hors de la racine du projet est refusé. Un `root` qui n'est pas le dossier principal d'un worktree git du projet, ou d'un dépôt rangé dans le projet, l'est aussi.
 - Dans un nom de fichier qui n'est pas en UTF-8 valide, les octets illisibles s'affichent « ? ».
 - Un `preset` inconnu, un `scope` `paths` sans `paths`, une révision que git refuse ou un dossier qui n'est pas un dépôt git rendent une erreur.

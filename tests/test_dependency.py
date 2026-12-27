@@ -10,7 +10,7 @@ from aetheris.checks.dependency import (
     parse_pyproject,
     parse_requirements,
 )
-from aetheris.files import LOCKFILES, MAX_FILE_BYTES
+from aetheris.files import LOCKFILES, MAX_FILE_BYTES, select_files
 from aetheris.server import (
     NamedFile,
     SentFile,
@@ -534,6 +534,16 @@ def test_a_lockfile_stays_out_of_the_files_of_the_other_agents(repo):
     assert "dependency" in [a["id"] for a in plan["agents"]]
     assert run_checks("security")["findings"] == []
     assert run_checks("security", ["package-lock.json"])["findings"] == []
+
+
+def test_lockfiles_do_not_take_the_place_of_code(repo):
+    for name in ("a.py", "b/uv.lock", "c/uv.lock", "d.py"):
+        write(repo, name, "")
+    found = select_files(repo, limit=2)
+    assert (found.files, found.truncated) == (["a.py", "d.py"], False)
+    assert found.lockfiles == ["b/uv.lock", "c/uv.lock"]
+    write(repo, "e/uv.lock", "")
+    assert select_files(repo, limit=2).truncated
 
 
 def test_a_lockfile_over_the_limit_is_told(repo, monkeypatch):

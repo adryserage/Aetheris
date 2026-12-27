@@ -124,6 +124,10 @@ HOSTILE = {
     "compared to sql": ("sql < a && b" * 80 + " > `SELECT a FROM b ${c}`\n") * (SIZE // 986),
     "strings in a type of sql": ("sql<" + "'\\'&&' | " * 90 + "'a'>`SELECT a FROM b ${c}`\n")
     * (SIZE // 1068),
+    "a string that never closes in a type of sql": (
+        "<" * 70 + '"' + '\\"' * 300 + "\n" + ">``" * 70 + "\n"
+    )
+    * (SIZE // 885),
     "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
     "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {

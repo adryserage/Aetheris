@@ -60,8 +60,8 @@ Files are sorted with code files first, then dependency manifests, then other fi
 Limits and errors:
 
 - With the scope `diff`, the files of a submodule, of a repository inside the project or of a linked folder are left out: git reports the folder, not its files.
-- At most 500 files (`max_files`). Past that, `truncated` is `true`.
-- Files over 1 MiB, binary files, minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
+- At most 500 files (`max_files`), and as many lockfiles. Past that, `truncated` is `true`.
+- Files over 1 MiB (32 MiB for a lockfile), binary files, minified files and files excluded by `.gitignore` or by the default exclusions (such as `node_modules`, `.git`, `dist`, `build`, `vendor`) are skipped.
 - A path outside the project root is refused. So is a `root` that is not the top folder of a git worktree of the project, or of a repository inside the project.
 - In a file name that is not valid UTF-8, the unreadable bytes are shown as `?`.
 - An unknown `preset`, `scope` `paths` without `paths`, a revision git rejects or a directory that is not a git repository raises an error.

@@ -27,7 +27,7 @@ and a small change raises the last number of the version, a security fix the mid
 - Timestamps, UUIDs, git `index` lines and decimals are no longer taken for card numbers: a number needs the length, first digits and groups of a real card (#131).
 - Vulnerabilities are looked up for the versions installed according to the npm, pnpm, Yarn, Bun, uv, Poetry, PDM or Dart lockfile, indirect dependencies included, and for up to 10,000 packages instead of 500 (#131).
 - Function length, complexity and nesting ignore the braces and keywords inside strings, regular expressions, templates and comments (#131).
-- A review that only changes a lockfile runs the `dependency` agent and looks up its packages: a vulnerable indirect dependency got no finding and no error. `plan_review` lists the lockfiles in `lockfiles`, apart from the files the other agents read (#132).
+- A review that only changes a lockfile runs the `dependency` agent and looks up its packages: a vulnerable indirect dependency got no finding and no error. `plan_review` lists the lockfiles in `lockfiles`, apart from the files the other agents read, which no longer include `npm-shrinkwrap.json` (#132).
 - Every lockfile of a folder is read, not only the first one, and so are a `pubspec.lock` and a Python lockfile written with other quotes (#132).
 - When the vulnerability database leaves packages without an answer, or never ends one, the review says so (#132).
 - In JavaScript, a division after a condition, a block or a function no longer hides the code that follows from the metrics (#132).

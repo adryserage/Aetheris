@@ -123,8 +123,9 @@ _WORD_BEFORE_VALUE = re.compile(
     r"(?<![\w$.])(?:return|typeof|instanceof|case|in|of|delete|void|throw|new|await|yield)$"
 )
 _CONDITION = re.compile(r"(?<![\w$.])(?:if|while|with|for(?:\s+await)?)$")
-# Not after a `{`: the one of `${{a}}` opens a value.
-_BEFORE_BLOCK = re.compile(r"(?:^|[);}]|=>|(?<![\w$.])(?:else|do|try|finally))$")
+_BEFORE_PARAMETERS = re.compile(r"(?<![\w$.])(?:catch|switch)$")
+# Not after a `;` or any `)` or `}`: in the text of a page, `&nbsp;{a} (b) {c} / {d}` shows values.
+_BEFORE_BLOCK = re.compile(r"(?:=>|(?<![\w$.])(?:else|do|try|finally))$")
 
 
 def _code_end(content: str, position: int, comments: dict[int, int]) -> int:
@@ -168,8 +169,8 @@ def _is_value(content: str, end: int, start: int) -> bool:
     return bool(word)
 
 
-def _starts_regex(content: str, end: int, known: dict[int, bool]) -> bool:
-    """Whether a `/` after the code that ends there starts a regular expression.
+def _starts_regex(content: str, slash: int, end: int, known: dict[int, bool]) -> bool:
+    """Whether a `/`, after the code that ends at end, starts a regular expression.
 
     A division follows a value, `</a>` a `<`. known: the ends of a regular expression, after
     which a `/` divides, and of a condition or a block, after which it does not.
@@ -181,9 +182,11 @@ def _starts_regex(content: str, end: int, known: dict[int, bool]) -> bool:
         return not (before.isalnum() or before in ("_", "$", ")", "]"))
     if last == ">":
         return before == "="
+    if last == "/":  # `a / /b/`, but not the text `https://b`
+        return end != slash
     if last in "+-":  # `a++ / b` divides
         return before != last
-    return last in "(,=:[&|?{;*%~^/" or bool(
+    return last in "(,=:[&|?{;*%~^" or bool(
         _WORD_BEFORE_REGEX.search(content[max(0, end - 12) : end])
     )
 
@@ -197,10 +200,10 @@ def literals(content: str, language: str | None) -> list[Literal]:
     comments: dict[int, int] = {}  # end -> start
     # For each `${` being read: the text it interrupts, where that opened, the braces open in it.
     holes: list[tuple[re.Pattern[str], int, int]] = []
-    # For JavaScript: whether each open `(` is the one of a condition, or of the parameters of a
-    # function that is a value, and whether each open `{` is a block.
-    conditions: list[bool | None] = []
-    values: set[int] = set()  # where the parameters of such a function end: its body is no block
+    # For JavaScript: what the end of each open `(` means for a `/` or a `{` after it, and whether
+    # each open `{` is a block.
+    parentheses: list[str] = []
+    heads: set[int] = set()  # the ends of the parentheses a block follows
     blocks: list[bool] = []
     known: dict[int, bool] = {}  # see _starts_regex
     position = 0
@@ -222,7 +225,11 @@ def literals(content: str, language: str | None) -> list[Literal]:
         if sign in "/({":
             before = _code_end(content, start, comments)
         if sign == "/":
-            regex = _REGEX.match(content, start) if _starts_regex(content, before, known) else None
+            regex = (
+                _REGEX.match(content, start)
+                if _starts_regex(content, start, before, known)
+                else None
+            )
             if regex:
                 position = regex.end()
                 known[position] = False
@@ -231,27 +238,33 @@ def literals(content: str, language: str | None) -> list[Literal]:
             continue
         if sign == "(":
             function = _function_start(content, before, comments)
-            if function is not None and _is_value(
-                content, _code_end(content, function, comments), function
-            ):
-                conditions.append(None)
+            if function is not None:
+                is_value = _is_value(content, _code_end(content, function, comments), function)
+                kind = "" if is_value else "head"
+            elif _CONDITION.search(content, max(0, before - 12), before):
+                kind = "condition"
             else:
-                conditions.append(bool(_CONDITION.search(content, max(0, before - 12), before)))
+                kind = (
+                    "head" if _BEFORE_PARAMETERS.search(content, max(0, before - 7), before) else ""
+                )
+            parentheses.append(kind)
             continue
         if sign == ")":
-            kind = conditions.pop() if conditions else False
+            kind = parentheses.pop() if parentheses else ""
             if kind:
+                heads.add(position)
+            if kind == "condition":
                 known[position] = True
-            elif kind is None:
-                values.add(position)
             continue
         if sign in "{}":
             if sign == "{" or not holes or holes[-1][2]:
                 if sign == "{":
-                    block = before not in values and _BEFORE_BLOCK.search(
-                        content, max(0, before - 8), before
+                    blocks.append(
+                        not before
+                        or before in heads
+                        or known.get(before, False)
+                        or bool(_BEFORE_BLOCK.search(content, max(0, before - 8), before))
                     )
-                    blocks.append(bool(block))
                 elif blocks and blocks.pop():
                     known[position] = True
                 if holes:

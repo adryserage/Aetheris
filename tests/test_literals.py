@@ -104,7 +104,8 @@ def test_the_body_of_a_function_that_is_a_value_ends_no_statement(function):
         "async function g() {}",
         "export default function () {}",
         "if (a) b(); else function g() {}",
-        "a.function(b) {}",
+        "try {} catch (e) {}",
+        "switch (a) {}",
         "function /* a */ g() {}",
         "async /* a */ function /* b */ * // c\n g /* d */ () {}",
     ],
@@ -134,6 +135,21 @@ def test_a_function_on_the_line_of_a_return_is_its_value(gap):
 def test_the_text_of_a_page_hides_no_brace():
     found = measured("return <p>I'm at https://a.b {c.map((d) => {\n return 'd'; })}</p>;")
     assert (found.length, found.nesting) == (4, 2)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See https://a.b {c && <b>d</b>}",
+        "{a} {b} / {c && <b>d</b>}",
+        "{a}{b}/{c && <b>d</b>}",
+        "(a) {b} / {c && <b>d</b>}",
+        "&nbsp;{a} / {c && <b>d</b>}",
+    ],
+)
+def test_a_slash_in_the_text_of_a_page_hides_no_code(text):
+    code = f"return <p>{text}</p>; if (b) c();"
+    assert blank(code, "typescript") == code
 
 
 def test_code_inside_a_template_still_counts():

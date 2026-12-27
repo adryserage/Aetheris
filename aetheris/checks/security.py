@@ -128,7 +128,8 @@ _RAW_SQL = re.compile(
 )
 
 
-_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*+\"|'(?:[^'\\\n]|\\.)*+'|`(?:[^`\\]|\\.)*+`", re.S)
+# The closing quote is optional: a string that never closes must not be read again from each quote.
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*+\"?|'(?:[^'\\\n]|\\.)*+'?|`(?:[^`\\]|\\.)*+`?", re.S)
 _LOGIC = re.compile(r"&&|\|\|")
 
 
