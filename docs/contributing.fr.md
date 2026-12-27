@@ -9,7 +9,7 @@ Le guide complet est [CONTRIBUTING.fr.md](https://github.com/adryserage/aetheris
 - préparer un environnement de développement et lancer les tests ;
 - ouvrir une pull request vers la branche `main`, ce que seuls les collaborateurs peuvent faire, une fois le changement accepté dans une issue ou une discussion.
 
-Les versions d'avant la 4.0 étaient propriétaires, le temps de construire les bases. Aetheris a maintenant besoin de nouvelles fonctions : il est donc ouvert sous licence Apache 2.0, pour que les développeurs et tous ceux qui veulent aider puissent orienter son évolution et changer les choses pour les personnes qui l'utilisent.
+Les versions d'avant la 4.0 étaient propriétaires, le temps de construire les bases. Aetheris a maintenant besoin de nouvelles fonctions : il est donc ouvert sous licence Apache 2.0, pour que les développeurs et tous ceux qui veulent aider puissent orienter son évolution.
 
 Signalez les problèmes de sécurité en privé, comme l'explique la page [Sécurité](security.md).
 

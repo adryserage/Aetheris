@@ -50,7 +50,7 @@ A package that no lockfile holds is looked up as the manifest declares it, and s
 
 ## Which playbooks apply
 
-A playbook is a review method an agent can follow. `get_rules` lists the playbooks of an agent. `plan_review` goes further and says which ones fit the review in front of it.
+A playbook is a review method an agent can follow. `get_rules` lists the playbooks of an agent. `plan_review` says which ones fit the review in front of it.
 
 | Agent | Playbooks |
 | --- | --- |

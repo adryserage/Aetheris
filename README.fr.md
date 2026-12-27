@@ -23,7 +23,7 @@ Le [site](https://adryserage.github.io/Aetheris/fr/) déroule une vraie revue et
 
 Aetheris tourne en local avec [`uvx`](https://docs.astral.sh/uv/). Il n'y a aucun compte à créer.
 
-Le plus rapide l'ajoute à chaque client trouvé (Claude Code, Cursor, Claude Desktop) :
+La méthode la plus rapide l'ajoute à chaque client trouvé (Claude Code, Cursor, Claude Desktop) :
 
 ```bash
 uvx --from adryserage-aetheris aetheris install
@@ -89,7 +89,7 @@ Les bogues vont dans les [GitHub Issues](https://github.com/adryserage/aetheris/
 
 ## Versions
 
-Un petit changement augmente le dernier chiffre de la version (4.0.1), un correctif de sécurité celui du milieu (4.1.0) et un changement majeur le premier (5.0.0), en remettant à zéro ceux qui suivent. Une release ne contient que des changements importants : passez toujours à la dernière version, pas seulement au dernier chiffre. Chaque changement est listé dans [CHANGELOG.fr.md](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md), et chaque version a son étiquette et sa [release GitHub](https://github.com/adryserage/aetheris/releases).
+Un petit changement augmente le dernier chiffre de la version (4.0.1), un correctif de sécurité celui du milieu (4.1.0) et un changement majeur le premier (5.0.0), en remettant à zéro ceux qui suivent. Une release ne contient que des changements importants : passez toujours à la dernière version, même quand le premier chiffre ou celui du milieu change. Chaque changement est listé dans [CHANGELOG.fr.md](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md), et chaque version a son étiquette et sa [release GitHub](https://github.com/adryserage/aetheris/releases).
 
 Les releases sont rares : le mainteneur en publie une quand un changement compte pour beaucoup d'utilisateurs. D'ici là, les changements fusionnés attendent sous `[Unreleased]`. Pour lancer la branche `main` actuelle au lieu de la dernière release :
 

@@ -94,6 +94,6 @@ Les contrôles sont du code déterministe dans [`aetheris/checks/`](aetheris/che
 
 ## Licence
 
-Les versions d'avant la 4.0 étaient propriétaires, le temps de construire les bases. Aetheris a maintenant besoin de nouvelles fonctions : il est donc ouvert sous licence Apache 2.0, pour que les développeurs et tous ceux qui veulent aider puissent orienter son évolution et changer les choses pour les personnes qui l'utilisent.
+Les versions d'avant la 4.0 étaient propriétaires, le temps de construire les bases. Aetheris a maintenant besoin de nouvelles fonctions : il est donc ouvert sous licence Apache 2.0, pour que les développeurs et tous ceux qui veulent aider puissent orienter son évolution.
 
 En contribuant, vous acceptez que votre contribution soit sous [licence Apache 2.0](LICENSE), comme le dit la section 5 de la licence.
