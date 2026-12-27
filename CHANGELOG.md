@@ -9,6 +9,8 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-12-27
+
 ### ✨ Added
 
 - A vulnerable package is reported with the severity of its advisories instead of always `high`, its CVEs, their fixed versions, the first version that fixes them all, and a priority: fix now or plan. A malicious package is `critical` and to remove now (#140, #146).
@@ -1511,7 +1513,8 @@ and a small change raises the last number of the version, a security fix the mid
 - Generation of detailed Markdown reports
 - Flexible configuration through environment variables
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.0.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.1.0...HEAD
+[7.1.0]: https://github.com/adryserage/aetheris/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
 [6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
