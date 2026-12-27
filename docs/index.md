@@ -51,7 +51,7 @@ t:
     more: What each check reports
     list:
       - [secret_scan, security, "Provider keys, tokens and private keys, masked in the result"]
-      - [security_patterns, security, "SQL injection, XSS, eval, weak cryptography, weak randomness"]
+      - [security_patterns, security, "SQL and command injection, XSS, eval, weak cryptography, weak randomness"]
       - [hidden_git_repository, security, "A git repository disguised as an ordinary folder"]
       - [osv_lookup, dependency, "Known vulnerabilities, those used in attacks first"]
       - [manifest_parse, dependency, "Manifests that cannot be read"]
@@ -62,7 +62,7 @@ t:
       - [type_patterns, type_safety, "Any, unsafe casts, silenced errors"]
       - [performance_patterns, performance, "Queries in loops, blocking calls in async code"]
       - [orphan_endpoints, api_contract, "Routes without a caller, calls without a route"]
-      - [api_patterns, api_contract, "Verbs in URLs"]
+      - [api_patterns, api_contract, "Request values used unchecked, verbs in URLs"]
       - [pii_patterns, data_privacy, "Card numbers, emails and personal data in logs"]
   privacy:
     title: Aetheris sends your code nowhere

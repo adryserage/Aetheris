@@ -15,6 +15,9 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Une dépendance qui a une vulnérabilité déjà utilisée dans des attaques, d'après le catalogue KEV de la CISA, est `critical` et passe avant tous les autres résultats (nouvelle règle DEP-013) (#147).
 - Les vulnérabilités de même gravité sont triées par score EPSS, la probabilité d'exploitation dans les 30 prochains jours, et celles sous 10 % passent après les résultats sur votre code. Un résultat a un nouveau champ facultatif, `epss` (#148).
 - Les réponses d'OSV, de la CISA et de FIRST sont gardées 24 heures dans votre dossier de cache, et servent encore sans réseau, avec leur âge. `AETHERIS_CACHE_DIR` change le dossier ou coupe le cache. Le mode hébergé n'écrit jamais sur le disque (#139).
+- L'agent `security` signale les commandes shell construites avec des variables (`command_injection`, SEC-002), et le code lancé par `exec` en Python ou `new Function` en JavaScript (`dynamic_eval`, SEC-004) (#145).
+- L'agent `api_contract` signale une route qui passe une valeur reçue telle quelle à une base de données, à un shell ou à un fichier (`unvalidated_input`, API-013) (#145).
+- Le préréglage `ai-generated-code` lance les agents qui trouvent les failles courantes du code écrit par des assistants IA (#145).
 
 ### 🔄 Changements
 

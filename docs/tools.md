@@ -34,7 +34,7 @@ No arguments. Returns:
 - `agents`: for each agent, `id`, `name`, `summary`, `rule_count`, `checks` (names) and `playbook_count`.
 - `presets`: for each preset, a `description` and its `agents`.
 
-The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety` and `api-review`.
+The presets are `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review` and `ai-generated-code`.
 
 ## plan_review
 

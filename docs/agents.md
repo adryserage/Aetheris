@@ -24,7 +24,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | Agent and check | Finding names (rule) |
 | --- | --- |
 | `security` / `secret_scan` | Provider keys and tokens, private key headers and similar secrets (SEC-005). Values are masked in the evidence. High confidence matches are `critical`, the others `medium`, in every file, tests and docs included. Documented sample values, such as AWS keys ending in `EXAMPLE`, are not reported |
-| `security` / `security_patterns` | `sql_injection` (SEC-001, not reported for a Python f-string that only inserts module constants, nor for a JavaScript or TypeScript template tagged `sql`, which sends its values as parameters, unless it inserts one with `sql.raw` or `sql.unsafe`), `xss` (SEC-003, JavaScript and TypeScript only), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
+| `security` / `security_patterns` | `sql_injection` (SEC-001, not reported for a Python f-string that only inserts module constants, nor for a JavaScript or TypeScript template tagged `sql`, which sends its values as parameters, unless it inserts one with `sql.raw` or `sql.unsafe`), `xss` (SEC-003, JavaScript and TypeScript only), `command_injection` (SEC-002, Python, JavaScript and TypeScript: a shell command built from variables; not a constant one, a list of arguments without a shell, nor a value passed to `shlex.quote`), `dynamic_eval` (SEC-004: `eval`, and also `exec` in Python and `new Function` in JavaScript when the code is not a constant), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
 | `security` / `hidden_git_repository` | A folder not named `.git` but laid out like one (SEC-029). git run inside it obeys its config. `critical` when it has an active hook or any setting not known to be harmless, `medium` otherwise. Looks at every folder of the project, including those `.gitignore` excludes, whatever `paths` says, and never runs git. In hosted mode, it only sees the files sent |
 | `architecture` / `circular_imports` | `circular_imports` (ARC-001) for Python, JavaScript and TypeScript |
 | `code_quality` / `metric_thresholds` | `complexity` (CQ-004, above 15), `nesting` (CQ-005, above 4), `function_length` (CQ-006, above 80 lines) |
@@ -34,13 +34,15 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
-| `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
+| `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
 | `api_contract` / `orphan_endpoints` | `orphan_endpoint` and `orphan_call` (API-002): a route no inspected file calls, or a call matching no route |
 | `data_privacy` / `pii_patterns` | `ssn`, `email_literal` and `credit_card` (PRIV-002), `pii_logging` (PRIV-001), `insecure_storage` (PRIV-005), `tracking_without_consent_check` (PRIV-007), `data_retention` (PRIV-008) |
 
 In a test file (a `tests/`, `test/`, `__tests__/`, `fixtures/` or `testdata/` directory, `conftest.py`, or names such as `test_*.py`, `*_test.go`, `*_spec.rb`, `*.spec.ts`, `UserTest.java`), the findings of `security_patterns`, `type_patterns`, `performance_patterns` and `api_patterns` drop to `info` and end with `(test file)`, because fixtures hold unsafe code on purpose. Secrets and personal data keep their severity there: committed in a test, they still leak.
 
 The checks that read code line by line skip lines over 2,000 characters, and all of them except `secret_scan` skip comment lines. `security_patterns`, `type_patterns` and `pii_patterns` report each pattern at most 20 times per file. The `credit_card` search has none of these limits. The metrics ignore what is inside strings, regular expressions, templates and comments, except the code of a `${}`. They leave out functions with over 10,000 characters of parameters. A Python file nested too deep for Python to parse, or that imports a dotted name of more than 200 parts, gets the metrics of any other language, and is left out of the import graph.
+
+`unvalidated_input` only reports the obvious cases. It says nothing when the handler tests, converts or validates its input (zod, class-validator, a JSON schema, a FastAPI model), when the handler is not written in the route itself (JavaScript), or when the value comes from another file: your assistant judges those. In the same way, `command_injection` leaves out a command that arrives as a parameter.
 
 Some checks only see the files you pass. `circular_imports` and `orphan_endpoints` need the files that import each other or call each other, so run them on a directory or the whole repository, not on one file.
 
@@ -86,6 +88,7 @@ A preset is a named set of agents. Pass its name as `preset` to `plan_review`.
 | `compliance-gdpr`, `compliance-hipaa`, `compliance-pci` | `data_privacy`, `qa_synthesis` |
 | `type-safety` | `type_safety`, `code_quality`, `qa_synthesis` |
 | `api-review` | `api_contract`, `security`, `qa_synthesis` |
+| `ai-generated-code` | `security`, `api_contract`, `dependency`, `qa_synthesis` |
 
 ## Languages
 

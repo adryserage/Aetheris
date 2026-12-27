@@ -15,6 +15,9 @@ and a small change raises the last number of the version, a security fix the mid
 - A dependency with a vulnerability already used in attacks, according to the CISA KEV catalog, is `critical` and comes before every other finding (new rule DEP-013) (#147).
 - Vulnerabilities of the same severity are ordered by EPSS score, the probability of exploitation in the next 30 days, and those under 10% come after the findings about your code. A finding has a new optional field, `epss` (#148).
 - The answers of OSV, CISA and FIRST are cached for 24 hours in your cache folder, and still used without a network, with their age. `AETHERIS_CACHE_DIR` changes the folder or turns the cache off. Hosted mode never writes to disk (#139).
+- The `security` agent reports shell commands built from variables (`command_injection`, SEC-002), and code run by `exec` in Python or `new Function` in JavaScript (`dynamic_eval`, SEC-004) (#145).
+- The `api_contract` agent reports a route that passes a request value straight to a database, a shell or a file (`unvalidated_input`, API-013) (#145).
+- The `ai-generated-code` preset runs the agents that find the usual flaws of code written by AI assistants (#145).
 
 ### 🔄 Changed
 

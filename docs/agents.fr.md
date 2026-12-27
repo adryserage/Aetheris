@@ -24,7 +24,7 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | Agent et contrôle | Noms des résultats (règle) |
 | --- | --- |
 | `security` / `secret_scan` | Clés et jetons de fournisseurs, en-têtes de clé privée et secrets semblables (SEC-005). Les valeurs sont masquées. Les correspondances sûres sont `critical`, les autres `medium`, dans tous les fichiers, tests et doc compris. Les valeurs d'exemple documentées, comme les clés AWS qui finissent par `EXAMPLE`, ne sont pas signalées |
-| `security` / `security_patterns` | `sql_injection` (SEC-001, pas signalé pour une f-string Python qui n'insère que des constantes de module, ni pour un gabarit JavaScript ou TypeScript étiqueté `sql`, qui envoie ses valeurs en paramètres, sauf s'il en insère une avec `sql.raw` ou `sql.unsafe`), `xss` (SEC-003, JavaScript et TypeScript seulement), `dynamic_eval` (SEC-004), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
+| `security` / `security_patterns` | `sql_injection` (SEC-001, pas signalé pour une f-string Python qui n'insère que des constantes de module, ni pour un gabarit JavaScript ou TypeScript étiqueté `sql`, qui envoie ses valeurs en paramètres, sauf s'il en insère une avec `sql.raw` ou `sql.unsafe`), `xss` (SEC-003, JavaScript et TypeScript seulement), `command_injection` (SEC-002, Python, JavaScript et TypeScript : une commande shell construite avec des variables ; pas une commande constante, ni une liste d'arguments sans shell, ni une valeur passée à `shlex.quote`), `dynamic_eval` (SEC-004 : `eval`, et aussi `exec` en Python et `new Function` en JavaScript quand le code n'est pas une constante), `weak_crypto` (SEC-006), `insecure_random` (SEC-008) |
 | `security` / `hidden_git_repository` | Un dossier qui ne s'appelle pas `.git` mais qui en a la forme (SEC-029). git lancé dedans obéit à sa configuration. `critical` quand il a un hook actif ou un réglage qui n'est pas connu comme sans danger, `medium` sinon. Regarde tous les dossiers du projet, même ceux que `.gitignore` exclut, quel que soit `paths`, et ne lance jamais git. En mode hébergé, il ne voit que les fichiers envoyés |
 | `architecture` / `circular_imports` | `circular_imports` (ARC-001) pour Python, JavaScript et TypeScript |
 | `code_quality` / `metric_thresholds` | `complexity` (CQ-004, au-dessus de 15), `nesting` (CQ-005, au-dessus de 4), `function_length` (CQ-006, au-dessus de 80 lignes) |
@@ -34,13 +34,15 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
-| `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
+| `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript et TypeScript : une route qui passe le corps, la requête ou les paramètres reçus tels quels à une base de données, à un shell ou au système de fichiers) |
 | `api_contract` / `orphan_endpoints` | `orphan_endpoint` et `orphan_call` (API-002) : une route qu'aucun fichier contrôlé n'appelle, ou un appel qui ne correspond à aucune route |
 | `data_privacy` / `pii_patterns` | `ssn`, `email_literal` et `credit_card` (PRIV-002), `pii_logging` (PRIV-001), `insecure_storage` (PRIV-005), `tracking_without_consent_check` (PRIV-007), `data_retention` (PRIV-008) |
 
 Dans un fichier de test (un dossier `tests/`, `test/`, `__tests__/`, `fixtures/` ou `testdata/`, `conftest.py`, ou un nom comme `test_*.py`, `*_test.go`, `*_spec.rb`, `*.spec.ts`, `UserTest.java`), les résultats de `security_patterns`, `type_patterns`, `performance_patterns` et `api_patterns` passent en `info` et finissent par `(test file)`, car les données de test contiennent exprès du code dangereux. Les secrets et les données personnelles y gardent leur gravité : commités dans un test, ils fuient quand même.
 
 Les contrôles qui lisent le code ligne par ligne ignorent les lignes de plus de 2 000 caractères, et tous sauf `secret_scan` ignorent les lignes de commentaire. `security_patterns`, `type_patterns` et `pii_patterns` signalent chaque motif 20 fois au plus par fichier. La recherche `credit_card` n'a aucune de ces limites. Les métriques ignorent le contenu des chaînes, des expressions régulières, des gabarits et des commentaires, sauf le code d'un `${}`. Elles laissent de côté les fonctions dont les paramètres dépassent 10 000 caractères. Un fichier Python trop imbriqué pour que Python l'analyse, ou qui importe un nom à points de plus de 200 parties, reçoit les métriques des autres langages et n'entre pas dans le graphe d'imports.
+
+`unvalidated_input` ne signale que les cas évidents. Il ne dit rien quand la route teste, convertit ou valide ce qu'elle reçoit (zod, class-validator, un schéma JSON, un modèle FastAPI), quand la fonction n'est pas écrite dans la route elle-même (JavaScript), ou quand la valeur vient d'un autre fichier : votre assistant juge ces cas. De même, `command_injection` laisse de côté une commande reçue en paramètre.
 
 Certains contrôles ne voient que les fichiers que vous donnez. `circular_imports` et `orphan_endpoints` ont besoin des fichiers qui s'importent ou s'appellent entre eux : lancez-les sur un dossier ou sur le dépôt entier, pas sur un seul fichier.
 
@@ -86,6 +88,7 @@ Un préréglage est un ensemble d'agents qui a un nom. Donnez ce nom à `plan_re
 | `compliance-gdpr`, `compliance-hipaa`, `compliance-pci` | `data_privacy`, `qa_synthesis` |
 | `type-safety` | `type_safety`, `code_quality`, `qa_synthesis` |
 | `api-review` | `api_contract`, `security`, `qa_synthesis` |
+| `ai-generated-code` | `security`, `api_contract`, `dependency`, `qa_synthesis` |
 
 ## Langages
 
