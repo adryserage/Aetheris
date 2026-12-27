@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from aetheris.domain import SEVERITY_PENALTY, Finding, severity_rank
+from aetheris.domain import SEVERITY_PENALTY, Finding, finding_order, severity_rank
 
 TOP_FINDINGS = 20
 
@@ -21,10 +21,7 @@ def synthesize(findings: list[Finding]) -> dict[str, object]:
         kept = best.get(key)
         if kept is None or severity_rank(finding.severity) < severity_rank(kept.severity):
             best[key] = finding
-    unique = sorted(
-        best.values(),
-        key=lambda f: (severity_rank(f.severity), f.file or "", f.line or 0, f.message),
-    )
+    unique = sorted(best.values(), key=lambda f: (finding_order(f), f.message))
     by_severity = Counter(f.severity for f in unique)
     by_agent = Counter(f.agent for f in unique)
     score = max(0, 100 - sum(SEVERITY_PENALTY[f.severity] for f in unique))

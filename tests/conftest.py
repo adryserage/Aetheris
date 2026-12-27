@@ -2,6 +2,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import requests
 from hypothesis import settings
 
 from aetheris import registry
@@ -26,6 +27,19 @@ def write(root: Path, rel: str, content: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """No test reaches the network, nor the cache of the person who runs it. Returns the cache."""
+
+    def refuse(*args, **kwargs):
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(requests.Session, "request", refuse)
+    folder = tmp_path / "cache"
+    monkeypatch.setenv("AETHERIS_CACHE_DIR", str(folder))
+    return folder
 
 
 @pytest.fixture

@@ -2,10 +2,10 @@
 
 # Dependencies rules
 
-Checks declared third-party packages for known vulnerabilities through OSV and reviews how dependencies are pinned and sourced.
+Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, and reviews how dependencies are pinned and sourced.
 
 - Agent id: `dependency`
-- Rules: 12 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
+- Rules: 13 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
 - Deterministic checks: `manifest_parse`, `osv_lookup`
 
 ## DEP-001: Dependency with a known vulnerability
@@ -14,7 +14,7 @@ Checks declared third-party packages for known vulnerabilities through OSV and r
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Lower it to low only when the vulnerable function is clearly unused, and say why.
+Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Lower it to low only when the vulnerable function is clearly unused, and say why. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
 
 ## DEP-002: Vulnerable version with no fix available
 
@@ -98,3 +98,11 @@ When the OSV lookup returns an error, or a manifest belongs to an ecosystem the 
 - References: CWE-829, OWASP A08:2021, OWASP A08:2025
 
 Look for CI steps that use a third-party action by branch (`uses: owner/action@main`), container base images on `latest` or with no tag (`FROM image:latest`), and `pull_request_target` workflows that check out and run code from the pull request. Actions pinned to a commit SHA and images pinned to a digest or an exact version are not violations.
+
+## DEP-013: Dependency with a vulnerability used in attacks
+
+- Severity: critical
+- Languages: all
+- References: CWE-1395, OWASP A06:2021, OWASP A03:2025
+
+Report each package version affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.

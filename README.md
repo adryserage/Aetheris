@@ -15,7 +15,7 @@ Ask Claude Code, Cursor or any MCP client to review a change, and it can call Ae
 
 Your assistant chooses which tools to call, reads your code and writes the review. Aetheris never calls a language model.
 
-![Your assistant calls Aetheris over MCP; Aetheris reads your project, and its only network call goes to OSV](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.en.svg)
+![Your assistant calls Aetheris over MCP; Aetheris reads your project, and it only calls the network to look up vulnerabilities](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.en.svg)
 
 The [website](https://adryserage.github.io/Aetheris/) walks through a real review and holds the full documentation. The [architecture page](https://adryserage.github.io/Aetheris/architecture/) shows how the package is built.
 
@@ -73,15 +73,15 @@ Aetheris exposes six tools. Together they form the review flow your assistant fo
 | `list_agents` | The 10 agents (security, architecture, code quality, metrics, dependency, QA synthesis, type safety, performance, API contract, data privacy) and the preset agent sets, such as a security audit |
 | `plan_review` | The files to review in priority order (your git diff, given paths, or the whole repository), the languages found, and the agents to run, each with its reason |
 | `get_rules` | One agent's review rules, optionally for one language, and the schema of a finding |
-| `run_checks` | Findings from one agent's checks: secrets, hidden git repositories, known vulnerabilities (OSV), metrics, circular imports, and security, typing, performance, API or personal data patterns |
+| `run_checks` | Findings from one agent's checks: secrets, hidden git repositories, known vulnerabilities (OSV, ranked with CISA KEV and EPSS), metrics, circular imports, and security, typing, performance, API or personal data patterns |
 | `get_playbook` | A review method to follow, such as a differential review of a diff or a false-positive check, adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills). `plan_review` and `get_rules` say which ones apply |
 | `synthesize_report` | One report from all findings: duplicates merged, sorted by severity, counted, and scored from 0 to 100 |
 
-The 10 agents hold 153 rules, stored as YAML files in [`aetheris/rules/`](https://github.com/adryserage/aetheris/tree/main/aetheris/rules).
+The 10 agents hold 154 rules, stored as YAML files in [`aetheris/rules/`](https://github.com/adryserage/aetheris/tree/main/aetheris/rules).
 
 ## What leaves your machine
 
-In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network call is the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`), which sends package names and versions to the OSV API. Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
+In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`). It sends package names and versions to the OSV API and CVE ids to the EPSS API, and downloads the CISA KEV catalog. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
 
 ## Contributing
 

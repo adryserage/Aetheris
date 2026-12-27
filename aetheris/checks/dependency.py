@@ -1,4 +1,4 @@
-"""Manifest and lockfile parsing, and the OSV lookup (the only network call a check makes)."""
+"""Manifest and lockfile parsing, and the OSV lookup (the only check that uses the network)."""
 
 import functools
 import json
@@ -11,7 +11,9 @@ from typing import Any
 import requests
 import yaml
 
+from aetheris.cache import Cache, lookup
 from aetheris.checks.base import CheckContext, make_finding, unix_newlines
+from aetheris.checks.vulnerabilities import Package, package_name, rank_packages
 from aetheris.domain import Finding
 
 OSV_URL = "https://api.osv.dev/v1/querybatch"
@@ -26,7 +28,7 @@ _PY_PIN_QUOTED = re.compile(
     r"""["']([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]"']*\])?\s*==\s*([0-9][\w.+\-]*)["']"""
 )
 
-Package = tuple[str, str, str]  # (ecosystem, name, version)
+_Ids = dict[Package, list[str]]
 
 
 def _clean(version: object, operators: str = "^~=v ") -> str | None:
@@ -201,9 +203,8 @@ _Versions = dict[str, set[str]]  # of each package a lockfile holds
 
 
 def _key(package: Package) -> str:
-    """The name, written one way: PyPI takes `Foo_Bar` and `foo-bar` for the same package."""
     ecosystem, name, _ = package
-    return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "PyPI" else name
+    return package_name(ecosystem, name)
 
 
 def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
@@ -280,17 +281,13 @@ def query_osv(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list[str]]:
-    """The ids OSV has for each package. What could not be asked goes to the errors."""
-    found: dict[Package, list[str]] = defaultdict(list)
+def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, str]:
+    """(ids of each package, those of an answer that was cut, why the others have none)."""
+    found: _Ids = defaultdict(list)
     pages: Counter[Package] = Counter()
     pending = [(package, "") for package in packages]
-
-    def not_checked(reason: str) -> None:
-        left = len({package for package, _ in pending})
-        ctx.errors.append(f"osv_lookup: {reason}; {left} of {len(packages)} packages not checked")
-
-    while pending:
+    problem = ""
+    while pending and not problem:
         batch = pending[:BATCH_SIZE]
         queries = [
             {"package": {"name": name, "ecosystem": eco}, "version": version}
@@ -300,11 +297,12 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
         try:
             results = query_osv({"queries": queries}).get("results", [])
         except (requests.RequestException, ValueError) as exc:
-            not_checked(f"OSV unreachable ({type(exc).__name__})")
+            problem = f"osv_lookup: OSV unreachable ({type(exc).__name__})"
             break
-        if len(results) > len(batch):  # which result answers which query is not known
-            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
-            break
+        if len(results) != len(batch):
+            problem = f"osv_lookup: OSV answered {len(results)} of {len(batch)} queries"
+            if len(results) > len(batch):  # which result answers which query is not known
+                break
         del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
             result = result or {}
@@ -313,14 +311,33 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
                 pages[package] += 1
                 if pages[package] < MAX_PAGES:
                     pending.append((package, token))
-        if len(results) < len(batch):
-            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
-            break
-    if cut := sum(count >= MAX_PAGES for count in pages.values()):
-        ctx.errors.append(
-            f"osv_lookup: the answer for {cut} of {len(packages)} packages has over {MAX_PAGES} "
-            "pages, the rest was not read"
+    endless = {package for package, count in pages.items() if count >= MAX_PAGES}
+    if endless:
+        errors.append(
+            f"osv_lookup: the answer for {len(endless)} of {len(packages)} packages has over "
+            f"{MAX_PAGES} pages, the rest was not read"
         )
+    cut = endless | {package for package, _ in pending}
+    whole = {package: ids for package, ids in found.items() if package not in cut}
+    return whole, {package: found[package] for package in cut if package in found}, problem
+
+
+def _known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
+    """The ids OSV has for each package. What could not be asked goes to the errors."""
+    by_key = {f"{eco}/{name}@{version}": (eco, name, version) for eco, name, version in packages}
+    partial: _Ids = {}
+
+    def fetch(keys: list[str]) -> tuple[dict[str, Any], str]:
+        whole, cut, problem = _ask_osv([by_key[key] for key in keys], errors)
+        partial.update(cut)
+        return {key: whole[by_key[key]] for key in keys if by_key[key] in whole}, problem
+
+    known = lookup(
+        cache, "osv", list(by_key), fetch, "{left} of {total} packages not checked", errors
+    )
+    found = {by_key[key]: ids for key, ids in known.items() if isinstance(ids, list)}
+    for package, ids in partial.items():
+        found[package] = [*found.get(package, []), *ids]
     return found
 
 
@@ -339,20 +356,17 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
             f"osv_lookup: {len(packages)} packages, only the first {MAX_PACKAGES} were looked up"
         )
         del packages[MAX_PACKAGES:]
-    found_ids = _known_ids(ctx, packages)
-    findings: list[Finding] = []
-    for rel, package in entries:
-        _, name, version = package
-        if ids := found_ids.get(package):
-            shown = ", ".join(ids[:5]) + (f" (+{len(ids) - 5} more)" if len(ids) > 5 else "")
-            findings.append(
-                make_finding(
-                    "osv_lookup",
-                    "dependency",
-                    "high",
-                    f"{name}@{version} has known vulnerabilities: {shown}; "
-                    "see https://osv.dev/vulnerability/<id> for severity and the fixed version",
-                    rel,
-                )
-            )
-    return findings
+    cache = Cache.for_project(ctx.root)
+    risks = rank_packages(_known_ids(packages, cache, ctx.errors), cache, ctx.errors)
+    return [
+        make_finding(
+            "known_exploited" if risk.exploited else "osv_lookup",
+            "dependency",
+            risk.severity,
+            risk.message,
+            rel,
+            epss=risk.epss,
+        )
+        for rel, package in entries
+        if (risk := risks.get(package))
+    ]

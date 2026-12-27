@@ -10,7 +10,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 12 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | none | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -31,7 +31,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocks of 5 lines or more repeated within one file |
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev) |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
@@ -47,6 +47,15 @@ Some checks only see the files you pass. `circular_imports` and `orphan_endpoint
 `osv_lookup` needs network access. It reads `package.json`, `pubspec.yaml`, `requirements.txt` and `pyproject.toml`, every lockfile you review, and those of the closest folder that has one, from the folder of the manifest up: `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` or `pdm.lock`, up to 32 MiB. Every package of the lockfile is looked up in its installed version, indirect dependencies included, and the finding names the lockfile. In hosted mode, send the lockfile with the manifest. Lockfiles are read since version 7.0.0: earlier versions only look up what the manifest declares.
 
 A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
+
+Each vulnerable package gives one finding. Its severity is the highest of its advisories, and `high` when none gives one or when one could not be read. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
+
+| Priority | When |
+| --- | --- |
+| Fix now | In the CISA KEV catalog, or an [EPSS](https://www.first.org/epss/) score of 10% or more |
+| Plan | Any other known vulnerability. It is not a reason to ignore it |
+
+EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Findings of the same severity are ordered by EPSS score. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
 
 ## Which playbooks apply
 

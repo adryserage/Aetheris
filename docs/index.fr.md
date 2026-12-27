@@ -1,16 +1,16 @@
 ---
 template: home.html
 title: Règles et contrôles de revue de code pour votre assistant IA
-description: Aetheris est un serveur MCP qui donne à Claude Code, Cursor et tout client MCP 153 règles de revue de code et 14 contrôles sans IA. Sans clé d'API.
+description: Aetheris est un serveur MCP qui donne à Claude Code, Cursor et tout client MCP 154 règles de revue de code et 14 contrôles sans IA. Sans clé d'API.
 hide: [navigation, toc]
 t:
   hero:
     title: Votre IA relit le code. Aetheris lui donne les règles.
-    lead: Un serveur MCP pour Claude Code, Cursor et tout client MCP. Il réunit 153 règles de revue et 14 contrôles sans IA, gratuitement et sans clé d'API.
+    lead: Un serveur MCP pour Claude Code, Cursor et tout client MCP. Il réunit 154 règles de revue et 14 contrôles sans IA, gratuitement et sans clé d'API.
     docs: Lire la documentation
     copy: Copier
     copied: Copié
-    ring: Un anneau de 153 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
+    ring: Un anneau de 154 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
   plan:
     title: Tout part de ce que vous avez changé
     text: "Vous demandez une revue. Votre assistant appelle `plan_review`, qui lit le diff git et choisit les agents utiles, chacun avec sa raison. Ici, il en choisit neuf sur dix : aucune route n'a changé, donc l'agent des contrats d'API reste à l'écart."
@@ -31,7 +31,7 @@ t:
     text: "`synthesize_report` fusionne les doublons, trie par gravité et note le changement. Un constat critique coûte 15 points, deux élevés 16, un moyen 3, ce qui laisse ce changement à 66."
     outro: C'est une vraie exécution sur un petit fichier, avec le paquet que vous installez. Les constats que votre assistant ajoute en lisant le code comptent de la même façon.
   agents:
-    title: Dix agents, 153 règles
+    title: Dix agents, 154 règles
     text: Chaque barre est une règle. Plus elle est haute, plus l'écart est grave. Survolez-en une pour la lire, ouvrez-la pour le texte complet (en anglais).
     count: règles
     names:
@@ -53,7 +53,7 @@ t:
       - [secret_scan, security, "Clés de fournisseurs, jetons et clés privées, masqués dans le résultat"]
       - [security_patterns, security, "Injection SQL, XSS, eval, cryptographie et aléa faibles"]
       - [hidden_git_repository, security, "Un dépôt git déguisé en dossier ordinaire"]
-      - [osv_lookup, dependency, "Vulnérabilités connues, d'après la base OSV"]
+      - [osv_lookup, dependency, "Vulnérabilités connues, celles des attaques en premier"]
       - [manifest_parse, dependency, "Manifestes illisibles"]
       - [circular_imports, architecture, "Fichiers Python, JavaScript et TypeScript qui s'importent en boucle"]
       - [metric_thresholds, code_quality, "Fonctions trop longues, trop imbriquées ou trop complexes"]
@@ -66,10 +66,10 @@ t:
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part
-    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et ne fait qu'un seul type d'appel réseau, pour interroger la base publique OSV sur vos paquets. Voici tout ce qu'il envoie :"
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour chercher vos paquets dans des bases publiques de vulnérabilités : OSV, puis CISA KEV et EPSS pour classer ce qu'il trouve. Il envoie les identifiants des vulnérabilités trouvées, et ceci pour chaque paquet :"
     inside: Votre machine
     items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
-    outside: Base OSV
+    outside: Bases publiques
     note: Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
     more: Sécurité et confidentialité en détail
   playbooks:
@@ -105,7 +105,7 @@ t:
   footer: Logiciel libre sous licence Apache 2.0
 ---
 
-La documentation est en anglais et en français. Les 153 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
+La documentation est en anglais et en français. Les 154 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
 
 | Page | Contenu |
 | --- | --- |

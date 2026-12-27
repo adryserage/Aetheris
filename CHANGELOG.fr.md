@@ -9,6 +9,18 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- Un paquet vulnérable est signalé avec la gravité de ses avis au lieu de toujours `high`, ses CVE, leurs versions corrigées, la première version qui les corrige toutes, et une priorité : corriger maintenant (`fix now`) ou planifier (`plan`) (#140, #146).
+- Une dépendance qui a une vulnérabilité déjà utilisée dans des attaques, d'après le catalogue KEV de la CISA, est `critical` et passe avant tous les autres résultats (nouvelle règle DEP-013) (#147).
+- Les résultats de même gravité sont triés par score EPSS, la probabilité d'exploitation dans les 30 prochains jours. Un résultat a un nouveau champ facultatif, `epss` (#148).
+- Les réponses d'OSV, de la CISA et de FIRST sont gardées 24 heures dans votre dossier de cache, et servent encore sans réseau, avec leur âge. `AETHERIS_CACHE_DIR` change le dossier ou coupe le cache. Le mode hébergé n'écrit jamais sur le disque (#139).
+
+### 🔄 Changements
+
+- L'agent `dependency` appelle deux services de plus, la CISA et FIRST. FIRST reçoit les identifiants CVE de vos paquets vulnérables, la CISA ne reçoit rien sur votre projet (#147, #148).
+- Une vulnérabilité qu'OSV liste sous plusieurs identifiants compte une fois : `django@3.2.0` en a 44, pas 72 (#146).
+
 ## [7.0.0] - 2026-12-27
 
 ### 🐛 Corrections

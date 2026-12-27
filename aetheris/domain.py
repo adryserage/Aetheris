@@ -31,6 +31,9 @@ SEVERITY_PENALTY: dict[Severity, int] = {
 }
 
 
+EXPLOITED_RULE = "DEP-013"  # a dependency with a vulnerability already used in attacks
+
+
 def severity_rank(severity: Severity) -> int:
     """Lower is more severe."""
     return SEVERITIES.index(severity)
@@ -80,3 +83,18 @@ class Finding(BaseModel):
     message: str
     evidence: str | None = None
     source: Literal["check", "assistant"] = "check"
+    epss: float | None = None  # probability, 0 to 1, of exploitation in the next 30 days
+
+
+def finding_order(finding: Finding) -> tuple[bool, int, float, str, int]:
+    """What to fix first: a vulnerability used in attacks, then the severity, then the EPSS score.
+
+    A finding without a score comes after those that have one: unknown is not 0.
+    """
+    return (
+        finding.rule_id != EXPLOITED_RULE,
+        severity_rank(finding.severity),
+        -finding.epss if finding.epss is not None else 1,
+        finding.file or "",
+        finding.line or 0,
+    )

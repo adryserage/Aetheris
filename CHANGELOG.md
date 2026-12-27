@@ -9,6 +9,18 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- A vulnerable package is reported with the severity of its advisories instead of always `high`, its CVEs, their fixed versions, the first version that fixes them all, and a priority: fix now or plan (#140, #146).
+- A dependency with a vulnerability already used in attacks, according to the CISA KEV catalog, is `critical` and comes before every other finding (new rule DEP-013) (#147).
+- Findings of the same severity are ordered by EPSS score, the probability of exploitation in the next 30 days. A finding has a new optional field, `epss` (#148).
+- The answers of OSV, CISA and FIRST are cached for 24 hours in your cache folder, and still used without a network, with their age. `AETHERIS_CACHE_DIR` changes the folder or turns the cache off. Hosted mode never writes to disk (#139).
+
+### 🔄 Changed
+
+- The `dependency` agent calls two more services, CISA and FIRST. FIRST gets the CVE ids of your vulnerable packages, CISA gets nothing about your project (#147, #148).
+- A vulnerability that OSV lists under several ids counts once: `django@3.2.0` has 44, not 72 (#146).
+
 ## [7.0.0] - 2026-12-27
 
 ### 🐛 Fixed

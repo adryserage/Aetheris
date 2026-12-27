@@ -93,11 +93,12 @@ Rend `id`, `task`, `agents`, `steps` et `attribution` (`title`, `author`, `sourc
 
 Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`, `errors` et `truncated`. Pour `qa_synthesis`, qui n'a aucun contrôle, il rend aussi une `note`.
 
-- `findings` est trié par gravité, puis fichier, puis ligne, et limité à 200. `finding_count` donne le nombre total.
+- `findings` commence par les vulnérabilités utilisées dans des attaques (DEP-013), puis est trié par gravité, score EPSS, fichier et ligne, et limité à 200. Un résultat sans score vient après ceux de même gravité qui en ont un. `finding_count` donne le nombre total.
 - `checked_files` compte les fichiers choisis. `hidden_git_repository` regarde aussi les dossiers hors de ce choix (voir [Agents](agents.md#ce-que-signale-chaque-controle)).
 - `truncated` vaut `true` quand plus de 500 fichiers étaient concernés ou que les résultats ont été limités.
-- Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi que le service OSV ne répond pas, ou qu'il y a plus de paquets qu'il n'en cherche.
-- `dependency` envoie des noms de paquets, des écosystèmes et des versions à l'API d'OSV. Il cherche chaque paquet une seule fois, 10 000 au plus, par requêtes de 1 000 avec un délai de 15 secondes chacune. Voir [Sécurité](security.md).
+- Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi qu'un service ne répond pas, avec ce qui manque ou l'âge des données utilisées à la place, ou qu'il y a plus de paquets qu'il n'en cherche.
+- `dependency` cherche chaque paquet une seule fois dans OSV, 10 000 au plus, par requêtes de 1 000. Il lit ensuite chaque avis trouvé, 1 000 au plus par lancement et 16 à la fois, le catalogue KEV de la CISA et les scores EPSS. Chaque requête a un délai de 15 secondes, et les réponses sont gardées 24 heures en mode local. Voir [Sécurité](security.md).
+- `epss`, sur un résultat de `dependency`, est la probabilité, de 0 à 1, que la vulnérabilité soit exploitée dans les 30 prochains jours. Gardez-le en passant le résultat à `synthesize_report`.
 
 Les contrôles de chaque agent sont listés dans [Agents](agents.md).
 
@@ -113,6 +114,6 @@ Rend :
 - `duplicates_removed` : résultats fusionnés avec un autre. Deux résultats sont les mêmes quand ils ont le même fichier, la même ligne et la même règle (ou, sans identifiant de règle, le même agent et le même message). Sans ligne, les résultats d'une même règle doivent aussi avoir le même message. Le plus grave est gardé.
 - `score` : 100 moins 15 par résultat critical, 8 par high, 3 par medium et 1 par low, jamais sous 0. Les résultats info ne coûtent rien.
 - `by_severity`, `by_agent` : les comptes.
-- `top_findings` : les 20 résultats les plus graves.
+- `top_findings` : les 20 premiers résultats, dans l'ordre de `run_checks`.
 
 Le score résume seulement les résultats que vous donnez.

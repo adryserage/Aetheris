@@ -1,6 +1,6 @@
 agent: dependency
 name: Dependencies
-summary: Checks declared third-party packages for known vulnerabilities through OSV and reviews how dependencies are pinned and sourced.
+summary: Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, and reviews how dependencies are pinned and sourced.
 rules:
   - id: DEP-001
     title: Dependency with a known vulnerability
@@ -9,7 +9,10 @@ rules:
       Report each package version the OSV lookup matches to an advisory, with the advisory
       id, the CVE alias when there is one, and the first fixed version. Use the advisory's own
       severity when it gives one (critical, high, moderate as medium, low) and high otherwise.
-      Lower it to low only when the vulnerable function is clearly unused, and say why.
+      Lower it to low only when the vulnerable function is clearly unused, and say why. Keep the
+      priority the check gives: fix now for an EPSS score (probability of exploitation in the next
+      30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report.
+      A low or unknown score never lowers the severity.
     languages: []
     references: [CWE-1395, "OWASP A06:2021", "OWASP A03:2025"]
   - id: DEP-002
@@ -122,3 +125,13 @@ rules:
       violations.
     languages: []
     references: [CWE-829, "OWASP A08:2021", "OWASP A08:2025"]
+  - id: DEP-013
+    title: Dependency with a vulnerability used in attacks
+    severity: critical
+    check: >-
+      Report each package version affected by a CVE of the CISA Known Exploited Vulnerabilities
+      catalog, whatever its CVSS score, with the CVE, the date it was added and the version that
+      fixes it. It comes before every other finding and blocks a release. Never write that a CVE
+      absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
+    languages: []
+    references: [CWE-1395, "OWASP A06:2021", "OWASP A03:2025"]

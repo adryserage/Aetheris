@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import dependency
+from aetheris.checks import dependency, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -20,6 +20,15 @@ from aetheris.server import (
     run_checks,
 )
 from tests.conftest import write
+
+
+@pytest.fixture(autouse=True)
+def advisories_without_details(monkeypatch):
+    """These tests are about the packages looked up; test_vulnerabilities.py reads the details."""
+    monkeypatch.setattr(
+        vulnerabilities, "get_json", lambda url, **_: {"id": url.rpartition("/")[2]}
+    )
+    monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
 
 
 @pytest.fixture
