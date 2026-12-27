@@ -1,6 +1,6 @@
 agent: dependency
 name: Dependencies
-summary: Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, and reviews how dependencies are pinned and sourced.
+summary: Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, and reviews how dependencies are pinned and sourced.
 rules:
   - id: DEP-001
     title: Dependency with a known vulnerability
@@ -136,3 +136,16 @@ rules:
       absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
     languages: []
     references: [CWE-1395, "OWASP A06:2021", "OWASP A03:2025"]
+  - id: DEP-014
+    title: Package that does not exist, or that imitates a popular one
+    severity: high
+    check: >-
+      For each dependency the change adds, confirm that the name is the one the project means: AI
+      assistants invent or misspell names, and attackers register them. Report a package absent from
+      its registry, and one whose name is a letter away from a popular package while it is new or
+      little used; report as low one that is only new or almost unused. Give what the check measured
+      (age, downloads, the popular name) and what the code imports. A package of a private registry,
+      of the workspace, of a folder or of Git is not a violation, nor is one the registry could not
+      be asked about.
+    languages: []
+    references: [CWE-1357, CWE-494, "OWASP A08:2021", "OWASP A03:2025"]

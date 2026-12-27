@@ -1,4 +1,4 @@
-"""Manifest and lockfile parsing, and the OSV lookup (the only check that uses the network)."""
+"""Manifest and lockfile parsing, and the OSV lookup."""
 
 import functools
 import json

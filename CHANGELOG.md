@@ -9,6 +9,15 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- The `dependency` agent reports the direct dependencies that do not exist on npm or PyPI, those whose name is one letter away from a popular package while they are new or little used, and those that nobody uses yet: AI assistants invent such names and attackers register them (`unverified_package`, new rule DEP-014). It leaves out workspaces, folders, Git addresses and private registries, and does not run in hosted mode (#142).
+- `run_checks` takes `base`, the git revision of the review, so that only the packages added since are checked. `plan_review` gives it in `next_steps` (#142).
+
+### 🔄 Changed
+
+- The `dependency` agent calls four more services, only for packages outside the list of popular ones that ships with Aetheris: the npm and PyPI registries, the npm downloads API and pypistats.org. They get package names, never those of a private registry. To know these, the agent reads the npm, Yarn, pnpm, Bun, pip and uv settings of your machine (#142).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added

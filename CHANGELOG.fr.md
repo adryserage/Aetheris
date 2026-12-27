@@ -9,6 +9,15 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- L'agent `dependency` signale les dépendances directes qui n'existent pas sur npm ou PyPI, celles dont le nom est à une lettre d'un paquet populaire alors qu'elles sont récentes ou peu utilisées, et celles que personne n'utilise encore : les assistants IA inventent de tels noms et des attaquants les enregistrent (`unverified_package`, nouvelle règle DEP-014). Il écarte les workspaces, les dossiers, les adresses Git et les registres privés, et ne tourne pas en mode hébergé (#142).
+- `run_checks` accepte `base`, la révision git de la revue, pour ne vérifier que les paquets ajoutés depuis. `plan_review` la donne dans `next_steps` (#142).
+
+### 🔄 Changements
+
+- L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip et uv de votre machine (#142).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts

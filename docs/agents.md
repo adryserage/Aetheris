@@ -10,7 +10,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `unverified_package` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | none | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -32,6 +32,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
+| `dependency` / `unverified_package` | `unverified_package` (DEP-014): a direct dependency of `package.json`, `pyproject.toml` or `requirements.txt` that does not exist on npm or PyPI (`high`), whose name is one letter away from a popular package while it is new or little used (`high`), or that is only new or almost unused (`low`) |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -59,6 +60,16 @@ Each vulnerable package gives one finding. Its severity is the highest of its ad
 | Unknown | An advisory, the catalog or a score could not be read. `errors` says why |
 
 EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Vulnerabilities of the same severity are ordered by EPSS score, and the findings about your own code come before those under 10%. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
+
+`unverified_package` looks for the names AI assistants invent or misspell, which attackers register. With `base`, the git revision `plan_review` gives, it only checks the packages added since; without it, every direct dependency, whatever its version. A name of the popular packages that ship with Aetheris (23,003 of npm, 15,000 of PyPI) is accepted at once. For the others, 200 at most per run:
+
+| Verdict | When |
+| --- | --- |
+| `high` | The registry answers 404. A name of an npm scope may also be a private package: the finding says so |
+| `high` | One letter added, left out, replaced or swapped, compared with one of the 3,000 most popular names, for a name of 5 letters or more, and fewer than 50,000 downloads last month or a first version less than 30 days old |
+| `low` | Less than 30 days old and fewer than 100,000 downloads last month, or fewer than 50 downloads whatever its age |
+
+These limits were chosen on December 27, 2026, on about forty manifests of well-known projects. The finding gives the age, the downloads and the popular name. Workspaces, folders, Git addresses and packages of a private registry are left out, and their names are not sent. When a private registry replaces the public one, or when `.npmrc` holds a token for npmjs.org, `errors` gives the number of names that were not checked. A registry that does not answer goes to `errors` too: it never makes a finding. The check does not run in hosted mode, which cannot see your registry settings. It leaves out indirect dependencies and Dart.
 
 ## Which playbooks apply
 

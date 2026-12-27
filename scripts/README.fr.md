@@ -42,6 +42,21 @@ python scripts/gen_diagrams.py
 
 `README.md` et `README.fr.md` chargent les fichiers SVG depuis la branche `main` sur GitHub, ce qui marche aussi sur PyPI. Ce script ne dessine pas le schéma d'architecture, fait avec Archify.
 
+## update_popular_packages.py
+
+Écrit les paquets populaires auxquels `unverified_package` compare les noms, `aetheris/data/popular-npm.txt` et `popular-pypi.txt` : un nom par ligne, le plus téléchargé en premier. Lancez-le à la main avant une version, puis commitez le résultat.
+
+```bash
+python scripts/update_popular_packages.py
+```
+
+Les listes du 27 décembre 2026 viennent de :
+
+- npm : [npm-high-impact](https://github.com/wooorm/npm-high-impact) 1.14.0 (MIT), 23 003 noms ;
+- PyPI : [top-pypi-packages](https://github.com/hugovk/top-pypi-packages), écrit le 1er décembre 2026, 15 000 noms.
+
+Quand une source ne répond pas ou donne moins de 10 000 noms, le script ne change aucun fichier.
+
 ## download_chart.py
 
 Dessine le graphique des téléchargements PyPI par semaine, en anglais et en français (`downloads.en.svg`, `downloads.fr.svg`), à partir de pypistats.org (environ six mois de données quotidiennes, sans les miroirs). La semaine en cours est d'une couleur plus claire.

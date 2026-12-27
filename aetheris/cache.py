@@ -148,12 +148,18 @@ Fetch = Callable[[list[str]], tuple[dict[str, Any], str]]
 
 
 def lookup(
-    cache: Cache, kind: str, keys: list[str], fetch: Fetch, without: str, errors: list[str]
+    cache: Cache,
+    kind: str,
+    keys: list[str],
+    fetch: Fetch,
+    without: str,
+    errors: list[str],
+    is_lasting: Callable[[Any], bool] = lambda answer: True,
 ) -> dict[str, Any]:
     """The answer for each key: a fresh one of the cache, else the network, else an expired one.
 
     without says what a missing answer means, with {left} and {total}. errors gets the failures
-    and the age of the expired answers.
+    and the age of the expired answers. An answer that is not lasting is used but not kept.
     """
     kept = cache.read(kind, keys)
     values = {key: e.value for key, e in kept.items() if 0 <= e.age < FRESH_SECONDS}
@@ -161,7 +167,7 @@ def lookup(
     if not asked:
         return values
     answered, problem = fetch(asked)
-    cache.write(kind, answered)
+    cache.write(kind, {k: answer for k, answer in answered.items() if is_lasting(answer)})
     values |= answered
     old = {
         key: kept[key]
