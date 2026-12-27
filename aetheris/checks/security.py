@@ -121,8 +121,11 @@ def _sql_from_constants(content: str) -> set[int]:
 
 
 _SQL_TAG = re.compile(r"(?<![\w$])(?:sql|SQL)\Z")
-# These put a value in the text of the query. One that is a string cannot come from an input.
-_RAW_SQL = re.compile(r"[^`{}]*\b(?:raw|unsafe)\(\s*(?![\s\"'`])")
+# These put a value in the text of the query, unless it is only a string.
+_RAW_SQL = re.compile(
+    r"(?:[^`{}]|\{[^`{}]*\})*\b(?:raw|unsafe)\("
+    r"(?!\s*(?:\"[^\"\\]*\"|'[^'\\]*'|`[^`\\$]*`)\s*\))"
+)
 
 
 def _is_sql_tag(before: str) -> bool:

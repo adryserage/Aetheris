@@ -115,6 +115,7 @@ HOSTILE = {
     "slashes after comments": "/**/" * (SIZE // 8) + "/**/ / " * (SIZE // 14),
     "templates in templates": "`${" * (SIZE // 3),
     "tagged templates": "sql<" * (SIZE // 8) + "sql`SELECT a FROM b ${c}` " * (SIZE // 52),
+    "raw values": "sql`SELECT a FROM b ${" + "raw('" * (SIZE // 10) + "{a}" * (SIZE // 6) + "}`",
     "raw strings that never close": 'r#"' * (SIZE // 3),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
