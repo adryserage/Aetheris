@@ -10,3 +10,8 @@ Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0), and modified.
 Those adaptations live in aetheris/playbooks/trailofbits/ and remain under
 CC BY-SA 4.0; the full license text is in aetheris/playbooks/trailofbits/LICENSE.
 The rest of this product is licensed under the Apache License 2.0.
+
+The dependency checks report package data (deprecation and licences) from deps.dev
+(https://deps.dev), an Open Source Insights service by Google, licensed under the
+Creative Commons Attribution 4.0 International license (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). This product does not include that data.

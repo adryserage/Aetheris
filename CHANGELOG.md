@@ -9,6 +9,16 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- The `dependency` agent reports the npm and PyPI packages their registry marks as deprecated or archived, with the reason given (`deprecated_package`, DEP-009) (#149).
+- It also reports a GPL or AGPL package in a project under a permissive or proprietary licence, and lists the missing or non-standard licences as `info` (`license_conflict` and `unknown_license`, new rule DEP-015). Development dependencies are left out (#149).
+- The packages that could not be checked for this, such as Dart ones, are listed (`unchecked_packages`, DEP-011) (#149).
+
+### 🔄 Changed
+
+- The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added

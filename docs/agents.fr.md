@@ -10,7 +10,7 @@ Un contrôle parcourt du texte et rend des résultats avec l'identifiant de la r
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `depsdev_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | aucun | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -32,6 +32,7 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`) : un paquet que son registre marque comme déprécié ou archivé, avec la raison donnée. `license_conflict` (DEP-015, `medium` ou `info`) : un paquet sous GPL ou AGPL. `unknown_license` (DEP-015, `info`) : pas de licence, une licence non standard, ou plusieurs sans dire comment elles se combinent. `unchecked_packages` (DEP-011, `info`) : les paquets que deps.dev ne couvre pas ou ne connaît pas |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript et TypeScript : une route qui passe le corps, la requête ou les paramètres reçus tels quels à une base de données, à un shell ou au système de fichiers) |
@@ -59,6 +60,23 @@ Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses
 | `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
 
 EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
+
+`depsdev_lookup` a aussi besoin du réseau. Il interroge [deps.dev](https://deps.dev) sur les paquets npm et PyPI que trouve `osv_lookup` : une plage de versions qu'`osv_lookup` ignore n'est donc pas vérifiée non plus. deps.dev ne couvre pas Pub : les paquets Dart ne lui sont jamais envoyés, et `unchecked_packages` les nomme. Il nomme aussi les paquets que deps.dev ne connaît pas, comme les paquets privés. Un constat réunit toutes les versions d'un paquet dans un fichier. Les données de deps.dev sont sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr).
+
+Déprécié veut dire que le registre le dit. Une vieille date de publication ne prouve rien et n'est pas signalée. Chaque paquet déprécié compte dans le score comme un constat `medium`, et les vieux projets en ont beaucoup : 93 des 1 000 paquets de la mesure ci-dessous.
+
+La licence d'un paquet est comparée à celle que déclare votre projet : le premier `package.json` ou `pyproject.toml` qui en a une, en remontant depuis le dossier du fichier. Un conflit n'est pas un avis juridique : tout dépend de la façon dont vous utilisez et distribuez le paquet.
+
+| Votre projet | Un paquet sous GPL ou AGPL |
+| --- | --- |
+| Licence permissive (MIT, BSD, Apache...) ou propriétaire (`UNLICENSED`, `Proprietary`) | `medium` |
+| Copyleft faible (MPL, LGPL, EPL...) | `info` |
+| Pas de licence, ou une qui n'est pas reconnue, comme `SEE LICENSE IN` | `info` |
+| GPL ou AGPL | Pas signalé. Les versions de ces licences ne sont pas comparées |
+
+`MIT OR GPL-3.0` n'est pas signalé, car vous pouvez choisir MIT. La LGPL et une GPL avec exception, comme Classpath, ne le sont pas non plus. Les dépendances de développement ne sont pas signalées pour leur licence, mais un paquet n'est écarté que si les fichiers prouvent que rien d'autre n'en a besoin. Deux limites : un `poetry.lock` sans `groups` ni `category` ne dit pas quels paquets servent au développement, donc tous comptent comme installés. Avec `yarn.lock` et des workspaces, la version 1 de Yarn ne liste pas les workspaces : seuls les `package.json` relus et celui à côté du fichier de verrouillage disent ce qui est installé.
+
+Aetheris utilise l'API stable `v3`, une requête par paquet. Le 27 décembre 2026, 1 000 paquets npm ont pris 5,8 secondes avec 16 requêtes à la fois, contre 3,0 secondes avec les lots de `v3alpha`, qui peut changer sans préavis.
 
 ## Quels playbooks s'appliquent
 

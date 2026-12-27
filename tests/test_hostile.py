@@ -13,6 +13,7 @@ from aetheris.checks import (
     CheckContext,
     data_privacy,
     dependency,
+    depsdev,
     literals,
     metrics,
     performance,
@@ -23,7 +24,7 @@ from aetheris.checks import (
 from aetheris.checks.api_contract import Route, _matches, _Paths
 from aetheris.checks.base import MAX_LINE_CHARS, MAX_PER_FILE_PATTERN, code_lines
 from aetheris.server import SentFile, check_sent_files
-from tests.conftest import FAKE_CARD
+from tests.conftest import FAKE_CARD, nothing_to_say
 
 DEEP = 50_000
 UNSAFE = "eval(x)\n"
@@ -34,6 +35,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(
         dependency, "query_osv", lambda payload: {"results": [{}] * len(payload["queries"])}
     )
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
 
 
 def findings(agent, files):

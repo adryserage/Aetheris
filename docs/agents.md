@@ -10,7 +10,7 @@ A check scans text and reports findings with the id of the rule it applies to. C
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `depsdev_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | none | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -32,6 +32,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`): a package its registry marks as deprecated or archived, with the reason given. `license_conflict` (DEP-015, `medium` or `info`): a package under the GPL or AGPL. `unknown_license` (DEP-015, `info`): no licence, a non-standard one, or several without saying how they combine. `unchecked_packages` (DEP-011, `info`): the packages deps.dev does not cover or does not know |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -59,6 +60,23 @@ Each vulnerable package gives one finding. Its severity is the highest of its ad
 | Unknown | An advisory, the catalog or a score could not be read. `errors` says why |
 
 EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Vulnerabilities of the same severity are ordered by EPSS score, and the findings about your own code come before those under 10%. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
+
+`depsdev_lookup` needs network access too. It asks [deps.dev](https://deps.dev) about the npm and PyPI packages that `osv_lookup` finds, so a range that `osv_lookup` skips is not checked either. deps.dev does not cover Pub: Dart packages are never sent, and `unchecked_packages` names them. It also names the packages deps.dev does not know, such as private ones. A finding covers all the versions of a package in a file. deps.dev data is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Deprecated means that the registry says so. An old release date proves nothing and is not reported. Each deprecated package counts in the score as a `medium` finding, and old projects have many: 93 of the 1,000 packages measured below.
+
+The licence of a package is compared with the one your project declares: the first `package.json` or `pyproject.toml` that has one, from the folder of the file up. A conflict is not legal advice: it depends on how you use and distribute the package.
+
+| Your project | A package under the GPL or AGPL |
+| --- | --- |
+| Permissive (MIT, BSD, Apache...) or proprietary (`UNLICENSED`, `Proprietary`) | `medium` |
+| Weak copyleft (MPL, LGPL, EPL...) | `info` |
+| No licence, or one that is not recognized, such as `SEE LICENSE IN` | `info` |
+| GPL or AGPL | Not reported. The versions of these licences are not compared |
+
+`MIT OR GPL-3.0` is not reported, because you can choose MIT, and neither are the LGPL nor a GPL with an exception, such as Classpath. Development dependencies are not reported for their licence, but a package is only left out when the files prove that nothing else needs it. Two limits: a `poetry.lock` with neither `groups` nor `category` does not say which packages serve development, so they all count as installed. With `yarn.lock` and workspaces, version 1 of Yarn does not list the workspaces, so only the `package.json` files under review and the one next to the lockfile say what is installed.
+
+Aetheris uses the stable `v3` API, one request per package. On December 27, 2026, 1,000 npm packages took 5.8 seconds with 16 requests at a time, against 3.0 seconds with the batches of `v3alpha`, which can change without notice.
 
 ## Which playbooks apply
 

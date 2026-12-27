@@ -29,6 +29,11 @@ def write(root: Path, rel: str, content: str) -> Path:
     return path
 
 
+def nothing_to_say(url, **_):
+    """What deps.dev answers for a package without any problem."""
+    return {"isDeprecated": False, "licenses": ["MIT"]}
+
+
 @pytest.fixture(autouse=True)
 def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """No test reaches the network, nor the cache of the person who runs it. Returns the cache."""

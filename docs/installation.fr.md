@@ -118,4 +118,4 @@ Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris 
 | `No supported client found` | Aucun client n'a été trouvé. Nommez-le avec `--client`, ou ajoutez `uvx adryserage-aetheris` à la main comme serveur stdio. |
 | `plan_review` répond que git a échoué | La racine du projet n'est pas un dépôt git. Demandez une revue de tout le dossier ou de chemins précis, ou réglez `AETHERIS_ROOT`. |
 | Un chemin est refusé | Il est hors de la racine du projet. Voir [Choisir le dossier du projet](#choisir-le-dossier-du-projet). |
-| `osv_lookup` signale une erreur | OSV, la CISA ou FIRST n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |
+| `osv_lookup` ou `depsdev_lookup` signale une erreur | OSV, la CISA, FIRST ou deps.dev n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |

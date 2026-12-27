@@ -9,6 +9,16 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- L'agent `dependency` signale les paquets npm et PyPI que leur registre marque comme dépréciés ou archivés, avec la raison donnée (`deprecated_package`, DEP-009) (#149).
+- Il signale aussi un paquet sous GPL ou AGPL dans un projet sous licence permissive ou propriétaire, et liste en `info` les licences absentes ou non standard (`license_conflict` et `unknown_license`, nouvelle règle DEP-015). Les dépendances de développement sont laissées de côté (#149).
+- Les paquets qui n'ont pas pu être vérifiés sur ces points, comme ceux de Dart, sont listés (`unchecked_packages`, DEP-011) (#149).
+
+### 🔄 Changements
+
+- L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts
