@@ -91,6 +91,7 @@ Rend `id`, `task`, `agents`, `steps` et `attribution` (`title`, `author`, `sourc
 | `agent` | identifiant d'agent | obligatoire | |
 | `paths` | liste de chaînes | le dépôt entier | Fichiers ou dossiers dans la racine du projet |
 | `root` | chaîne | la racine du projet | Dossier principal d'un worktree git du projet. Les `paths` relatifs en partent |
+| `base` | chaîne | aucune | Révision git de la revue, telle que `plan_review` la donne. `unverified_package` ne vérifie alors que les paquets ajoutés depuis. Sans elle, ou pour un autre contrôle, tout est vérifié |
 
 Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`, `errors` et `truncated`. Pour `qa_synthesis`, qui n'a aucun contrôle, il rend aussi une `note`.
 
@@ -98,7 +99,7 @@ Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`,
 - `checked_files` compte les fichiers choisis. `hidden_git_repository` regarde aussi les dossiers hors de ce choix (voir [Agents](agents.md#ce-que-signale-chaque-controle)).
 - `truncated` vaut `true` quand plus de 500 fichiers étaient concernés ou que les résultats ont été limités.
 - Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi qu'un service ne répond pas, avec ce qui manque ou l'âge des données utilisées à la place, ou qu'il y a plus de paquets qu'il n'en cherche.
-- `dependency` cherche chaque paquet une seule fois dans OSV, 10 000 au plus, par requêtes de 1 000. Il lit ensuite chaque avis trouvé, 1 000 au plus par lancement et 16 à la fois, le catalogue KEV de la CISA et les scores EPSS. Chaque requête a un délai de 15 secondes, et les réponses sont gardées 24 heures en mode local. Voir [Sécurité](security.md).
+- `dependency` cherche chaque paquet une seule fois dans OSV, 10 000 au plus, par requêtes de 1 000. Il lit ensuite chaque avis trouvé, 1 000 au plus par lancement et 16 à la fois, le catalogue KEV de la CISA et les scores EPSS. Chaque requête a un délai de 15 secondes, et les réponses sont gardées 24 heures en mode local. `unverified_package` cherche 200 paquets au plus par lancement, 8 à la fois, et ne garde jamais la réponse d'un paquet absent. Voir [Sécurité](security.md).
 - `epss`, sur un résultat de `dependency`, est la probabilité, de 0 à 1, que la vulnérabilité soit exploitée dans les 30 prochains jours. Gardez-le en passant le résultat à `synthesize_report`.
 
 Les contrôles de chaque agent sont listés dans [Agents](agents.md).

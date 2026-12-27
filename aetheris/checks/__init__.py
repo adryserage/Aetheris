@@ -7,6 +7,7 @@ from aetheris.checks.data_privacy import pii_patterns
 from aetheris.checks.dependency import manifest_parse, osv_lookup
 from aetheris.checks.hidden_repository import hidden_git_repository
 from aetheris.checks.metrics import duplicate_blocks, file_metrics, metric_thresholds
+from aetheris.checks.packages import unverified_package
 from aetheris.checks.performance import performance_patterns
 from aetheris.checks.secrets import secret_scan
 from aetheris.checks.security import security_patterns
@@ -19,7 +20,11 @@ CHECKS: dict[AgentId, dict[str, Check]] = {
         "security_patterns": security_patterns,
         "hidden_git_repository": hidden_git_repository,
     },
-    "dependency": {"manifest_parse": manifest_parse, "osv_lookup": osv_lookup},
+    "dependency": {
+        "manifest_parse": manifest_parse,
+        "osv_lookup": osv_lookup,
+        "unverified_package": unverified_package,
+    },
     "metrics": {"file_metrics": file_metrics},
     "code_quality": {"metric_thresholds": metric_thresholds, "duplicate_blocks": duplicate_blocks},
     "architecture": {"circular_imports": circular_imports},

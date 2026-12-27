@@ -10,7 +10,7 @@ Un contrôle parcourt du texte et rend des résultats avec l'identifiant de la r
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 13 | `manifest_parse`, `osv_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `unverified_package` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | aucun | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -32,6 +32,7 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
+| `dependency` / `unverified_package` | `unverified_package` (DEP-014) : une dépendance directe de `package.json`, `pyproject.toml` ou `requirements.txt` qui n'existe pas sur npm ou PyPI (`high`), dont le nom est à une lettre d'un paquet populaire alors qu'elle est récente ou peu utilisée (`high`), ou qui est seulement récente ou presque inutilisée (`low`) |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript et TypeScript : une route qui passe le corps, la requête ou les paramètres reçus tels quels à une base de données, à un shell ou au système de fichiers) |
@@ -59,6 +60,16 @@ Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses
 | `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
 
 EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
+
+`unverified_package` cherche les noms que les assistants IA inventent ou écrivent mal, et que des attaquants enregistrent. Avec `base`, la révision git que donne `plan_review`, il ne vérifie que les paquets ajoutés depuis ; sans elle, chaque dépendance directe, quelle que soit sa version. Un nom des paquets populaires livrés avec Aetheris (23 003 de npm, 15 000 de PyPI) est accepté tout de suite. Pour les autres, 200 au plus par lancement :
+
+| Verdict | Quand |
+| --- | --- |
+| `high` | Le registre répond 404. Un nom dans un scope npm peut aussi être un paquet privé : le constat le dit |
+| `high` | Une lettre ajoutée, oubliée, remplacée ou inversée par rapport à l'un des 3 000 noms les plus populaires, pour un nom de 5 lettres ou plus, et moins de 50 000 téléchargements le mois dernier ou une première version de moins de 30 jours |
+| `low` | Moins de 30 jours et moins de 100 000 téléchargements le mois dernier, ou moins de 50 téléchargements quel que soit son âge |
+
+Ces seuils ont été choisis le 27 décembre 2026, sur une quarantaine de manifestes de projets connus. Le constat donne l'âge, les téléchargements et le nom populaire. Les workspaces, les dossiers, les adresses Git et les paquets d'un registre privé sont écartés, et leurs noms ne sont pas envoyés. Quand un registre privé remplace le registre public, ou quand `.npmrc` contient un jeton pour npmjs.org, `errors` donne le nombre de noms non vérifiés. Un registre qui ne répond pas va aussi dans `errors` : il ne donne jamais de constat. Quand le service des téléchargements tombe en panne, un paquet existant ne peut pas être jugé : seul un paquet absent est signalé, et `errors` donne le nombre de paquets aux téléchargements inconnus. Quand le service répond mais n'a pas de compteur pour un paquet, son âge est encore jugé : à moins de 30 jours, il est signalé, en `low`, ou en `high` si son nom est à une lettre d'un nom populaire. Un manifeste du projet illisible arrête les recherches de son écosystème, car il peut contenir le nom d'un workspace. Le contrôle ne tourne pas en mode hébergé, qui ne voit pas vos réglages de registre. Il laisse de côté les dépendances indirectes et Dart.
 
 ## Quels playbooks s'appliquent
 

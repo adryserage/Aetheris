@@ -119,3 +119,4 @@ Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris 
 | `plan_review` répond que git a échoué | La racine du projet n'est pas un dépôt git. Demandez une revue de tout le dossier ou de chemins précis, ou réglez `AETHERIS_ROOT`. |
 | Un chemin est refusé | Il est hors de la racine du projet. Voir [Choisir le dossier du projet](#choisir-le-dossier-du-projet). |
 | `osv_lookup` signale une erreur | OSV, la CISA ou FIRST n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |
+| `unverified_package` signale une erreur | npm, PyPI ou un compteur de téléchargements n'a pas répondu (relancez l'agent `dependency` plus tard), ou des paquets peuvent venir d'un registre privé et n'ont pas été cherchés, ce qui est normal. |

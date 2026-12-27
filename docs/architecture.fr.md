@@ -13,7 +13,8 @@ Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode lo
 - `hosted.py` : l'application Starlette du mode hébergé. Elle limite la taille des requêtes et les hôtes acceptés, puis exige un jeton. Voir [Mode hébergé](hosted.md).
 - `registry.py` : charge les règles des 10 agents et les playbooks au chargement du paquet.
 - `files.py` et `changes.py` : choisissent les fichiers à relire en mode local (diff git, chemins ou dépôt entier), et refusent un chemin hors du projet.
-- `checks/` : les 14 contrôles sans IA. Parmi eux, seul `osv_lookup` utilise le réseau : OSV pour les vulnérabilités, puis le catalogue KEV de la CISA et les scores EPSS pour les classer (`vulnerabilities.py`).
+- `checks/` : les 15 contrôles sans IA. Deux seulement utilisent le réseau : `osv_lookup` (OSV pour les vulnérabilités, puis le catalogue KEV de la CISA et les scores EPSS pour les classer, dans `vulnerabilities.py`) et `unverified_package` (npm, PyPI et pypistats.org, dans `packages.py`). `registries.py` trouve les registres privés, dont les paquets n'y sont jamais cherchés.
+- `data/` : les paquets populaires de npm et de PyPI, écrits par `scripts/update_popular_packages.py`.
 - `reachability.py` : pour `check_reachability`, interroge les mêmes services sur un seul paquet, puis trouve ses imports et dit si c'est une dépendance directe.
 - `cache.py` : garde 24 heures les réponses de ces services dans le dossier de cache de l'utilisateur. Le mode hébergé ne garde que les données publiques, en mémoire.
 - `synthesis.py` : fusionne les résultats en double et calcule le score de 0 à 100.

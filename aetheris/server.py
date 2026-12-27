@@ -260,13 +260,13 @@ def plan_review(
         "base": base if scope == "diff" else None,
         "truncated": selection.truncated,
         "max_files": MAX_FILES,
-        "next_steps": (
-            NEXT_STEPS
-            if root is None
-            else _STEPS.format(
-                run=f"run_checks(agent, paths, root={str(top)!r})" + _WITH_LOCKFILES,
-                reach=_REACH.format(root=f", root={str(top)!r}"),
-            )
+        "next_steps": _STEPS.format(
+            run="run_checks(agent, paths"
+            + (f", base={base!r}" if scope == "diff" else "")
+            + (f", root={str(top)!r}" if root is not None else "")
+            + ")"
+            + _WITH_LOCKFILES,
+            reach=_REACH.format(root="" if root is None else f", root={str(top)!r}"),
         ),
     }
 
@@ -391,16 +391,21 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
 
 
 def run_checks(
-    agent: AgentId, paths: list[str] | None = None, root: str | None = None
+    agent: AgentId,
+    paths: list[str] | None = None,
+    root: str | None = None,
+    base: str | None = None,
 ) -> dict[str, Any]:
     """Run the deterministic checks of one agent on paths (default: the whole repo).
 
     root: top folder of a git worktree of this project, when the files are there.
+    base: git revision of the review. The dependency agent then only checks that the packages added
+    since exist and are used; without it, it checks all of those the manifests declare.
     """
     top = review_root(root)
     selection = select_files(top, paths)
     files = selection.files + (selection.lockfiles if agent == "dependency" else [])
-    return _run(agent, CheckContext(root=top, files=files), selection.truncated)
+    return _run(agent, CheckContext(root=top, files=files, base=base), selection.truncated)
 
 
 def _log_call(call: str, files: list[SentFile], started: float) -> None:

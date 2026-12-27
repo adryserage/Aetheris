@@ -1,16 +1,16 @@
 ---
 template: home.html
 title: Code review rules and checks for your AI assistant
-description: Aetheris is an MCP server that gives Claude Code, Cursor and any MCP client 154 code review rules and 14 checks that need no AI. No API key.
+description: Aetheris is an MCP server that gives Claude Code, Cursor and any MCP client 155 code review rules and 15 checks that need no AI. No API key.
 hide: [navigation, toc]
 t:
   hero:
     title: Your AI reviews the code. Aetheris gives it the rules.
-    lead: An MCP server for Claude Code, Cursor and any MCP client. It holds 154 review rules and 14 checks that need no AI, free and without an API key.
+    lead: An MCP server for Claude Code, Cursor and any MCP client. It holds 155 review rules and 15 checks that need no AI, free and without an API key.
     docs: Read the documentation
     copy: Copy
     copied: Copied
-    ring: A ring of 154 ticks, one per review rule, in ten arcs, one per agent, around the file under review.
+    ring: A ring of 155 ticks, one per review rule, in ten arcs, one per agent, around the file under review.
   plan:
     title: It starts with what you changed
     text: "You ask for a review. Your assistant calls `plan_review`, which reads the git diff and picks the agents that fit it, each with its reason. Here it picks nine of the ten: no route changed, so the API contract agent stays out."
@@ -31,7 +31,7 @@ t:
     text: "`synthesize_report` merges duplicates, sorts by severity and scores the change. One critical finding costs 15 points, two high ones 16, one medium 3, which leaves this change at 66."
     outro: This is a real run on a small file, from the package you install. The findings your assistant adds by reading the code count in the same way.
   agents:
-    title: Ten agents, 154 rules
+    title: Ten agents, 155 rules
     text: Each bar is a rule. The taller it is, the more severe. Point at one to read it, open it for the full text.
     count: rules
     names:
@@ -46,7 +46,7 @@ t:
       type_safety: [Type safety, "Unsafe casts, silenced type errors."]
       qa_synthesis: [QA synthesis, "Merges what the other nine found, and judges the whole."]
   proof:
-    title: Fourteen checks that need no AI
+    title: Fifteen checks that need no AI
     text: They are plain Python that reads your files. Their findings carry the id of the rule they apply to, and your assistant confirms each one by reading the code.
     more: What each check reports
     list:
@@ -54,6 +54,7 @@ t:
       - [security_patterns, security, "SQL and command injection, XSS, eval, weak cryptography, weak randomness"]
       - [hidden_git_repository, security, "A git repository disguised as an ordinary folder"]
       - [osv_lookup, dependency, "Known vulnerabilities, those used in attacks first"]
+      - [unverified_package, dependency, "Packages that do not exist or imitate a popular one"]
       - [manifest_parse, dependency, "Manifests that cannot be read"]
       - [circular_imports, architecture, "Python, JavaScript and TypeScript files that import each other in a loop"]
       - [metric_thresholds, code_quality, "Functions too long, too nested or too complex"]
@@ -66,7 +67,7 @@ t:
       - [pii_patterns, data_privacy, "Card numbers, emails and personal data in logs"]
   privacy:
     title: Aetheris sends your code nowhere
-    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages in public vulnerability databases: OSV, then CISA KEV and EPSS to rank what it finds. It sends the ids of the vulnerabilities found, and this for each package:"
+    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages: in OSV, CISA KEV and EPSS for the vulnerabilities, in the npm and PyPI registries to check that a little-known package exists and is used. It never sends the names of your private registries there. It sends the ids of the vulnerabilities found, and this for each package:"
     inside: Your machine
     items: [Your source code, The secrets it finds, The findings and the report]
     outside: Public databases
@@ -105,7 +106,7 @@ t:
   footer: Open source under the Apache License 2.0
 ---
 
-The documentation is in English and in French. The 154 rules stay in English, as your assistant receives them, and come from the same files the server reads.
+The documentation is in English and in French. The 155 rules stay in English, as your assistant receives them, and come from the same files the server reads.
 
 | Page | What it covers |
 | --- | --- |

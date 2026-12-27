@@ -213,9 +213,9 @@ def test_the_rule_and_the_next_steps_say_when_to_call_the_tool(git_repo):
         assert expected in rule.check
     call = r"For each DEP-001 finding, call check_reachability\(package, version, ecosystem"
     before = "before you lower its severity"
-    local = plan_review()["next_steps"]
-    assert local == NEXT_STEPS
-    assert re.search(call + r"\), with base too for a diff review, " + before, local)
+    assert plan_review(scope="repo")["next_steps"] == NEXT_STEPS
+    for local in (NEXT_STEPS, plan_review()["next_steps"]):
+        assert re.search(call + r"\), with base too for a diff review, " + before, local)
     worktree = plan_review(root=str(git_repo))["next_steps"]
     assert re.search(call + rf", root='{re.escape(str(git_repo))}'\), .*{before}", worktree)
     assert re.search(call + rf", files\) .*lockfile {before}", HOSTED_NEXT_STEPS)

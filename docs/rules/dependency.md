@@ -2,11 +2,11 @@
 
 # Dependencies rules
 
-Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, and reviews how dependencies are pinned and sourced.
+Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, finds added packages that do not exist or imitate a popular one, and reviews how dependencies are pinned and sourced.
 
 - Agent id: `dependency`
-- Rules: 13 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
-- Deterministic checks: `manifest_parse`, `osv_lookup`
+- Rules: 14 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
+- Deterministic checks: `manifest_parse`, `osv_lookup`, `unverified_package`
 
 ## DEP-001: Dependency with a known vulnerability
 
@@ -106,3 +106,11 @@ Look for CI steps that use a third-party action by branch (`uses: owner/action@m
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
 Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and each one affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
+
+## DEP-014: Package that does not exist, or that imitates a popular one
+
+- Severity: high
+- Languages: all
+- References: CWE-1357, CWE-494, OWASP A08:2021, OWASP A03:2025
+
+For each dependency the change adds, confirm that the name is the one the project means: AI assistants invent or misspell names, and attackers register them. Report a package absent from its registry, and one whose name is a letter away from a popular package while it is new or little used; report as low one that is only new or almost unused. Give what the check measured (age, downloads, the popular name) and what the code imports. A package of a private registry, of the workspace, of a folder or of Git is not a violation, nor is one the registry could not be asked about.

@@ -119,3 +119,4 @@ Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a 
 | `plan_review` answers that git failed | The project root is not a git repository. Ask for a review of the whole repository or of given paths, or set `AETHERIS_ROOT`. |
 | A path is refused | It is outside the project root. See [Choosing the project directory](#choosing-the-project-directory). |
 | `osv_lookup` reports an error | OSV, CISA or FIRST could not be reached. The message says what is missing, or how old the data used is. The other checks still ran; run the `dependency` agent again later. |
+| `unverified_package` reports an error | npm, PyPI or a download counter did not answer (run the `dependency` agent again later), or some packages can come from a private registry and were not looked up, which is expected. |
