@@ -17,6 +17,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🔄 Changements
 
+- Les versions exactes des tables de Poetry dans `pyproject.toml` sont cherchées aussi, y compris pour les vulnérabilités (#149).
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
 
 ## [7.1.0] - 2026-12-27

@@ -17,6 +17,7 @@ and a small change raises the last number of the version, a security fix the mid
 
 ### 🔄 Changed
 
+- The exact versions in the Poetry tables of `pyproject.toml` are looked up too, for vulnerabilities as well (#149).
 - The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
 
 ## [7.1.0] - 2026-12-27

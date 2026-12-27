@@ -3,6 +3,7 @@
 import functools
 import json
 import re
+import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
@@ -71,9 +72,53 @@ def parse_requirements(text: str) -> list[Package]:
     return out
 
 
+# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
+_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
+_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
+
+
+def read_toml(text: str) -> dict[str, Any]:
+    if _ENDLESS_KEY.search(text):
+        raise ValueError("a key has too many parts")
+    return tomllib.loads(text)
+
+
+def poetry_tables(data: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
+    """(the dependencies, whether they only serve development) of each table of Poetry."""
+    poetry = (data.get("tool") or {}).get("poetry") or {}
+    groups = (poetry.get("group") or {}).items()
+    return [
+        (poetry.get("dependencies") or {}, False),
+        (poetry.get("dev-dependencies") or {}, True),
+        *((group.get("dependencies") or {}, name != "main") for name, group in groups),
+    ]
+
+
+def _poetry_pins(text: str) -> list[Package]:
+    """For Poetry, `name = "1.2.3"` is an exact version."""
+    try:
+        tables = poetry_tables(read_toml(text)) if "poetry" in text else []
+        return [
+            ("PyPI", name, version)
+            for table, _ in tables
+            for name, specs in table.items()
+            for spec in (specs if isinstance(specs, list) else [specs])
+            if name != "python" and (version := _clean(_poetry_version(spec), "= "))
+        ]
+    except PARSE_ERRORS:  # the pins written elsewhere in the file are still read
+        return []
+
+
+def _poetry_version(spec: object) -> object:
+    if isinstance(spec, dict):
+        return None if spec.keys() & {"git", "path", "url", "file"} else spec.get("version")
+    return spec
+
+
 def parse_pyproject(text: str, operators: str = "") -> list[Package]:
     """The exact versions only, whatever operators says."""
-    return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
+    pins = [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
+    return pins + _poetry_pins(text)
 
 
 def npm_entries(text: str) -> list[tuple[Package, dict[str, Any]]]:
@@ -90,7 +135,8 @@ def npm_entries(text: str) -> list[tuple[Package, dict[str, Any]]]:
         for path, entry in data["packages"].items():
             _, installed, name = path.rpartition("node_modules/")
             if installed:  # and not a workspace of the project
-                add(entry.get("name") or name, entry)  # an alias has a name
+                alias = entry.get("name")
+                add(alias if alias and isinstance(alias, str) else name, entry)
         return out
     levels = [data.get("dependencies") or {}]  # npm 6 and older
     while levels:
@@ -346,9 +392,15 @@ def _known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids
         return {key: whole[by_key[key]] for key in keys if by_key[key] in whole}, problem
 
     known = lookup(
-        cache, "osv", list(by_key), fetch, "{left} of {total} packages not checked", errors
+        cache,
+        "osv",
+        list(by_key),
+        fetch,
+        "{left} of {total} packages not checked",
+        errors,
+        lambda ids: isinstance(ids, list),
     )
-    found = {by_key[key]: ids for key, ids in known.items() if isinstance(ids, list)}
+    found = {by_key[key]: ids for key, ids in known.items()}
     for package, ids in partial.items():
         found[package] = [*found.get(package, []), *ids]
     return found

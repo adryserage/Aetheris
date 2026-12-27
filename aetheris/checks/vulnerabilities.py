@@ -174,6 +174,19 @@ def _trim(advisory: object) -> dict[str, Any]:
     }
 
 
+def is_valid(trim: Callable[[Any], Any]) -> Callable[[Any], bool]:
+    """Whether trim accepts a value."""
+
+    def check(value: Any) -> bool:
+        try:
+            trim(value)
+        except ValueError:
+            return False
+        return True
+
+    return check
+
+
 def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
     found, failure = read_each(
         ids[:MAX_ADVISORIES],
@@ -458,13 +471,9 @@ def rank_packages(
         _read_advisories,
         "{left} of {total} advisories without severity, CVE and fixed version",
         errors,
+        is_valid(_trim),
     )
-    advisories = {}
-    for key, value in raw.items():
-        try:
-            advisories[key] = _trim(value)  # again: the cache is a file anyone can edit
-        except ValueError:
-            pass
+    advisories = {key: _trim(value) for key, value in raw.items()}
     flaws = {
         package: [_flaw(same, advisories, package) for same in _same(found, advisories)]
         for package, found in known.items()

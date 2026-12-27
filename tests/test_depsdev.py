@@ -150,6 +150,8 @@ def test_an_old_package_is_not_deprecated(repo, deps):
         (["GPL-2.0", "GPL-3.0"], "license_conflict"),
         ([], "unknown_license"),
         (["non-standard"], "unknown_license"),
+        (["GPL-99"], "unknown_license"),
+        (["GPL-3.0 WITH something"], "unknown_license"),
         (["LicenseRef-Custom"], "unknown_license"),
         (["MIT", "GPL-3.0"], "unknown_license"),
         (["MIT AND non-standard"], "unknown_license"),
@@ -187,6 +189,14 @@ def test_a_conflict_names_both_licences(repo, deps):
         (None, "info"),
         ("SEE LICENSE IN LICENSE.md", "info"),
         ("Something", "info"),
+        ("MIT-custom", "info"),
+        ("Apache-unknown", "info"),
+        ("GPL-99", "info"),
+        ("GPL-3.0-custom", "info"),
+        ("MIT WITH something", "info"),
+        ("Apache-2.0 WITH LLVM-exception", "medium"),
+        ("BSD-2-Clause", "medium"),
+        ("GPL-3.0+", None),
         (["MIT"], "info"),
         ("GPL-3.0-only", None),
         ("AGPL-3.0", None),
@@ -212,6 +222,7 @@ def test_the_licence_of_an_npm_project(repo, deps, declared, severity):
         ('[tool.poetry]\nlicense = "GPL-3.0-or-later"', None),
         ('[project]\nclassifiers = ["License :: OSI Approved :: MIT License"]', "medium"),
         ('[project]\nclassifiers = ["License :: Other/Proprietary License"]', "medium"),
+        ('[project]\nclassifiers = ["License :: OSI Approved :: MIT custom"]', "info"),
         (
             '[project]\nlicense = {file = "LICENSE"}\n'
             'classifiers = ["License :: OSI Approved :: BSD License"]',
@@ -492,6 +503,94 @@ def test_the_workspaces_of_yarn_say_what_they_need(repo):
         assert development(CheckContext(repo, ["yarn.lock"]), "yarn.lock")[0] == set()
 
 
+YARN_1 = 'a@^1.0.0:\n  version "1.0.0"\n'
+
+
+@pytest.mark.parametrize(
+    "workspaces, sent, only",
+    [
+        (["packages/*"], False, set()),  # the disk says that web installs a
+        ({"packages": ["./packages/*/"]}, False, set()),
+        (["packages/web"], False, set()),
+        (["packages/tool"], False, {"a"}),
+        (["packages/t*"], False, {"a"}),
+        (["packages/**"], False, set()),
+        (["packages/{web,tool}"], False, set()),
+        (["../x"], False, set()),
+        ("packages/*", False, set()),
+        ({"nohoist": []}, False, set()),
+        ([], False, {"a"}),
+        # In hosted mode, only a workspace named in full can be known to be there.
+        (["packages/*"], True, set()),
+        (["packages/gone"], True, set()),
+        (["packages/tool"], True, {"a"}),
+    ],
+)
+def test_a_workspace_of_yarn_1_that_is_not_reviewed_hides_nothing(repo, workspaces, sent, only):
+    files = {
+        "package.json": json.dumps({"workspaces": workspaces, "devDependencies": {"a": "^1.0.0"}}),
+        "yarn.lock": YARN_1,
+        "packages/tool/package.json": '{"devDependencies": {"a": "^1.0.0"}}',
+    }
+    if sent:
+        ctx = CheckContext.from_contents(files.items())
+    else:
+        files["packages/web/package.json"] = '{"dependencies": {"a": "^1.0.0"}}'
+        for rel, content in files.items():
+            write(repo, rel, content)
+        ctx = CheckContext(repo, ["yarn.lock"])
+    assert development(ctx, "yarn.lock")[0] == only
+
+
+def test_a_yarn_lock_without_the_package_json_next_to_it_proves_nothing(repo):
+    files = {"yarn.lock": YARN_1, "web/package.json": '{"devDependencies": {"a": "^1.0.0"}}'}
+    assert development(CheckContext.from_contents(files.items()), "yarn.lock")[0] == set()
+
+
+def test_a_workspace_that_cannot_be_read_or_is_outside_proves_nothing(repo):
+    write(repo, "package.json", '{"workspaces": ["w/*"], "devDependencies": {"a": "^1.0.0"}}')
+    write(repo, "yarn.lock", YARN_1)
+    ctx = CheckContext(repo, ["yarn.lock"])
+    assert development(ctx, "yarn.lock")[0] == {"a"}
+    big = write(repo, "w/big/package.json", " " * 2**20 + "{}")
+    assert development(CheckContext(repo, ["yarn.lock"]), "yarn.lock")[0] == set()
+    big.unlink()
+    write(repo.parent, "out/package.json", '{"dependencies": {"a": "^1.0.0"}}')
+    (repo / "w/link").symlink_to(repo.parent / "out")
+    assert development(CheckContext(repo, ["yarn.lock"]), "yarn.lock")[0] == set()
+
+
+POETRY_GROUPS = """[tool.poetry]
+license = "MIT"
+[tool.poetry.dependencies]
+python = "3.13"
+both = "1.0"
+prod = {version = "2.0", extras = ["x"]}
+range = "^3.0"
+star = "3.*"
+far = {git = "https://x", version = "1.0"}
+[tool.poetry.dev-dependencies]
+old = "==4.0"
+[tool.poetry.group.test.dependencies]
+pytest = "8.0.0"
+both = "1.0"
+many = [{version = "5.0", python = "<3"}, {version = "6.0"}]
+"""
+
+
+def test_the_groups_of_poetry_are_read_without_a_lockfile(repo, deps):
+    write(repo, "pyproject.toml", POETRY_GROUPS)
+    only, every = development(CheckContext(repo, ["pyproject.toml"]), "pyproject.toml")
+    assert only == {"old", "pytest", "many"}
+    assert every == {"old", "pytest", "many", "both", "prod"}
+    gpl = {"licenses": ["GPL-3.0-only"]}
+    deps.answers |= {"pytest": gpl | {"isDeprecated": True}, "prod": gpl}
+    assert sorted((rule, text.split()[1]) for rule, _, text in found()) == [
+        ("DEP-009", "pytest@8.0.0"),
+        ("DEP-015", "prod@2.0"),
+    ]
+
+
 def test_an_alias_is_followed(repo):
     pnpm = pnpm_9().replace("      tool:\n", "      alias:\n")
     pnpm = pnpm.replace("version: 1.0.0(peer@2.0.0)\n\n", "version: tool@1.0.0(peer@2.0.0)\n\n")
@@ -598,28 +697,31 @@ def test_dart_packages_are_listed_and_never_sent(repo, deps):
         repo,
         "pubspec.yaml",
         "dependencies:\n  http: ^1.2.0\n  path: any\n  intl:\n  flutter:\n    sdk: flutter\n"
+        "  own:\n    hosted: https://x\n  near:\n    path: ../near\n"
         "dev_dependencies:\n  lints: '>=1.0.0 <2.0.0'\n",
     )
     assert found() == [
         (
             "DEP-011",
             "info",
-            "unchecked_packages: 4 not checked for deprecation and licence. "
-            "deps.dev does not cover Dart: http, path, intl, lints",
+            "unchecked_packages: 5 not checked for deprecation and licence. "
+            "deps.dev does not cover Dart: http, path, intl, own, lints",
         )
     ]
     assert deps.urls == []
 
 
 def test_the_packages_of_a_dart_lockfile_are_listed(repo, deps):
-    write(repo, "pubspec.yaml", "dependencies:\n  http: any\n")
+    write(repo, "pubspec.yaml", "dependencies:\n  http: any\n  p1: any\n  p2:\n")
     lock = "packages:\n" + "".join(
         f'  p{i}:\n    source: hosted\n    version: "1.0.0"\n' for i in range(60)
     )
     write(repo, "pubspec.lock", lock)
     result = run_checks("dependency")
-    assert [f["file"] for f in result["findings"]] == ["pubspec.lock"]
-    message = result["findings"][0]["message"]
+    files = {f["file"]: f["message"] for f in result["findings"]}
+    assert set(files) == {"pubspec.lock", "pubspec.yaml"}
+    assert files["pubspec.yaml"].endswith("Dart: http")  # the lockfile does not hold it
+    message = files["pubspec.lock"]
     assert "60 not checked" in message and message.endswith("p49 (+10 more)")
     assert deps.urls == []
 
@@ -706,7 +808,16 @@ BAD = {"isDeprecated": False, "licenses": ["MIT"]}
         ({"licenses": "MIT"}, "ValueError"),
         ({"licenses": [1]}, "ValueError"),
         ({"deprecatedReason": ["x"]}, "ValueError"),
+        ({"deprecatedReason": []}, "ValueError"),
+        ({"deprecatedReason": False}, "ValueError"),
+        ({"licenses": False}, "ValueError"),
+        ({"isDeprecated": None}, "ValueError"),
         ({"projectStatus": "archived"}, "ValueError"),
+        ({"projectStatus": []}, "ValueError"),
+        ({"projectStatus": False}, "ValueError"),
+        ({"projectStatus": {"status": ["archived"]}}, "ValueError"),
+        ({"projectStatus": {"status": 0}}, "ValueError"),
+        ({"projectStatus": {"status": "active", "reason": []}}, "ValueError"),
     ],
 )
 def test_when_deps_dev_fails_the_other_findings_stay(repo, deps, monkeypatch, failure, name):
@@ -773,10 +884,35 @@ def test_the_answers_are_cached_and_an_old_one_is_used_with_its_age(repo, deps, 
 
 
 @pytest.mark.parametrize("value", [[], "x", {}, {"isDeprecated": 1, "licenses": []}])
-def test_a_damaged_cache_breaks_nothing(repo, deps, offline, value):
-    Cache(offline / cache_module.FILE_NAME).write("depsdev", {"npm/a@1.0.0": value})
+def test_a_damaged_answer_of_the_cache_is_asked_again(repo, deps, offline, value):
+    deps.answers["a"] = {"isDeprecated": True}
     package_json(repo, a="1.0.0")
-    assert run_checks("dependency")["findings"] == []
+    cache = Cache(offline / cache_module.FILE_NAME)
+    cache.write("depsdev", {"npm/a@1.0.0": value})
+    assert [f[0] for f in found()] == ["DEP-009"]
+    assert len(deps.urls) == 1
+    cache.write("depsdev", {"npm/a@1.0.0": value})
+    deps.failure = requests.ConnectionError("offline")
+    assert "1 of 1 packages not checked" in run_checks("dependency")["errors"][0]
+
+
+def test_a_damaged_answer_of_osv_in_the_cache_is_asked_again(repo, deps, offline, monkeypatch):
+    with_a_vulnerability(monkeypatch)
+    package_json(repo, a="1.0.0")
+    cache = Cache(offline / cache_module.FILE_NAME)
+    cache.write("osv", {"npm/a@1.0.0": {}})
+    cache.write("advisory", {"GHSA-a": {}})
+    message = found()[0][2]
+    assert "GHSA-a" in message and "not read" not in message
+
+
+@pytest.mark.parametrize("name", [42, True, ["a"], {}, "", None])
+def test_a_wrong_name_in_a_lockfile_hides_nothing(repo, deps, name):
+    deps.answers |= {"a": {"isDeprecated": True}, "b": {"isDeprecated": True}}
+    lock = {"packages": {"node_modules/a": {"version": "1.0.0", "name": name}}}
+    write(repo, "package-lock.json", json.dumps(lock))
+    write(repo, "requirements.txt", "b==1.0\n")
+    assert [f[2].split()[1] for f in found()] == ["a@1.0.0", "b@1.0"]
 
 
 def test_hosted_mode_keeps_nothing(deps, offline):

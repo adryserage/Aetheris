@@ -8,7 +8,6 @@ are then the ones reached from the development dependencies and from nothing els
 import json
 import posixpath
 import re
-import tomllib
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -21,7 +20,9 @@ from aetheris.checks.dependency import (
     lockfiles_of,
     npm_entries,
     package_key,
+    poetry_tables,
     python_entries,
+    read_toml,
 )
 from aetheris.checks.vulnerabilities import Package, package_name
 
@@ -149,16 +150,44 @@ _YARN_KEY = re.compile(rf"\"?({NPM_NAME})@(?:npm:({NPM_NAME})@)?")
 _YARN_NEED = re.compile(rf"    \"?({NPM_NAME})\"?:? \"?([^\"\n]*)")
 
 
+_WORKSPACE = re.compile(r"[\w.@*?\-]+(?:/[\w.@*?\-]+){0,5}")
+
+
+def _workspaces(ctx: CheckContext, folder: str, project: dict[str, Any]) -> list[str] | None:
+    """The package.json of each workspace of a project. None when one of them may be missing."""
+    declared = project.get("workspaces") or []
+    patterns = declared.get("packages") if isinstance(declared, dict) else declared
+    if not isinstance(patterns, list):
+        return None
+    found: list[str] = []
+    for pattern in patterns:
+        pattern = pattern.removeprefix("./").rstrip("/")
+        if pattern.startswith("!"):  # reading one too many proves nothing wrong
+            continue
+        if not _WORKSPACE.fullmatch(pattern) or ".." in pattern or "**" in pattern:
+            return None
+        path = posixpath.join(folder, pattern, "package.json")
+        if not re.search(r"[*?]", pattern) and ctx.has_file(path):
+            found.append(path)
+        elif pattern.count("*") > 3 or (matching := ctx.matching(path)) is None:
+            return None
+        else:
+            found += matching
+    return found
+
+
 def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
     """yarn.lock does not say what the project itself needs: its package.json files do."""
     folder = posixpath.dirname(rel)
-    manifests = {posixpath.join(folder, "package.json")} | {
+    root = posixpath.join(folder, "package.json")
+    manifests = {root} | {
         path
         for path in ctx.files
         if posixpath.basename(path) == "package.json" and rel in lockfiles_of(ctx, path)
     }
     graph: _Graph = {}
     installed: _Names = set()
+    lists_workspaces = False
     for block in re.split(r"\n(?=[^\s#])", text):
         needs: _Names = set()
         section = ""
@@ -169,14 +198,26 @@ def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
                 needs.add(_real_name(match[1].removesuffix(":"), match[2]))
         resolution = _YARN_RESOLUTION.search(block)
         if resolution and resolution[2]:  # a workspace, whose dependencies are all together here
+            lists_workspaces = True
             path = posixpath.normpath(posixpath.join(folder, resolution[2], "package.json"))
-            if ctx.has_file(path):
+            if ctx.read(path) is not None:
                 manifests.add(path)
             else:
                 installed |= needs
         elif named := resolution or _YARN_KEY.match(block):
             graph.setdefault(named[2] or named[1], set()).update(needs)
-    projects = [json.loads(content) for path in manifests if (content := ctx.read(path))]
+    if not lists_workspaces:  # version 1: only the package.json next to it does
+        content = ctx.read(root)
+        workspaces = _workspaces(ctx, folder, json.loads(content)) if content else None
+        if workspaces is None:
+            return set()
+        manifests.update(workspaces)
+    projects = []
+    for path in manifests:
+        if (content := ctx.read(path)) is not None:
+            projects.append(json.loads(content))
+        elif not lists_workspaces:
+            return set()
     declared, development = _roots(projects)
     return _walk(graph, installed | declared, development)
 
@@ -197,16 +238,7 @@ def _bun_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
 
 # --- Python ---------------------------------------------------------------------------------
 
-# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
-_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
-_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
 _REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.\-]*)")
-
-
-def read_toml(text: str) -> dict[str, Any]:
-    if _ENDLESS_KEY.search(text):
-        raise ValueError("a key has too many parts")
-    return tomllib.loads(text)
 
 
 def _required(*lists: Iterable[object]) -> _Names:
@@ -224,12 +256,13 @@ def _pyproject(ctx: CheckContext, rel: str, text: str) -> _Names:
     project, tool = data.get("project") or {}, data.get("tool") or {}
     installed = _required(
         project.get("dependencies") or (),
-        (tool.get("poetry") or {}).get("dependencies") or (),
+        *(table for table, for_development in poetry_tables(data) if not for_development),
     )
     development = _required(
         (data.get("build-system") or {}).get("requires") or (),
         (tool.get("uv") or {}).get("dev-dependencies") or (),
         *(required for _, required in _development_groups(data)),
+        *(table for table, for_development in poetry_tables(data) if for_development),
     )
     for extra, required in (project.get("optional-dependencies") or {}).items():
         names = development if _is_development_extra(extra) else installed

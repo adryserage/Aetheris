@@ -68,6 +68,16 @@ class CheckContext:
             return rel in self._cache
         return is_in_root(self.root, rel) and (self.root / rel).is_file()
 
+    def matching(self, pattern: str) -> list[str] | None:
+        """The files of the project a glob pattern finds. None when they cannot all be known."""
+        if self.root is None:
+            return None
+        try:
+            found = [path.relative_to(self.root).as_posix() for path in self.root.glob(pattern)]
+        except (OSError, ValueError, NotImplementedError):
+            return None
+        return found if all(map(self.has_file, found)) else None
+
     def code(self, rel: str) -> str | None:
         """What the code checks scan: the file, or only the inline scripts of an HTML page."""
         content = self.read(rel)

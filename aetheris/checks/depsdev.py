@@ -21,9 +21,10 @@ from aetheris.checks.dependency import (
     manifests,
     package_key,
     paths_up,
+    read_toml,
 )
-from aetheris.checks.development import development_packages, read_toml
-from aetheris.checks.vulnerabilities import Package, get_json, read_each
+from aetheris.checks.development import development_packages
+from aetheris.checks.vulnerabilities import Package, get_json, is_valid, read_each
 from aetheris.domain import Finding, Severity
 
 VERSION_URL = "https://api.deps.dev/v3/systems/{}/packages/{}/versions/{}"
@@ -49,16 +50,29 @@ _VERSION = re.compile(r"\d[\w.+!\-]{0,100}", re.ASCII)
 # From the least to the most demanding: OR takes the lowest, AND the highest.
 FINE, WEAK, UNKNOWN, STRONG = range(4)
 
-_STRONG = re.compile(r"A?GPL(?:-?v?\d[\d.]*(?:-only|-or-later)?)?\+?", re.IGNORECASE)
-_WEAK = re.compile(r"(?:LGPL|MPL|EPL|CDDL|EUPL).*|A?GPL-.*-with-.*", re.IGNORECASE)
-_NOT_STANDARD = re.compile(
-    r"non-standard|unknown|none|noassertion|unlicensed|(?:DocumentRef-.*:)?LicenseRef-.*",
+# Only the forms that exist, deprecated and usual ones included: another one is not a known licence.
+_SUFFIX = r"(?:-only|-or-later|\+)?"
+_STRONG = re.compile(
+    rf"(?:GPL(?:-?v?[123](?:\.0)?)?|AGPL(?:-?v?[13](?:\.0)?)?){_SUFFIX}", re.IGNORECASE
+)
+_WEAK = re.compile(
+    rf"LGPL(?:-?v?(?:2|2\.0|2\.1|3|3\.0))?{_SUFFIX}|MPL-(?:1\.0|1\.1|2\.0)|EPL-[12]\.0"
+    r"|CDDL-1\.[01]|EUPL-1\.[012]"
+    r"|GPL-2\.0-with-(?:autoconf|bison|classpath|font|GCC)-exception"
+    r"|GPL-3\.0-with-(?:autoconf|GCC)-exception",
     re.IGNORECASE,
 )
+_NOT_STANDARD = re.compile(
+    r"non-standard|unknown|none|noassertion|unlicensed|A?GPL.*|(?:DocumentRef-.*:)?LicenseRef-.*",
+    re.IGNORECASE,
+)
+_EXCEPTION = re.compile(r"[\w.\-]*(?:exception|-note)[\w.\-]*", re.IGNORECASE)
 _PROPRIETARY = re.compile(r"UNLICENSED|(?:LicenseRef-)?Proprietary", re.IGNORECASE)
 _PERMISSIVE = re.compile(
-    r"0BSD|(?:MIT|BSD|Apache|Artistic|BlueOak|PSF|Python|CC0|Zlib|BSL)(?:-.+)?|ISC|Unlicense|WTFPL"
-    r"|X11|PostgreSQL",
+    r"0BSD|MIT(?:-0|-CMU|-Modern-Variant)?|BSD(?:-[1234]-Clause)?|BSD-2-Clause-(?:Patent|Views)"
+    r"|BSD-3-Clause-Clear|Apache(?:-?1\.[01]|-?2(?:\.0)?)?|Artistic-[12]\.0|BlueOak-1\.0\.0"
+    r"|PSF-2\.0|Python-2\.0(?:\.1)?|CC0-1\.0|Zlib|BSL-1\.0|UPL-1\.0|AFL-[23]\.[01]|MulanPSL-2\.0"
+    r"|NCSA|HPND|ISC|Unlicense|WTFPL|X11|PostgreSQL",
     re.IGNORECASE,
 )
 _TOKENS = re.compile(r"[()]|[\w.+:\-]+", re.ASCII)
@@ -79,7 +93,8 @@ def _project_level(name: str) -> int:
     if _PROPRIETARY.fullmatch(name):
         return FINE
     level = _dependency_level(name)
-    return UNKNOWN if level == FINE and not _PERMISSIVE.fullmatch(name) else level
+    is_known = _PERMISSIVE.fullmatch(name.removesuffix("+"))
+    return UNKNOWN if level == FINE and not is_known else level
 
 
 def licence_level(expression: str, level_of: Callable[[str], int] = _dependency_level) -> int:
@@ -101,7 +116,7 @@ def licence_level(expression: str, level_of: Callable[[str], int] = _dependency_
         level = level_of(token)
         if tokens and tokens[-1] == "WITH":
             tokens.pop()
-            if tokens.pop() in {*_OPERATORS, "(", ")"}:
+            if not _EXCEPTION.fullmatch(tokens.pop()):
                 raise ValueError("not an exception")
             return WEAK if level == STRONG else level
         return level
@@ -140,21 +155,20 @@ class Licence(NamedTuple):
     level: int
 
 
-# Of the trove classifiers of PyPI, in this order: "GNU Lesser General Public License".
+# The last part of the trove classifiers of PyPI.
 _CLASSIFIERS = {
-    "GNU Lesser": WEAK,
-    "GNU Library": WEAK,
-    "GNU Affero": STRONG,
-    "GNU General": STRONG,
-    "Mozilla": WEAK,
-    "Eclipse": WEAK,
-    "Proprietary": FINE,
-    "MIT": FINE,
-    "BSD": FINE,
-    "Apache": FINE,
-    "ISC": FINE,
-    "Unlicense": FINE,
-    "Python Software Foundation": FINE,
+    STRONG: re.compile(
+        r"GNU (?:Affero )?General Public License(?: \(GPL\)| v[23](?: or later)? ?\(A?GPLv[23]\+?\)"
+        r"| v3)"
+    ),
+    WEAK: re.compile(r"(?:GNU Lesser|GNU Library|Mozilla Public|Eclipse Public) .*"),
+    FINE: re.compile(
+        r"MIT License|MIT No Attribution License \(MIT-0\)|BSD License|Zero-Clause BSD \(0BSD\)"
+        r"|Apache Software License|ISC License \(ISCL\)|The Unlicense \(Unlicense\)"
+        r"|Python Software Foundation License|zlib/libpng License|Academic Free License \(AFL\)"
+        r"|Boost Software License 1\.0 \(BSL-1\.0\)|Universal Permissive License \(UPL\)"
+        r"|University of Illinois/NCSA Open Source License|Other/Proprietary License"
+    ),
 }
 
 
@@ -180,7 +194,7 @@ def _python_licence(text: str) -> Licence | None:
     ]
     if classifiers:
         levels = [
-            next((level for word, level in _CLASSIFIERS.items() if word in name), UNKNOWN)
+            next((level for level, known in _CLASSIFIERS.items() if known.fullmatch(name)), UNKNOWN)
             for name in classifiers
         ]
         return Licence(", ".join(classifiers), _together(levels))
@@ -246,16 +260,21 @@ def _trim(answer: object) -> dict[str, Any] | None:
         return None
     if not isinstance(answer, dict):
         raise ValueError("not a version")
-    licences, reason = answer.get("licenses"), answer.get("deprecatedReason") or ""
-    status = answer.get("projectStatus") or {}
+    licences, status = answer.get("licenses"), answer.get("projectStatus")
+    if status is None:  # only PyPI has one
+        status = {}
+    texts = [answer.get("deprecatedReason")]
+    if isinstance(status, dict):
+        texts += [status.get("status"), status.get("reason")]
     if (
         not isinstance(answer.get("isDeprecated"), bool)
         or not isinstance(licences, list)
         or not all(isinstance(licence, str) for licence in licences)
-        or not isinstance(reason, str)
         or not isinstance(status, dict)
+        or not all(text is None or isinstance(text, str) for text in texts)
     ):
         raise ValueError("not a version")
+    reason, state, why = (text or "" for text in texts)
     if len(licences) > _MAX_LICENCES or any(len(one) > MAX_LICENCE for one in licences):
         licences = ["non-standard"]  # cut, it could mean something else
     return {
@@ -263,8 +282,8 @@ def _trim(answer: object) -> dict[str, Any] | None:
         "deprecatedReason": _short(reason, MAX_REASON),
         "licenses": licences,
         "projectStatus": {
-            "status": str(status.get("status") or "")[:20],
-            "reason": _short(str(status.get("reason") or ""), MAX_REASON),
+            "status": state[:20],
+            "reason": _short(why, MAX_REASON),
         },
     }
 
@@ -300,13 +319,9 @@ def _known(ctx: CheckContext, packages: Iterable[Package]) -> dict[str, dict[str
 
     without = "{left} of {total} packages not checked for deprecation and licence"
     cache = Cache.for_project(ctx.root)
-    known = {}
-    for key, value in lookup(cache, "depsdev", list(by_key), fetch, without, ctx.errors).items():
-        try:
-            known[key] = _trim(value)  # again: the cache is a file anyone can edit
-        except ValueError:
-            pass
-    return known
+    keys = list(by_key)
+    known = lookup(cache, "depsdev", keys, fetch, without, ctx.errors, is_valid(_trim))
+    return {key: _trim(value) for key, value in known.items()}
 
 
 # --- Findings -------------------------------------------------------------------------------
@@ -380,16 +395,20 @@ def _file_findings(
     return findings
 
 
-def _dart_names(ctx: CheckContext, rel: str, packages: list[Package]) -> list[str]:
-    """Without a lockfile, also those declared as a range: deps.dev has none of them anyway."""
+def _dart_names(
+    ctx: CheckContext, rel: str, packages: list[Package], locked: dict[str, set[str]]
+) -> list[str]:
+    """Also those declared as a range that no lockfile holds: deps.dev has none of them anyway."""
     names = [name for ecosystem, name, _ in packages if ecosystem == "Pub"]
-    if rel.rpartition("/")[2] == "pubspec.yaml" and not lockfiles_of(ctx, rel):
+    if rel.rpartition("/")[2] == "pubspec.yaml":
+        listed = {name for lock in lockfiles_of(ctx, rel) for name in locked.get(lock, ())}
         data = yaml.safe_load(ctx.read(rel) or "") or {}
         names += [
             str(name)
             for section in ("dependencies", "dev_dependencies")
             for name, spec in (data.get(section) or {}).items()
-            if not isinstance(spec, dict) or "version" in spec  # not a folder, git or the SDK
+            if name not in listed
+            and not (isinstance(spec, dict) and spec.keys() & {"sdk", "git", "path"})
         ]
     return list(dict.fromkeys(names))
 
@@ -415,9 +434,10 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
     files = [(rel, found) for rel, found in manifests(ctx) if not isinstance(found, Exception)]
     known = _known(ctx, [p for _, packages in files for p in packages if _is_supported(p)])
     licences = _Licences(ctx)
+    names = {rel: {name for _, name, _ in packages} for rel, packages in files}
     findings = []
     for rel, packages in files:
-        dart = _dart_names(ctx, rel, packages)
+        dart = _dart_names(ctx, rel, packages, names)
         covered = [package for package in packages if package[0] in _SYSTEMS]
         unknown = [
             f"{package[1]}@{package[2]}"
