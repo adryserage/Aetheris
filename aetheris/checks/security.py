@@ -128,9 +128,14 @@ _RAW_SQL = re.compile(
 )
 
 
+# The closing quote is optional: a string that never closes must not be read again from each quote.
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*+\"?|'(?:[^'\\\n]|\\.)*+'?|`(?:[^`\\]|\\.)*+`?", re.S)
+_LOGIC = re.compile(r"&&|\|\|")
+
+
 def _is_sql_tag(before: str) -> bool:
     """Whether the text before a template ends with `sql` or `sql<Row>`."""
-    before = before.rstrip(" ")  # a line break can end a comment, not a tag
+    before = before.rstrip(" \t")  # a line break can end a comment, not a tag
     if before.endswith(">") and not before.endswith("=>"):
         depth = 0
         for index in range(len(before) - 1, -1, -1):
@@ -139,7 +144,9 @@ def _is_sql_tag(before: str) -> bool:
             elif before[index] == "<":
                 depth -= 1
                 if not depth:
-                    before = before[:index]
+                    # `sql < a && b >` compares: no type holds && or || outside its strings
+                    if not _LOGIC.search(_STRING.sub("", before[index:])):
+                        before = before[:index].rstrip(" \t")
                     break
     return bool(_SQL_TAG.search(before))
 

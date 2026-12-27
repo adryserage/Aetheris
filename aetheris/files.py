@@ -42,6 +42,19 @@ LANGUAGES: dict[str, str] = {
 }
 
 MANIFESTS = ("package.json", "pubspec.yaml", "requirements.txt", "pyproject.toml")
+LOCKFILES = frozenset(
+    {
+        "npm-shrinkwrap.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "pubspec.lock",
+        "uv.lock",
+        "poetry.lock",
+        "pdm.lock",
+    }
+)
 
 EXCLUDED_DIRS = frozenset(
     {
@@ -73,7 +86,7 @@ EXCLUDED_DIRS = frozenset(
 )
 
 EXCLUDED_FILE_SUFFIXES = (".min.js", ".min.css", ".map", ".lock", ".egg", ".whl")
-EXCLUDED_FILE_NAMES = frozenset({"package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".DS_Store"})
+EXCLUDED_FILE_NAMES = frozenset({".DS_Store"})
 
 BINARY_SUFFIXES = frozenset(
     {
@@ -122,6 +135,7 @@ class PathOutsideRootError(ValueError):
 class FileSelection:
     files: list[str]
     truncated: bool
+    lockfiles: list[str]  # apart: only the dependency checks read them
 
 
 def project_root() -> Path:
@@ -304,6 +318,10 @@ def is_manifest(rel: str) -> bool:
     return Path(rel).name in MANIFESTS
 
 
+def is_lockfile(rel: str) -> bool:
+    return Path(rel).name in LOCKFILES
+
+
 def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     """File content, or None when it is missing, too large or binary."""
     try:
@@ -320,6 +338,8 @@ def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
 
 def _is_candidate(path: str) -> bool:
     name = os.path.basename(path)
+    if name in LOCKFILES:  # whatever its size: the check says when it is too large
+        return os.path.isfile(path)
     if name in EXCLUDED_FILE_NAMES or name.endswith(EXCLUDED_FILE_SUFFIXES):
         return False
     if os.path.splitext(name)[1].lower() in BINARY_SUFFIXES:
@@ -374,8 +394,17 @@ def _ignored(rel: str, specs: _Specs) -> bool:
     return False
 
 
-def _walk(root: Path, start: str, limit: int, out: dict[str, None]) -> bool:
-    """Collect candidate files under start into out. Return True when the limit cut the walk.
+def _add(rel: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> bool:
+    """Keep a candidate file. False when there are already too many of its kind."""
+    kept = locks if is_lockfile(rel) else out
+    if len(kept) >= limit and rel not in kept:
+        return False
+    kept[rel] = None
+    return True
+
+
+def _walk(root: Path, start: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> bool:
+    """Collect candidate files under start into out and locks. Return True when the limit cut the walk.
 
     start and the paths below are relative to root, with "/", and a folder ends with "/".
     Strings and not Path objects: those took most of the time of a walk.
@@ -416,11 +445,8 @@ def _walk(root: Path, start: str, limit: int, out: dict[str, None]) -> bool:
                 real = os.path.realpath(real)
                 if not Path(real).is_relative_to(root):
                     continue
-            if not _is_candidate(real):
-                continue
-            if len(out) >= limit:
+            if _is_candidate(real) and not _add(rel, limit, out, locks):
                 return True
-            out[rel] = None
         stack.extend(reversed(subdirs))
     return False
 
@@ -430,16 +456,15 @@ def select_files(
 ) -> FileSelection:
     """Files to inspect. paths=None means the whole repo. Raises PathOutsideRootError."""
     out: dict[str, None] = {}  # an ordered set: the paths can overlap
+    locks: dict[str, None] = {}
     truncated = False
     for raw in ["."] if paths is None else paths:
         resolved = resolve_in_root(root, raw)
         if os.path.isdir(resolved):
             start = "" if resolved == root else to_rel(root, resolved) + "/"
-            truncated = _walk(root, start, limit, out)
-        elif _is_candidate(str(resolved)) and (rel := to_rel(root, resolved)) not in out:
-            truncated = len(out) >= limit
-            if not truncated:
-                out[rel] = None
+            truncated = _walk(root, start, limit, out, locks)
+        elif _is_candidate(str(resolved)):
+            truncated = not _add(to_rel(root, resolved), limit, out, locks)
         if truncated:
             break
-    return FileSelection(files=list(out), truncated=truncated)
+    return FileSelection(files=list(out), truncated=truncated, lockfiles=list(locks))
