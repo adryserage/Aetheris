@@ -122,7 +122,7 @@ _FROM_MODULE = re.compile(
     r"(?:const|let|var)\s+(?P<b>\{[^}]{0,300}\}|[\w$]+)\s*=\s*(?:await\s+)?(?:require|import)"
     r"\s*\(\s*)[\"'](?:node:)?child_process[\"']"
 )
-_PROMISIFIED = re.compile(r"\b([\w$]+)\s*=\s*(?:util\.)?promisify\s*\(\s*([\w$.]+)\s*\)")
+_PROMISIFIED = re.compile(r"(?<![\w$])([\w$]+)\s*=\s*(?:util\.)?promisify\s*\(\s*([\w$.]+)\s*\)")
 _NAMED = re.compile(r"([\w$]+)(?:\s*(?::|\bas\b)\s*([\w$]+))?")
 _COMMANDS = {
     "exec": True,

@@ -102,9 +102,15 @@ _DECLARED = re.compile(
 )
 IDENTIFIER = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*(?!\s*:)")
 _TEST = re.compile(r"^[^?+`(\[{]*\?(?![.?])")  # `test ? "a" : "b"` is one of two constants
+_NUMBER = re.compile(r"-?[\d.][\w.]*")
+# What the machine and the project say, not a user.
+_OF_THE_MACHINE = re.compile(
+    r"(?<![\w$.])(?:process\.(?:execPath|platform|arch|pid|cwd)|os\.EOL|"
+    r"path\.(?:sep|join|resolve|dirname|basename))\b"
+)
 _WORDS = frozenset(
     "await async new typeof void null undefined true false this function return if else in of "
-    "instanceof String".split()
+    "instanceof String __dirname __filename".split()
 )
 
 
@@ -165,10 +171,9 @@ class Script:
         if len(declared) != 1:
             return False
         kind, start, end = declared[0]
-        return (
-            kind == "const"
-            and not self.code[start:end].strip()
-            and bool(self.source[start:end].strip())
+        code = self.code[start:end].strip()  # a text is blanked, a number is not
+        return kind == "const" and bool(
+            _NUMBER.fullmatch(code) or not code and self.source[start:end].strip()
         )
 
     def is_built(self, start: int, end: int, follow: bool = True) -> bool:
@@ -189,6 +194,6 @@ class Script:
             return follow and self.built[code]
         if code.startswith(("[", "{", "(", "function", "async")) or "=>" in code:
             return False
-        code = _TEST.sub("", code)
+        code = _OF_THE_MACHINE.sub("", _TEST.sub("", code))
         names = [n for n in IDENTIFIER.findall(code) if n not in _WORDS]
         return any(not self.is_constant(name) for name in names)

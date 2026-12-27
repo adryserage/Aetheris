@@ -146,6 +146,10 @@ HOSTILE = {
     + "db.find(req.body)})",
     "promisified commands": "const {exec} = require('child_process');"
     + "".join(f"a{i}=promisify(exec);" for i in range(SIZE // 25)),
+    "names made of $": "const {exec} = require('child_process');" + "a$" * (SIZE // 2),
+    "one route made of $": "app.post('/a', (req) => { db.find(req.body);"
+    + "a$" * (SIZE // 2)
+    + "})",
     "one command name": "const {exec} = require('child_process');"
     + ("const x = " + "b + " * 100 + "c;") * 20
     + "exec(y);exec(x);" * (SIZE // 16),
