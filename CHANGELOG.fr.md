@@ -9,6 +9,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-12-27
+
 ### ✨ Ajouts
 
 - Un paquet vulnérable est signalé avec la gravité de ses avis au lieu de toujours `high`, ses CVE, leurs versions corrigées, la première version qui les corrige toutes, et une priorité : corriger maintenant (`fix now`) ou planifier (`plan`). Un paquet malveillant est `critical` et à retirer tout de suite (#140, #146).
@@ -1511,7 +1513,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.0.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.1.0...HEAD
+[7.1.0]: https://github.com/adryserage/aetheris/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
 [6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
 [6.1.2]: https://github.com/adryserage/aetheris/compare/v6.1.1...v6.1.2
