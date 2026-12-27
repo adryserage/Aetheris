@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -13,6 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
+from aetheris import changes
 from aetheris.changes import GitError, content_at, tree_of
 from aetheris.checks import CHECKS, packages, registries
 from aetheris.checks.packages import popular, resembles
@@ -476,6 +478,7 @@ PRIVATE_PYPI = {
         f'pypi.url = "{COMPANY}"\n',
         "[pypi\n",
     ],
+    "Pipfile": [f'[[source]]\nname = "a"\nurl = "{COMPANY}"\n'],
     "pyproject.toml": [
         f'[[tool.uv.index]]\nname = "a"\nurl = "{COMPANY}"\n',
         f'[[tool.pdm.source]]\nname = "a"\nurl = "{COMPANY}"\n',
@@ -619,6 +622,7 @@ HOME_FILES = [
     (".config/pdm/config.toml", PRIVATE_PYPI["pdm.toml"][0], "pyproject.toml"),
     ("../etc/xdg/pdm/config.toml", PRIVATE_PYPI["pdm.toml"][1], "pyproject.toml"),
     ("../etc/npmrc", PRIVATE_NPM[".npmrc"], "package.json"),
+    (".config/pnpm/config.yaml", PRIVATE_NPM["pnpm-workspace.yaml"], "package.json"),
     ("../etc/pip.conf", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
     ("../etc/xdg/pip/pip.conf", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
     ("../etc/uv/uv.toml", PRIVATE_PYPI["uv.toml"][1], "pyproject.toml"),
@@ -629,6 +633,42 @@ HOME_FILES = [
 def test_the_registries_of_the_machine_count(repo, registry, offline, file, text, wanted):
     write(repo.parent / "home", file, text)
     manifest(repo, wanted, SECRET)
+    assert_nothing_leaks(registry, offline)
+
+
+@pytest.mark.parametrize("way", ["variable", "npmrc", "node"])
+def test_the_global_settings_of_npm_count(repo, registry, offline, monkeypatch, way):
+    prefix = repo.parent / "node"
+    write(prefix, "etc/npmrc", PRIVATE_NPM[".npmrc"])
+    if way == "variable":
+        monkeypatch.setenv("NPM_CONFIG_PREFIX", str(prefix))
+    elif way == "npmrc":
+        monkeypatch.setenv("ZZ_TOP", str(repo.parent))
+        write(repo.parent / "home", ".npmrc", "a=b\nprefix = ${ZZ_TOP}/node\n")
+    else:
+        write(prefix, "bin/node", "")
+        (prefix / "bin/node").chmod(0o755)
+        (repo.parent / "node-link").symlink_to(prefix / "bin")
+        monkeypatch.setenv("PATH", str(repo.parent / "node-link"), prepend=os.pathsep)
+    manifest(repo, "package.json", SECRET)
+    assert_nothing_leaks(registry, offline)
+
+
+@pytest.mark.parametrize(
+    "file, text, wanted",
+    [
+        (".npmrc", PRIVATE_NPM[".npmrc"], "package.json"),
+        (".yarnrc.yml", PRIVATE_NPM[".yarnrc.yml"], "package.json"),
+        ("pyproject.toml", PRIVATE_PYPI["pyproject.toml"][0], "requirements.txt"),
+    ],
+)
+def test_the_settings_above_a_root_inside_a_repository_count(
+    repo, registry, offline, monkeypatch, file, text, wanted
+):
+    (repo / ".git").mkdir(exist_ok=True)
+    write(repo, file, text)
+    manifest(repo / "apps/web", wanted, SECRET)
+    monkeypatch.setenv("AETHERIS_ROOT", str(repo / "apps/web"))
     assert_nothing_leaks(registry, offline)
 
 
@@ -898,9 +938,12 @@ def test_an_unknown_base_is_told(old_manifests, registry, base):
     assert found == [] and "unverified_package: GitError" in error
 
 
-def test_a_file_that_was_not_there_is_not_an_unknown_revision(old_manifests):
+def test_a_file_that_was_not_there_is_not_an_unknown_revision(old_manifests, monkeypatch):
     tree = tree_of(old_manifests, "HEAD")
     assert content_at(old_manifests, tree, "nope/package.json") is None
+    monkeypatch.setattr(changes, "MAX_FILE_BYTES", 5)
+    assert content_at(old_manifests, tree, "requirements.txt") is None
+    monkeypatch.undo()
     assert "zz-before" in content_at(old_manifests, tree, "requirements.txt")
 
 
