@@ -148,6 +148,10 @@ def _npm_target(name: str, spec: object) -> str | None:
     return name
 
 
+# The catalogs of a folder by name, and what replaces each package.
+_Tables = tuple[dict[str, dict[Any, Any]], dict[str, list[object]]]
+
+
 class _NpmProject:
     """What the settings of a project say of the names: its catalogs, and those it replaces."""
 
@@ -155,6 +159,7 @@ class _NpmProject:
         self._read = read
         self._most = most  # folders to go through above a manifest
         self._files: dict[str, dict[Any, Any]] = {}
+        self._folders: dict[str, _Tables] = {}
 
     def _load(self, rel: str) -> dict[Any, Any]:
         if rel not in self._files:
@@ -166,35 +171,38 @@ class _NpmProject:
                 self._files[rel] = {}
         return self._files[rel]
 
-    def targets(self, manifest: str) -> Callable[[str, object], str | None]:
-        """_npm_target for a manifest, once its catalogs and replacements are applied."""
-        catalogs: dict[str, dict[Any, Any]] = defaultdict(dict)
-        replaced: dict[str, list[object]] = defaultdict(list)
-        for folder in folders_of(manifest, self._most):
+    def _tables(self, folder: str) -> _Tables:
+        if folder not in self._folders:
+            catalogs: dict[str, dict[Any, Any]] = defaultdict(dict)
+            replaced: dict[str, list[object]] = defaultdict(list)
             for file in ("package.json", "pnpm-workspace.yaml", ".yarnrc.yml"):
                 data = self._load(join(folder, file))
                 for found in (data, _dict(data.get("workspaces"))):
                     catalogs["default"] |= _dict(found.get("catalog"))
                     for name, catalog in _dict(found.get("catalogs")).items():
                         catalogs[str(name)] |= _dict(catalog)
-                pnpm = _dict(data.get("pnpm"))
-                for table in (
-                    data.get("overrides"),
-                    data.get("resolutions"),
-                    pnpm.get("overrides"),
-                ):
+                overrides = _dict(data.get("pnpm")).get("overrides")
+                for table in (data.get("overrides"), data.get("resolutions"), overrides):
                     for key, spec in _dict(table).items():
                         key = str(key)  # `name` or `name@^1`
                         replaced[key[:1] + key[1:].partition("@")[0]].append(spec)
+            self._folders[folder] = catalogs, replaced
+        return self._folders[folder]
+
+    def targets(self, manifest: str) -> Callable[[str, object], str | None]:
+        """_npm_target for a manifest, once its catalogs and replacements are applied."""
+        above = [self._tables(folder) for folder in folders_of(manifest, self._most)]
 
         def target(name: str, spec: object) -> str | None:
-            for other in replaced.get(name, ()):
+            for other in (spec for _, replaced in above for spec in replaced.get(name, ())):
                 if isinstance(other, str) and not other.startswith(("$", "catalog:")):
                     if (found := _npm_target(name, other)) != name:
                         return found
             if isinstance(spec, str) and spec.strip().startswith("catalog:"):
                 catalog = spec.strip().removeprefix("catalog:").strip() or "default"
-                spec = catalogs.get(catalog, {}).get(name, "*")
+                spec = "*"
+                for catalogs, _ in above:  # the root has the last word
+                    spec = catalogs.get(catalog, {}).get(name, spec)
             return _npm_target(name, spec)
 
         return target

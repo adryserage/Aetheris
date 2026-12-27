@@ -20,7 +20,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🔄 Changements
 
-- L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip et uv de votre machine (#142).
+- L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip, uv et PDM de votre machine (#142).
 - Les versions exactes des tables de Poetry dans `pyproject.toml` sont cherchées aussi, y compris pour les vulnérabilités (#149).
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
 

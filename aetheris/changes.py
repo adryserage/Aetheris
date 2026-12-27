@@ -5,6 +5,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from aetheris.files import MAX_FILE_BYTES
+
 GIT_TIMEOUT_SECONDS = 20
 _SAFE_REV = re.compile(r"^[\w./~^@{}\-]+$")
 
@@ -68,6 +70,9 @@ def tree_of(root: Path, base: str) -> str:
 
 
 def content_at(root: Path, tree: str, rel: str) -> str | None:
-    """The text of a file in a tree of tree_of, or None when it was not there."""
+    """The text of a file in a tree of tree_of, or None when it was not there, or too large."""
+    size = _run(root, "cat-file", "-s", f"{tree}:./{rel}")
+    if size.returncode or int(size.stdout) > MAX_FILE_BYTES:
+        return None
     proc = _run(root, "cat-file", "blob", f"{tree}:./{rel}")
     return None if proc.returncode else proc.stdout.decode("utf-8", errors="replace")

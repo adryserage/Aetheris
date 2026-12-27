@@ -8,6 +8,7 @@ file that cannot be read, a variable without a value), a registry counts as priv
 import configparser
 import os
 import re
+import shutil
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -250,6 +251,19 @@ def _uv_toml(private: Private, text: str) -> None:
     _uv_settings(private, tomllib.loads(text))
 
 
+def _pdm_toml(private: Private, text: str) -> None:
+    """The settings `pdm config` writes: `pypi.url`, and `pypi.NAME.url` for each other index."""
+    index = _dict(tomllib.loads(text).get("pypi"))
+    for table in (index, *(value for value in index.values() if isinstance(value, dict))):
+        if "url" in table:
+            private.registry("PyPI", table["url"])
+
+
+def _pipfile(private: Private, text: str) -> None:
+    for source in _list(tomllib.loads(text).get("source")):
+        private.registry("PyPI", _dict(source).get("url"))
+
+
 def _pyproject(private: Private, text: str) -> None:
     tool = _dict(tomllib.loads(text).get("tool"))
     _uv_settings(private, tool.get("uv"))
@@ -307,6 +321,8 @@ _PYPI_FILES: dict[str, _Reader] = {
     "pip.conf": _pip_conf,
     "pip.ini": _pip_conf,
     "uv.toml": _uv_toml,
+    "pdm.toml": _pdm_toml,
+    "Pipfile": _pipfile,
     "pyproject.toml": _pyproject,
 }
 # The first two are where a project often has its virtual environment.
@@ -322,6 +338,29 @@ def _apply(private: Private, ecosystem: str, reader: _Reader, text: str | None) 
         private.ecosystems.add(ecosystem)
 
 
+_PREFIX = re.compile(r"^\s*[\"']?prefix[\"']?\s*=\s*[\"']?([^\"'\n]+)", re.M)
+
+
+def _npm_prefixes(env: Mapping[str, str], home: Path) -> Iterator[Path]:
+    """Where npm is installed: `npm config set --global` writes in `etc/npmrc` there."""
+    found = [
+        value for name, value in env.items() if name.lower() in ("npm_config_prefix", "prefix")
+    ]
+    try:
+        with (home / ".npmrc").open(encoding="utf-8", errors="replace") as file:
+            found += _PREFIX.findall(file.read(MAX_FILE_BYTES))
+    except OSError:
+        pass
+    for value in found:
+        value = re.sub(r"\$\{(\w+)\}", lambda m: env.get(m[1], m[0]), value.strip())
+        if value:
+            yield home / value[2:] if value.startswith("~/") else Path(value)
+    if folder := env.get("APPDATA"):  # Windows
+        yield Path(folder) / "npm"
+    if node := shutil.which("node", path=env.get("PATH")):
+        yield Path(os.path.realpath(node)).parent.parent
+
+
 def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]]:
     try:
         home = Path.home()
@@ -329,20 +368,29 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
         home = ETC
     config = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
     shared = [Path(p) for p in (env.get("XDG_CONFIG_DIRS") or str(ETC / "xdg")).split(os.pathsep)]
-    npm = [home / ".npmrc", ETC / "npmrc", config / "pnpm" / "rc"]
+    npm = [home / ".npmrc", ETC / "npmrc"]
+    npm += [prefix / "etc" / "npmrc" for prefix in _npm_prefixes(env, home)]
+    pnpm = [config / "pnpm"]
     pip = [home / ".pip" / "pip.conf", ETC / "pip.conf"]
     pip += [folder / "pip" / "pip.conf" for folder in (config, *shared)]
     uv = [folder / "uv" / "uv.toml" for folder in (config, *shared, ETC)]
+    pdm = [folder / "pdm" / "config.toml" for folder in (config, *shared)]
     if sys.platform == "darwin":
-        pip.append(home / "Library" / "Application Support" / "pip" / "pip.conf")
+        support = Path("Library") / "Application Support"
+        pnpm.append(home / "Library" / "Preferences" / "pnpm")
+        pip.append(home / support / "pip" / "pip.conf")
+        pdm += [folder / support / "pdm" / "config.toml" for folder in (home, Path("/"))]
     for variable in ("APPDATA", "PROGRAMDATA"):  # Windows
         if folder := env.get(variable):
             pip.append(Path(folder) / "pip" / "pip.ini")
             uv.append(Path(folder) / "uv" / "uv.toml")
     if sys.platform == "win32":
         pip.append(home / "pip" / "pip.ini")
-    if folder := env.get("VIRTUAL_ENV"):
-        pip += [Path(folder) / "pip.conf", Path(folder) / "pip.ini"]
+        pdm.append(home / "AppData" / "Local" / "pdm" / "pdm" / "config.toml")
+        pdm.append(Path(env.get("PROGRAMDATA") or home) / "pdm" / "pdm" / "config.toml")
+    for variable in ("VIRTUAL_ENV", "CONDA_PREFIX"):
+        if folder := env.get(variable):
+            pip += [Path(folder) / "pip.conf", Path(folder) / "pip.ini"]
     for name, value in env.items():
         if value and name.lower() in ("npm_config_userconfig", "npm_config_globalconfig"):
             npm.append(Path(value))
@@ -350,13 +398,17 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
             pip.append(Path(value))
         elif value and name.lower() == "uv_config_file":
             uv.append(Path(value))
-    yield from (("npm", _npmrc, path) for path in npm)
+        elif value and name.lower() == "pdm_config_file":
+            pdm.append(Path(value))
+    yield from (("npm", _npmrc, path) for path in (*npm, *(folder / "rc" for folder in pnpm)))
+    yield from (("npm", _pnpm_workspace, folder / "config.yaml") for folder in pnpm)
     yield "npm", _yarnrc, home / ".yarnrc"
     yield "npm", _yarnrc_yml, home / ".yarnrc.yml"
     yield "npm", _bunfig, home / ".bunfig.toml"
     yield "npm", _bunfig, config / ".bunfig.toml"
     yield from (("PyPI", _pip_conf, path) for path in pip)
     yield from (("PyPI", _uv_toml, path) for path in uv)
+    yield from (("PyPI", _pdm_toml, path) for path in pdm)
 
 
 _NPM_VARIABLES = (
@@ -408,11 +460,23 @@ def _machine(env: Mapping[str, str]) -> Private:
     return private
 
 
+def _repository(root: Path) -> Path:
+    """The Git repository that holds the root, or the root itself."""
+    return next((folder for folder in (root, *root.parents) if (folder / ".git").exists()), root)
+
+
 class Registries:
-    """The private registries of each manifest of a project."""
+    """The private registries of each manifest of a project.
+
+    The root can be one folder of a repository: the settings above it count too.
+    """
 
     def __init__(self, ctx: CheckContext) -> None:
-        self._ctx = ctx
+        assert ctx.root is not None
+        root = ctx.root.resolve()
+        top = _repository(root)
+        self._ctx = CheckContext(root=top, files=[])
+        self._prefix = root.relative_to(top).as_posix().removeprefix(".")
         self._machine = _machine(os.environ)
         self._folders: dict[str, Private] = {}
 
@@ -421,7 +485,7 @@ class Registries:
         if folder not in self._folders:
             private = Private()
             private.add(self._machine)
-            for parent in folders_of(manifest):
+            for parent in folders_of(join(self._prefix, manifest)):
                 self._read_folder(private, parent)
             self._folders[folder] = private
         return self._folders[folder]
