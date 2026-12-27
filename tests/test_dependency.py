@@ -222,6 +222,21 @@ def test_dart_lockfile(repo, looked_up):
     assert looked_up == [("http", "1.2.0")]
 
 
+def test_a_dart_lockfile_with_other_quotes_is_read(repo, looked_up):
+    write(repo, "pubspec.yaml", "dependencies:\n  a: ^1.0.0\n")
+    write(
+        repo,
+        "pubspec.lock",
+        "packages:\n  a:\n    source: hosted\n    version: 1.2.0\n"
+        "  b:\n    source: 'hosted'\n    version: '2.0.0' # kept\n"
+        '  c:\n    source: "hosted"\n    version: "3.0.0"\n'
+        "  d:\n    source: git\n    version: 4.0.0\n"
+        "  e:\n    source: hosted\n    version: \"5.0.0'\n",
+    )
+    run_checks("dependency")
+    assert looked_up == [("a", "1.2.0"), ("b", "2.0.0"), ("c", "3.0.0")]
+
+
 def test_a_workspace_uses_the_closest_lockfile_even_when_only_it_is_reviewed(repo, looked_up):
     lock = json.dumps({"packages": {"node_modules/a": {"version": "4.6.7"}}})
     write(repo, "package-lock.json", lock)

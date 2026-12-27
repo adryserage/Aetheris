@@ -105,8 +105,11 @@ _YARN_CLASSIC = re.compile(
 )
 _YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
 _BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
+# Pub writes `version: "1.2.3"`. The same without quotes, or between single ones, is the same YAML.
 _PUB_PACKAGE = re.compile(
-    r"^  (\w+):\n(?:    (?!source:).*\n)*+    source: hosted\n    version: \"([^\"\n]+)\"", re.M
+    r"^  (\w+):\n(?:    (?!source:).*\n)*+    source: [\"']?hosted[\"']?\n    version: "
+    r"(?:\"(?=[^\"'\s]+\")|'(?=[^\"'\s]+')|(?=[^\"'\s]+[ \t]*(?:#.*)?$))([^\"'\s#]+)",
+    re.M,
 )
 _TOML_PACKAGE = re.compile(r"name = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
