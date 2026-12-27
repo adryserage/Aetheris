@@ -78,7 +78,7 @@ No finding does not mean a good score. Nothing is reported about:
 - a package that declares no repository, or one outside GitHub, and Dart packages, which deps.dev does not cover;
 - a dependency without a known version. The version is the one of the closest lockfile, the highest when it holds several. Without a lockfile, it is the one `osv_lookup` reads in the manifest, or the exact version in the tables of Poetry.
 
-Direct dependencies are those of `dependencies`, `devDependencies` and `optionalDependencies` in `package.json`, those of `pyproject.toml` with its extras, groups and the tables of Poetry and uv, and every exact pin of `requirements.txt`, where nothing tells direct ones from the others. Workspaces, folders, addresses and Git repositories are left out. When you review a lockfile alone, the manifest next to it is read.
+Direct dependencies are those of `dependencies`, `devDependencies` and `optionalDependencies` in `package.json`, those of `pyproject.toml` with its extras, groups and the tables of Poetry and uv, and every exact pin of `requirements.txt`, where nothing tells direct ones from the others. What comes from the project itself or from an address is left out: members of a workspace, folders and Git repositories. The lockfile says where each dependency comes from. Without one, the workspace declared in `package.json`, `pnpm-workspace.yaml` or `[tool.uv.workspace]` gives its members, even those you do not review. When you review a lockfile alone, the manifest next to it is read.
 
 The data of Scorecard is under [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/), and that of deps.dev under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

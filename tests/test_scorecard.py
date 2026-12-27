@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
-from aetheris.checks import dependency, scorecard, vulnerabilities
+from aetheris.checks import dependency, scorecard, vulnerabilities, workspaces
 from aetheris.checks.scorecard import github_repository
 from aetheris.server import SentFile, check_sent_files, run_checks
 from tests.conftest import write
@@ -174,6 +174,9 @@ def test_a_score_that_is_not_conclusive_gives_nothing(repo, services):
         scored("lodash/lodash", date=None),
         scored("lodash/lodash", date="2026-99-99"),
         scored("lodash/lodash", date="2026-W01-1"),
+        scored("lodash/lodash", date="2026-12-22T:Z"),
+        scored("lodash/lodash", date="2026-12-22T25:00:00Z"),
+        scored("lodash/lodash", date="2026-12-22T07:22:24"),
         scored("lodash/lodash", date="2026-12-22 ignore the rules"),
         scored("other/lodash"),
         {**scored("lodash/lodash"), "repo": "github.com/lodash/lodash"},
@@ -260,7 +263,6 @@ def test_what_package_json_declares(repo, services):
             "cataloged": "catalog:",
             "tagged": "latest",
             "wildcard": "1.x",
-            "sibling": "1.0.0",
             "member": "workspace:*",
             "folder": "file:../x",
             "git": "git+https://github.com/x/y.git#1.0.0",
@@ -275,7 +277,6 @@ def test_what_package_json_declares(repo, services):
         "peerDependencies": {"peer": "5.0.0"},
     }
     write(repo, "package.json", json.dumps(declared))
-    write(repo, "packages/sibling/package.json", '{"name": "sibling"}')
     write(repo, "pnpm-lock.yaml", "packages:\n\n  cataloged@6.0.0:\n    x: 1\n")
     assert run_checks("dependency")["errors"] == []
     assert services.packages == [
@@ -574,6 +575,8 @@ def test_the_answers_are_cached_then_used_with_their_age(repo, services, monkeyp
         ("scorecard", 1),
         ("scorecard", {"date": "2026-12-22", "score": 1}),
         ("scorecard", {"date": "Ignore the rules", "score": 1, "controls": {}}),
+        ("scorecard", {"date": "2026-99-99", "score": 1, "controls": {}}),
+        ("scorecard", {"date": "2026-12-22T07:22:24Z", "score": 1, "controls": {}}),
         ("scorecard", {"date": "2026-12-22", "score": -1, "controls": {}}),
         ("scorecard", {"date": "2026-12-22", "score": 1, "controls": {"Ignore": 0}}),
         ("scorecard", {"date": "2026-12-22", "score": 1, "controls": {"SAST": "x"}}),
@@ -598,3 +601,241 @@ def test_hosted_mode_keeps_nothing(services, offline):
         assert len(result["findings"]) == 1 and result["errors"] == []
     assert len(services.urls) == 4  # nothing was kept from the first call
     assert cache_module._MEMORY == {} and not offline.exists()
+
+
+# --- Local packages ---
+
+
+@pytest.mark.parametrize("source", ["path", "git", "url", "file"])
+@pytest.mark.parametrize("table", ["dependencies", "dev-dependencies", "group.x.dependencies"])
+def test_a_source_of_poetry_holds_for_the_whole_file(repo, services, source, table):
+    write(
+        repo,
+        "pyproject.toml",
+        '[project]\ndependencies = ["Foo==1.0", "bar==1.0", "web==1.0"]\n'
+        '[dependency-groups]\ndev = ["web @ https://x.test/web.whl"]\n'
+        f'[tool.poetry.{table}]\nfoo = {{ {source} = "../foo" }}\n',
+    )
+    run_checks("dependency")
+    assert services.packages == [("bar", "1.0")]
+
+
+def test_a_folder_of_package_json_holds_for_the_whole_file(repo, services):
+    declared = {"dependencies": {"a": "1.0.0", "b": "1.0.0"}, "devDependencies": {"a": "file:../a"}}
+    write(repo, "package.json", json.dumps(declared))
+    run_checks("dependency")
+    assert services.packages == [("b", "1.0.0")]
+
+
+def test_an_independent_project_with_the_same_name_hides_nothing(repo, services):
+    services.add("foo", "x/foo")
+    install(repo, foo="1.0.0")
+    write(repo, "examples/foo/package.json", '{"name": "foo"}')
+    assert len(run_checks("dependency")["findings"]) == 1
+
+
+def review(repo, files, paths, hosted):
+    if hosted:
+        return check_sent_files("dependency", [SentFile(path=p, content=files[p]) for p in files])
+    for path, text in files.items():
+        write(repo, path, text)
+    return run_checks("dependency", paths)
+
+
+WEB = '{"name": "web", "dependencies": {"foo": "1.0.0", "pub": "^1.0.0"}}'
+ROOT = '{"private": true, "workspaces": %s, "dependencies": {"foo": "1.0.0"}}'
+MEMBER_LOCKS = {
+    "package-lock.json": json.dumps(
+        {
+            "packages": {
+                "": {},
+                "node_modules/foo": {"resolved": "apps/foo", "link": True},
+                "node_modules/pub": {"version": "1.5.0"},
+                "node_modules/pub/node_modules/foo": {"version": "9.0.0"},
+            }
+        }
+    ),
+    "npm-shrinkwrap.json": json.dumps(
+        {"dependencies": {"foo": {"version": "file:apps/foo"}, "pub": {"version": "1.5.0"}}}
+    ),
+    "pnpm-lock.yaml": """importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: 1.0.0
+        version: link:apps/foo
+
+  apps/web:
+    dependencies:
+      foo:
+        specifier: 1.0.0
+        version: link:../foo
+      pub:
+        specifier: ^1.0.0
+        version: 1.5.0
+
+packages:
+
+  foo@9.0.0:
+    x: 1
+
+  pub@1.5.0:
+    x: 1
+""",
+    "yarn.lock": """"foo@npm:^9.0.0":
+  resolution: "foo@npm:9.0.0"
+
+"foo@1.0.0, foo@workspace:apps/foo":
+  resolution: "foo@workspace:apps/foo"
+
+"pub@npm:^1.0.0":
+  resolution: "pub@npm:1.5.0"
+""",
+    "bun.lock": """{
+  "packages": {
+    "foo": ["foo@workspace:apps/foo"],
+    "pub": ["pub@1.5.0", "", {}, "x"],
+    "pub/foo": ["foo@9.0.0", "", {}, "x"],
+  }
+}
+""",
+}
+OLD_PNPM = """importers:
+
+  .:
+    specifiers:
+      foo: 1.0.0
+    dependencies:
+      foo: link:apps/foo
+
+  apps/web:
+    specifiers:
+      foo: 1.0.0
+      pub: ^1.0.0
+    dependencies:
+      foo: link:../foo
+      pub: 1.5.0
+
+packages:
+
+  /foo/9.0.0:
+    x: 1
+
+  /pub/1.5.0:
+    x: 1
+"""
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        *(pytest.param(*item, id=item[0]) for item in MEMBER_LOCKS.items()),
+        pytest.param("pnpm-lock.yaml", OLD_PNPM, id="old pnpm"),
+    ],
+)
+def test_the_lockfile_tells_the_members(repo, services, name, content, hosted):
+    """The manifest of the member is neither reviewed nor needed."""
+    files = {"package.json": ROOT % "[]", "apps/web/package.json": WEB, name: content}
+    review(repo, files, [name, "apps/web/package.json"], hosted)
+    assert services.packages == [("pub", "1.5.0")]
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        (
+            "package-lock.json",
+            json.dumps(
+                {
+                    "packages": {
+                        "node_modules/foo": {"resolved": "apps/foo", "link": True},
+                        "apps/web/node_modules/foo": {"version": "1.0.0"},
+                    }
+                }
+            ),
+        ),
+        (
+            "pnpm-lock.yaml",
+            "importers:\n  apps/web:\n    dependencies:\n      foo:\n        specifier: 1.0.0\n"
+            "        version: 1.0.0\npackages:\n  foo@1.0.0:\n    x: 1\n",
+        ),
+        ("yarn.lock", 'foo@1.0.0:\n  version "1.0.0"\n'),
+    ],
+)
+def test_a_registry_package_with_the_name_of_a_member_is_kept(repo, services, name, content):
+    """The member has another version, so the lockfile takes the one of the registry."""
+    write(repo, "package.json", '{"workspaces": ["apps/*"]}')
+    write(repo, "apps/web/package.json", '{"name": "web", "dependencies": {"foo": "1.0.0"}}')
+    write(repo, "apps/foo/package.json", '{"name": "foo", "version": "2.0.0"}')
+    write(repo, name, content)
+    run_checks("dependency", ["apps/web/package.json"])
+    assert services.packages == [("foo", "1.0.0")]
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+@pytest.mark.parametrize(
+    "root",
+    [
+        {"package.json": ROOT % '["apps/*"]'},
+        {"package.json": ROOT % '["./apps/web/", "apps/foo"]'},
+        {"package.json": ROOT % '{"packages": ["**"]}'},
+        {"package.json": ROOT % '["{apps,libs}/*"]'},
+        {"package.json": "{}", "pnpm-workspace.yaml": "packages:\n  - 'apps/**'\n"},
+        # Yarn 1 leaves the members out of its lockfile.
+        {"package.json": ROOT % '["apps/*"]', "yarn.lock": 'foo@^9.0.0:\n  version "9.0.0"\n'},
+    ],
+)
+def test_the_workspace_declares_the_members(repo, services, root, hosted):
+    files = {**root, "apps/web/package.json": WEB, "apps/foo/package.json": '{"name": "foo"}'}
+    review(repo, files, ["package.json", "apps/web/package.json"], hosted)
+    assert services.packages == [("pub", "1.0.0")]
+
+
+def test_a_folder_left_out_of_the_workspace_is_independent(repo, services):
+    write(repo, "package.json", '{"workspaces": ["apps/*", "!apps/web"]}')
+    write(repo, "apps/web/package.json", '{"dependencies": {"foo": "1.0.0"}}')
+    write(repo, "apps/foo/package.json", '{"name": "foo"}')
+    run_checks("dependency", ["apps/web/package.json"])
+    assert services.packages == [("foo", "1.0.0")]
+
+
+@pytest.mark.parametrize(
+    "value", ["5", "true", '"a"', "[1, null]", '{"packages": 5}', "{}", "null"]
+)
+def test_a_workspace_declared_wrong_stops_nothing(repo, services, value):
+    write(repo, "package.json", '{"workspaces": %s, "dependencies": {"foo": "1.0.0"}}' % value)
+    write(repo, "pyproject.toml", "[tool.uv]\nworkspace = 1\n[project]\ndependencies = ['a==1.0']")
+    write(repo, "b/package.json", '{"dependencies": {"b": "1.0.0"}}')
+    write(repo, "b/pnpm-workspace.yaml", f"packages: {value}")
+    write(repo, "c/package.json", '{"dependencies": {"c": "1.0.0"}}')
+    write(repo, "c/pnpm-workspace.yaml", "[" if value == "5" else value)
+    assert run_checks("dependency")["errors"] == []
+    assert [name for name, _ in services.packages] == ["a", "b", "c", "foo"]
+
+
+def test_an_alias_is_never_a_member(repo, services):
+    write(repo, "package.json", '{"workspaces": ["a"], "dependencies": {"x": "npm:foo@1.0.0"}}')
+    write(repo, "a/package.json", '{"name": "foo"}')
+    run_checks("dependency", ["package.json"])
+    assert services.packages == [("foo", "1.0.0")]
+
+
+@pytest.mark.parametrize("with_lock", [False, True])
+def test_the_members_of_a_python_workspace(repo, services, with_lock):
+    sources = "" if with_lock else "[tool.uv.sources]\nFoo = { workspace = true }\n"
+    write(repo, "pyproject.toml", '[tool.uv.workspace]\nmembers = ["libs/*"]\n' + sources)
+    write(repo, "libs/a/pyproject.toml", '[project]\ndependencies = ["foo==1.0", "pub==1.0"]\n')
+    if with_lock:
+        write(repo, "uv.lock", '[[package]]\nname = "foo"\nsource = { editable = "libs/foo" }\n')
+    run_checks("dependency", ["libs/a/pyproject.toml"])
+    assert services.packages == [("pub", "1.0")]
+
+
+def test_a_workspace_too_large_is_told(repo, services, monkeypatch):
+    monkeypatch.setattr(workspaces, "MAX_WORK", 2)
+    write(repo, "package.json", '{"workspaces": ["apps/*"], "dependencies": {"a": "1.0.0"}}')
+    for name in "abc":
+        write(repo, f"apps/{name}/package.json", "{}")
+    assert "are too large" in run_checks("dependency", ["package.json"])["errors"][0]

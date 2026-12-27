@@ -8,7 +8,7 @@ import json
 import re
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import date
+from datetime import datetime
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
@@ -33,6 +33,7 @@ from aetheris.checks.vulnerabilities import (
     read_each,
     version_key,
 )
+from aetheris.checks.workspaces import LocalPackages, local_sources, poetry_tables
 from aetheris.domain import Finding
 
 VERSION_URL = "https://api.deps.dev/v3/systems/{}/packages/{}/versions/{}"
@@ -58,7 +59,9 @@ _GITHUB_URL = re.compile(
     r"|github:|github\.com/)([^/\s]+/[^/?#\s]+)(?:[/?#].*)?",
     re.IGNORECASE | re.ASCII,
 )
-_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:\d{2}))?", re.ASCII)
+_DATE = re.compile(
+    r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))?", re.ASCII
+)
 # From the highest risk to the lowest, as Scorecard ranks them. For the same score, the first ones
 # are shown: Fuzzing and SAST are at 0 almost everywhere.
 _CONTROLS = (
@@ -77,6 +80,7 @@ class Declared(NamedTuple):
     name: str
     version: str | None  # without a lockfile
     exact: str | None  # the only version allowed
+    spec: str | None = ""  # as written for npm. None: from the registry, whatever the workspace
 
 
 _LOCKFILE_MANIFESTS = {
@@ -90,58 +94,61 @@ _LOCKFILE_MANIFESTS = {
     "pdm.lock": "pyproject.toml",
 }
 _ALIAS = re.compile(r"npm:((?:@[^/@\s]+/)?[^/@\s^~<>=*]+)(?:@(.*))?")
-_REQUIREMENT = re.compile(r"\s*+([A-Za-z0-9][\w.\-]*+)\s*+(?:\[[^\]]*\]\s*+)?+(?!@)", re.ASCII)
+_REQUIREMENT = re.compile(r"\s*+([A-Za-z0-9][\w.\-]*+)\s*+(?:\[[^\]]*\]\s*+)?+(@)?", re.ASCII)
 
 
 def _npm(text: str) -> Iterator[Declared]:
     data = json.loads(text)
-    for section in ("dependencies", "devDependencies", "optionalDependencies"):
-        for name, spec in (data.get(section) or {}).items():
-            if not isinstance(spec, str):
-                continue
-            if alias := _ALIAS.fullmatch(spec):
-                name, spec = alias[1], alias[2] or ""
-            # `catalog:` has its range in another file; the lockfile knows the version.
-            if spec.startswith("catalog:") or not re.search("[:/]", spec):
-                yield Declared("npm", name, clean_version(spec), clean_version(spec, EXACT_ONLY))
+    declared = [
+        (name, spec)
+        for section in ("dependencies", "devDependencies", "optionalDependencies")
+        for name, spec in (data.get(section) or {}).items()
+        if isinstance(spec, str)
+    ]
+    # `catalog:` has its range in another file; the lockfile knows the version.
+    local = {
+        name
+        for name, spec in declared
+        if re.search("[:/]", spec) and not spec.startswith(("npm:", "catalog:"))
+    }
+    for name, spec in declared:
+        if alias := _ALIAS.fullmatch(spec):
+            version = alias[2] or ""
+            exact = clean_version(version, EXACT_ONLY)
+            yield Declared("npm", alias[1], clean_version(version), exact, None)
+        elif name not in local and not spec.startswith("npm:"):
+            yield Declared("npm", name, clean_version(spec), clean_version(spec, EXACT_ONLY), spec)
 
 
 def _pyproject(text: str) -> Iterator[Declared]:
     data = read_toml(text)
     project = data.get("project") or {}
     tool = data.get("tool") or {}
-    uv, poetry = tool.get("uv") or {}, tool.get("poetry") or {}
     lists = [
         project.get("dependencies") or [],
         *(project.get("optional-dependencies") or {}).values(),
         *(data.get("dependency-groups") or {}).values(),
-        uv.get("dev-dependencies") or [],
+        (tool.get("uv") or {}).get("dev-dependencies") or [],
     ]
-    # A folder, a member of the workspace, an address or a git repository, for uv.
-    local = {
-        _python_key(name)
-        for name, sources in (uv.get("sources") or {}).items()
-        for source in (sources if isinstance(sources, list) else [sources])
-        if source.keys() & {"path", "workspace", "url", "git"}
-    }
-    for requirement in (item for items in lists for item in items if isinstance(item, str)):
+    requirements = [item for items in lists for item in items if isinstance(item, str)]
+    # A source, or an address, holds for the name wherever else the file declares it.
+    local = local_sources(data)
+    local |= {_python_key(m[1]) for r in requirements if (m := _REQUIREMENT.match(r)) and m[2]}
+    for requirement in requirements:
         match = _REQUIREMENT.match(requirement)
         if match and _python_key(match[1]) not in local:
             pins = parse_requirements(requirement)
             version = pins[0][2] if pins else None
             yield Declared("PyPI", match[1], version, version)
 
-    tables = [poetry.get("dependencies") or {}, poetry.get("dev-dependencies") or {}]
-    tables += [group.get("dependencies") or {} for group in (poetry.get("group") or {}).values()]
+    tables = poetry_tables(tool.get("poetry") or {})
     for name, specs in (item for table in tables for item in table.items()):
+        if name == "python" or _python_key(name) in local:
+            continue
         for spec in specs if isinstance(specs, list) else [specs]:
-            if isinstance(spec, dict):
-                if spec.keys() & {"git", "path", "url", "file"}:
-                    continue
-                spec = spec.get("version")
-            if name != "python":
-                version = clean_version(spec, "= ")  # `1.2.3` is an exact version for Poetry
-                yield Declared("PyPI", name, version, version)
+            # `1.2.3` is an exact version for Poetry
+            version = clean_version(spec.get("version") if isinstance(spec, dict) else spec, "= ")
+            yield Declared("PyPI", name, version, version)
 
 
 def _python_key(name: str) -> str:
@@ -178,14 +185,6 @@ def _manifest_paths(ctx: CheckContext) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-def _own_name(text: str) -> str | None:
-    try:
-        name = json.loads(text).get("name")
-    except PARSE_ERRORS:
-        return None
-    return name if isinstance(name, str) else None
-
-
 def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
     """(manifest, package) of what each manifest declares, in the version its lockfile holds."""
     paths = _manifest_paths(ctx)
@@ -197,22 +196,24 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
             for package in found:
                 held.setdefault(package_key(package), set()).add(package[2])
     texts = {path: text for path in paths if (text := ctx.read(path)) is not None}
-    # A workspace can declare its members like any other package.
-    members = {_own_name(text) for path, text in texts.items() if _base(path) == "package.json"}
+    local_packages = LocalPackages(ctx)
 
     out: list[tuple[str, Package]] = []
     for path, text in texts.items():
-        locks = [versions[lock] for lock in lockfiles_of(ctx, path) if lock in versions]
+        lockfiles = lockfiles_of(ctx, path)
+        locks = [versions[lock] for lock in lockfiles if lock in versions]
+        local = local_packages.of(path, lockfiles)
         packages: dict[str, Package] = {}
         try:
             for declared in _READERS[_base(path)](text):
-                ecosystem, name, version, exact = declared
+                ecosystem, name, version, exact, spec = declared
                 key = package_key((ecosystem, name, ""))
+                # A workspace can declare its members like any other package.
+                if spec is not None and local.holds(key, spec):
+                    continue
                 locked = {v for lock in locks for v in lock.get(key, ())}
                 if locked and exact not in locked:
                     version = max(locked, key=lambda v: (version_key(v) or (), v))
-                if ecosystem == "npm" and name in members:
-                    continue
                 if version and _is_public(ecosystem, name, version):
                     packages.setdefault(key, (ecosystem, name, version))
         except PARSE_ERRORS:
@@ -307,6 +308,17 @@ def _is_score(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 10
 
 
+def _day(value: object) -> str | None:
+    """The day of an ISO 8601 date, with or without its time, or None for anything else."""
+    if not isinstance(value, str) or not _DATE.fullmatch(value):
+        return None
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:  # no such day or time
+        return None
+    return value[:10]
+
+
 def _score(answer: object, repository: str) -> dict[str, Any] | None:
     """The parts of an answer that are used. None for a repository without a score: -1."""
     if not isinstance(answer, dict) or not isinstance(answer.get("repo"), dict):
@@ -316,7 +328,7 @@ def _score(answer: object, repository: str) -> dict[str, Any] | None:
     if answer.get("score") == -1:
         return None
     scored = {
-        "date": answer.get("date"),
+        "date": _day(answer.get("date")),
         "score": answer.get("score"),
         # -1 is a control that could not be evaluated, not a bad one.
         "controls": {
@@ -325,10 +337,8 @@ def _score(answer: object, repository: str) -> dict[str, Any] | None:
             if check.get("name") in _CONTROLS and _is_score(check.get("score"))
         },
     }
-    match = _DATE.fullmatch(scored["date"]) if isinstance(scored["date"], str) else None
-    if match is None or not _is_score(scored["score"]):
+    if scored["date"] is None or not _is_score(scored["score"]):
         raise ValueError("a score or a date that is not one")
-    scored["date"] = date.fromisoformat(match[1]).isoformat()
     return scored
 
 
@@ -341,8 +351,8 @@ def _is_scored(value: object) -> bool:
     controls = value["controls"].items()
     return (
         _is_score(value.get("score"))
-        and isinstance(value.get("date"), str)
-        and bool(_DATE.fullmatch(value["date"]))
+        and value.get("date") is not None
+        and _day(value["date"]) == value["date"]
         and all(name in _CONTROLS and _is_score(score) for name, score in controls)
     )
 

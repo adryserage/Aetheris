@@ -77,13 +77,20 @@ def parse_pyproject(text: str, operators: str = "") -> list[Package]:
     return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
 
 
-# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
-_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
-_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
+# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them. The text is
+# read from left to right as TOML does, so that no string or comment hides a key, or looks like one.
+_KEY_PART = r"(?:[\w-]++|\"(?:[^\"\\\n]|\\[^\n])*+\"?+|'[^'\n]*+'?+)"
+_TOML_TOKEN = re.compile(
+    r"\"\"\"(?:[^\"\\]|\\[\s\S]|\"(?!\"\"))*+(?:\"{3,5}+)?+"
+    r"|'''(?:[^']|'(?!''))*+(?:'{3,5}+)?+"
+    r"|\#[^\n]*+"
+    rf"|(?P<endless>(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}})"
+    rf"|{_KEY_PART}(?:[ \t]*+\.[ \t]*+{_KEY_PART})*+"
+)
 
 
 def read_toml(text: str) -> dict[str, Any]:
-    if _ENDLESS_KEY.search(text):
+    if any(token["endless"] for token in _TOML_TOKEN.finditer(text)):
         raise ValueError("a key has too many parts")
     return tomllib.loads(text)
 
@@ -111,15 +118,15 @@ def parse_package_lock(text: str) -> list[Package]:
     return out
 
 
-_NPM_NAME = r"(?:@[^/@\s\"']+/)?[^/@\s\"']+"
-_PNPM_PACKAGE = re.compile(rf"  ['\"]?/?({_NPM_NAME})[@/](\d[^\s'\"(_:]*)")
+NPM_NAME = r"(?:@[^/@\s\"']+/)?[^/@\s\"']+"
+_PNPM_PACKAGE = re.compile(rf"  ['\"]?/?({NPM_NAME})[@/](\d[^\s'\"(_:]*)")
 _YARN_CLASSIC = re.compile(
-    rf"^\"?(?:{_NPM_NAME}@npm:)?({_NPM_NAME})@"
+    rf"^\"?(?:{NPM_NAME}@npm:)?({NPM_NAME})@"
     r"(?!(?:file|link|portal|git[\w+]*|https?):)[^\n]*:\n  version \"([^\"\n]+)\"",
     re.M,
 )
-_YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
-_BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
+_YARN_BERRY = re.compile(rf"^  resolution: \"({NPM_NAME})@npm:([^\"\s:]+)", re.M)
+_BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({NPM_NAME})@(\d[^\"\n]*)\"", re.M)
 _YAML_END = r"[ \t]*(?:#.*)?$"  # after a value: blanks and a comment
 # Pub writes `version: "1.2.3"`. The same without quotes, or between single ones, is the same YAML.
 _PUB_PACKAGE = re.compile(
@@ -130,20 +137,34 @@ _PUB_PACKAGE = re.compile(
     re.M,
 )
 _TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
+_TOML_NAME = re.compile(rf"name = {_TOML_STRING}\n")
 _TOML_PACKAGE = re.compile(rf"name = {_TOML_STRING}\nversion = {_TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
 _TOML_LOCAL = re.compile(r"^(?:source *= *\{ *(?! |registry\b)|(?:path|git) *= *[\"'])", re.M)
 _POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype *= *[\"'](?!legacy\b)", re.M)
 
 
-def parse_python_lock(text: str) -> list[Package]:
-    out: list[Package] = []
+def _python_blocks(text: str) -> Iterator[tuple[str, bool]]:
+    """(text, whether it comes from the project or a git repository) of each package."""
     for block in f"\n{text}".split("\n[[package]]\n")[1:]:
-        match = _TOML_PACKAGE.match(block)
         own_keys = block.partition("\n[")[0]
-        if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
-            out.append(("PyPI", match[1] or match[2], match[3] or match[4]))
-    return out
+        yield block, bool(_TOML_LOCAL.search(own_keys) or _POETRY_LOCAL.search(block))
+
+
+def parse_python_lock(text: str) -> list[Package]:
+    return [
+        ("PyPI", match[1] or match[2], match[3] or match[4])
+        for block, is_local in _python_blocks(text)
+        if not is_local and (match := _TOML_PACKAGE.match(block))
+    ]
+
+
+def python_local_names(text: str) -> list[str]:
+    return [
+        match[1] or match[2]
+        for block, is_local in _python_blocks(text)
+        if is_local and (match := _TOML_NAME.match(block))
+    ]
 
 
 def parse_pnpm_lock(text: str) -> list[Package]:

@@ -3,6 +3,7 @@
 import ast
 import re
 import time
+import tomllib
 
 import pytest
 from hypothesis import given, settings
@@ -233,6 +234,13 @@ def test_a_lockfile_made_to_be_slow_takes_linear_time(name):
 MANIFESTS = {
     "one long key": ("pyproject.toml", "a" + ".a" * SIZE + " = 1"),
     "one long key with quotes": ("pyproject.toml", '"a" . ' * SIZE),
+    "one long key with escaped quotes": ("pyproject.toml", '"\\"" . ' * SIZE + "a = 1"),
+    "escaped quotes that never close": ("pyproject.toml", '\\"' * SIZE),
+    "quotes that never close": ("pyproject.toml", "a = '''" + '"""\\' * SIZE),
+    "a member with wildcards": (
+        "package.json",
+        '{"workspaces": ["%s"], "dependencies": {"a": "1.0.0"}}' % ("*a" * SIZE),
+    ),
     "long tables": ("pyproject.toml", "".join(f"[{'a.' * 49}b{i}]\n" for i in range(8000))),
     "a requirement of blanks": (
         "pyproject.toml",
@@ -261,6 +269,18 @@ def test_a_manifest_made_to_be_slow_takes_linear_time(case):
     begin = time.process_time()
     check_sent_files("dependency", [SentFile(path=name, content=content[:900_000])])
     assert time.process_time() - begin < 10
+
+
+def test_many_workspaces_take_a_bounded_time():
+    files = {
+        f"{'a/' * (i % 30)}{i}/package.json": '{"workspaces": ["**/**/a*/**"], "name": "x"}'
+        for i in range(8000)
+    }
+    begin = time.process_time()
+    ctx = CheckContext.from_contents(files.items())
+    scorecard.scorecard_lookup(ctx)
+    assert time.process_time() - begin < 15
+    assert len(ctx.errors) == 1 and "too large" in ctx.errors[0]
 
 
 def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
@@ -397,3 +417,22 @@ def test_no_text_breaks_a_check(name, pieces):
                 assert finding.file == name
                 assert finding.line is None or finding.line >= 1
                 assert len(finding.evidence or "") <= 120
+
+
+ENDLESS = [" . ".join([part] * 60) + " = 1" for part in ("a", "'a'", '"a"', r'"a\"b"')]
+BEFORE = ["", "# it's\n", 'x = """ " ""\\""" """\n', "x = ''' \" '''\n", 'x = """a""""\n', "[t]\n"]
+
+
+@pytest.mark.parametrize("before", BEFORE)
+@pytest.mark.parametrize("key", ENDLESS)
+def test_a_key_with_too_many_parts_is_refused_wherever_it_is(before, key):
+    for text in (before + key, before + 'y = [{ z = """\n\' " """, ' + key + " }]"):
+        tomllib.loads(text)  # it is valid
+        with pytest.raises(ValueError, match="too many parts"):
+            dependency.read_toml(text)
+
+
+def test_dots_in_strings_and_comments_are_no_key():
+    dots = "a." * 60
+    text = f'# {dots}\nx = "{dots}"\ny = """\n{dots}"""\n'
+    assert dependency.read_toml(text)["x"] == dots
