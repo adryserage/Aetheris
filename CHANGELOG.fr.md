@@ -9,6 +9,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- Facultatif : avec `VULNCHECK_API_TOKEN`, le jeton d'un compte VulnCheck gratuit, une dépendance qui a une vulnérabilité que VulnCheck KEV liste comme exploitée est aussi `critical`, et le résultat nomme sa source. Sans lui, rien ne change, et le mode hébergé l'ignore (#152).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts

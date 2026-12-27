@@ -81,7 +81,7 @@ The 10 agents hold 154 rules, stored as YAML files in [`aetheris/rules/`](https:
 
 ## What leaves your machine
 
-In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`). It sends package names and versions to the OSV API and CVE ids to the EPSS API, and downloads the CISA KEV catalog. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
+In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent's `osv_lookup` check (`run_checks` with `agent="dependency"`). It sends package names and versions to the OSV API and CVE ids to the EPSS API, and downloads the CISA KEV catalog, plus the VulnCheck KEV catalog if you set the optional `VULNCHECK_API_TOKEN`. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
 
 ## Contributing
 

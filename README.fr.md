@@ -81,7 +81,7 @@ Les 10 agents portent 154 règles, rangées en fichiers YAML dans [`aetheris/rul
 
 ## Ce qui quitte votre machine
 
-En mode local, Aetheris lit les fichiers de votre dossier de projet (ou d'un de ses worktrees git) et n'envoie rien à aucun fournisseur d'IA. Les seuls appels réseau sont ceux de la vérification `osv_lookup` de l'agent des dépendances (`run_checks` avec `agent="dependency"`). Elle envoie des noms de paquets et des versions à l'API d'OSV, des identifiants CVE à l'API EPSS, et télécharge le catalogue KEV de la CISA. Les réponses sont gardées 24 heures sur votre machine : voir [Sécurité](https://adryserage.github.io/Aetheris/fr/security/). Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
+En mode local, Aetheris lit les fichiers de votre dossier de projet (ou d'un de ses worktrees git) et n'envoie rien à aucun fournisseur d'IA. Les seuls appels réseau sont ceux de la vérification `osv_lookup` de l'agent des dépendances (`run_checks` avec `agent="dependency"`). Elle envoie des noms de paquets et des versions à l'API d'OSV, des identifiants CVE à l'API EPSS, et télécharge le catalogue KEV de la CISA, ainsi que le catalogue VulnCheck KEV si vous réglez `VULNCHECK_API_TOKEN`, qui est facultatif. Les réponses sont gardées 24 heures sur votre machine : voir [Sécurité](https://adryserage.github.io/Aetheris/fr/security/). Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
 
 ## Contribuer
 

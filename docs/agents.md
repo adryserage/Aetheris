@@ -31,7 +31,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocks of 5 lines or more repeated within one file |
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks, or in [VulnCheck KEV](https://www.vulncheck.com/kev) if you [set a token](#vulncheck-kev-optional). `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript and TypeScript: a route handler that passes the request body, query or parameters straight to a database, a shell or the file system) |
@@ -54,11 +54,26 @@ Each vulnerable package gives one finding. Its severity is the highest of its ad
 
 | Priority | When |
 | --- | --- |
-| Fix now | Malicious package, in the CISA KEV catalog, or an [EPSS](https://www.first.org/epss/) score of 10% or more |
+| Fix now | Malicious package, in the CISA KEV catalog, in VulnCheck KEV if you set a token, or an [EPSS](https://www.first.org/epss/) score of 10% or more |
 | Plan | Any other known vulnerability. It is not a reason to ignore it |
 | Unknown | An advisory, the catalog or a score could not be read. `errors` says why |
 
 EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Vulnerabilities of the same severity are ordered by EPSS score, and the findings about your own code come before those under 10%. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
+
+### VulnCheck KEV (optional)
+
+**This option uses data from [VulnCheck KEV](https://www.vulncheck.com/kev), the VulnCheck Known Exploited Vulnerabilities catalog.** It is off until you set `VULNCHECK_API_TOKEN`, the token of a free VulnCheck account: see [Installation](installation.md#adding-vulncheck-kev-optional). A finding then says which catalog lists the CVE: `actively exploited (CISA KEV)` or `actively exploited (VulnCheck KEV)`. A CVE in both is shown as CISA KEV.
+
+VulnCheck lists many more vulnerabilities than CISA. On December 27, 2026, these CVEs of the [OSV](https://osv.dev) advisories were in each catalog:
+
+| | CISA KEV | VulnCheck KEV | Only in VulnCheck KEV |
+| --- | --- | --- | --- |
+| npm | 18 | 121 | 103 |
+| PyPI | 24 | 126 | 102 |
+| Pub | 0 | 0 | 0 |
+| Total, each CVE counted once | 41 | 245 | 204 |
+
+The VulnCheck column was counted on a public copy of the catalog, not on a download from VulnCheck. Its criteria are also broader: some entries rest on honeypots or on a single report, such as CVE-2019-11358 in jQuery. Such a CVE is reported as `critical` too, so read what the entry is based on before you block a release.
 
 ## Which playbooks apply
 

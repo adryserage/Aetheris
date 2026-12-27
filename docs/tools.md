@@ -97,7 +97,7 @@ Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`,
 - `checked_files` counts the files selected. `hidden_git_repository` also looks at the folders outside that selection (see [Agents](agents.md#what-each-check-reports)).
 - `truncated` is `true` when more than 500 files were in scope or the findings were capped.
 - A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when a service cannot be reached, with what is missing or the age of the data used instead, or when there are more packages than it looks up.
-- `dependency` looks up each package once in OSV, 10,000 at most, in requests of 1,000. It then reads each advisory found, 1,000 at most per run and 16 at a time, the CISA KEV catalog and the EPSS scores. Each request has a 15 second timeout, and the answers are cached for 24 hours in local mode. See [Security](security.md).
+- `dependency` looks up each package once in OSV, 10,000 at most, in requests of 1,000. It then reads each advisory found, 1,000 at most per run and 16 at a time, the CISA KEV catalog, the VulnCheck KEV catalog if you set `VULNCHECK_API_TOKEN` in local mode, and the EPSS scores. Each request has a 15 second timeout, and the answers are cached for 24 hours in local mode. See [Security](security.md).
 - `epss`, on a finding of `dependency`, is the probability from 0 to 1 that the vulnerability is exploited in the next 30 days. Keep it when you pass the finding to `synthesize_report`.
 
 The checks of each agent are listed in [Agents](agents.md).

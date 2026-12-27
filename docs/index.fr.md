@@ -66,7 +66,7 @@ t:
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part
-    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour chercher vos paquets dans des bases publiques de vulnérabilités : OSV, puis CISA KEV et EPSS pour classer ce qu'il trouve. Il envoie les identifiants des vulnérabilités trouvées, et ceci pour chaque paquet :"
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour chercher vos paquets dans des bases publiques de vulnérabilités : OSV, puis CISA KEV, EPSS et, si vous lui donnez un jeton, VulnCheck KEV pour classer ce qu'il trouve. Il envoie les identifiants des vulnérabilités trouvées, et ceci pour chaque paquet :"
     inside: Votre machine
     items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
     outside: Bases publiques

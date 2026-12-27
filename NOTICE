@@ -10,3 +10,7 @@ Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0), and modified.
 Those adaptations live in aetheris/playbooks/trailofbits/ and remain under
 CC BY-SA 4.0; the full license text is in aetheris/playbooks/trailofbits/LICENSE.
 The rest of this product is licensed under the Apache License 2.0.
+
+When the user sets VULNCHECK_API_TOKEN, this product uses data from VulnCheck KEV,
+the VulnCheck Known Exploited Vulnerabilities catalog (https://www.vulncheck.com/kev).
+That data comes from VulnCheck and is not distributed with this product.

@@ -38,6 +38,7 @@ def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
     monkeypatch.setattr(requests.Session, "request", refuse)
     monkeypatch.setattr(cache, "_MEMORY", {})
+    monkeypatch.delenv("VULNCHECK_API_TOKEN", raising=False)
     folder = tmp_path / "cache"
     monkeypatch.setenv("AETHERIS_CACHE_DIR", str(folder))
     return folder

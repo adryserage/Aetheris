@@ -31,7 +31,7 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocs de 5 lignes ou plus répétés dans un même fichier |
 | `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques, ou dans [VulnCheck KEV](https://www.vulncheck.com/kev) si vous [réglez un jeton](#vulncheck-kev-facultatif). `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript et TypeScript : une route qui passe le corps, la requête ou les paramètres reçus tels quels à une base de données, à un shell ou au système de fichiers) |
@@ -54,11 +54,26 @@ Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses
 
 | Priorité | Quand |
 | --- | --- |
-| `fix now` (corriger maintenant) | Paquet malveillant, dans le catalogue KEV de la CISA, ou un score [EPSS](https://www.first.org/epss/) de 10 % ou plus |
+| `fix now` (corriger maintenant) | Paquet malveillant, dans le catalogue KEV de la CISA, dans VulnCheck KEV si vous réglez un jeton, ou un score [EPSS](https://www.first.org/epss/) de 10 % ou plus |
 | `plan` (planifier) | Toute autre vulnérabilité connue. Ce n'est pas une raison de l'ignorer |
 | `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
 
 EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
+
+### VulnCheck KEV (facultatif)
+
+**Cette option utilise les données de [VulnCheck KEV](https://www.vulncheck.com/kev), le catalogue VulnCheck Known Exploited Vulnerabilities.** Elle est coupée tant que vous ne réglez pas `VULNCHECK_API_TOKEN`, le jeton d'un compte VulnCheck gratuit : voir [Installation](installation.md#ajouter-vulncheck-kev-facultatif). Un résultat dit alors quel catalogue contient la CVE : `actively exploited (CISA KEV)` ou `actively exploited (VulnCheck KEV)`. Une CVE présente dans les deux est indiquée comme CISA KEV.
+
+VulnCheck liste bien plus de vulnérabilités que la CISA. Le 27 décembre 2026, voici combien de CVE des avis d'[OSV](https://osv.dev) étaient dans chaque catalogue :
+
+| | CISA KEV | VulnCheck KEV | Seulement dans VulnCheck KEV |
+| --- | --- | --- | --- |
+| npm | 18 | 121 | 103 |
+| PyPI | 24 | 126 | 102 |
+| Pub | 0 | 0 | 0 |
+| Total, chaque CVE comptée une fois | 41 | 245 | 204 |
+
+La colonne VulnCheck a été comptée sur une copie publique du catalogue, pas sur un téléchargement depuis VulnCheck. Ses critères sont aussi plus larges : certaines entrées reposent sur des pots de miel ou sur un seul rapport, par exemple CVE-2019-11358 dans jQuery. Une telle CVE est aussi signalée comme `critical` : regardez sur quoi repose l'entrée avant de bloquer une version.
 
 ## Quels playbooks s'appliquent
 

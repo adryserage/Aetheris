@@ -9,6 +9,10 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- Optional: with `VULNCHECK_API_TOKEN`, the token of a free VulnCheck account, a dependency with a vulnerability that VulnCheck KEV lists as exploited is `critical` too, and the finding names its source. Without it nothing changes, and hosted mode ignores it (#152).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added

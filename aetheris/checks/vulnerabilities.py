@@ -3,11 +3,21 @@
 Three public sources: the advisories of OSV (severity, CVE, fixed version), the CISA catalog of
 the vulnerabilities used in attacks (KEV), and the FIRST scores (EPSS), the probability that a CVE
 is exploited in the next 30 days. Their answers are data to check, like any other input.
+
+With VULNCHECK_API_TOKEN, in local mode only, the catalog of VulnCheck (VulnCheck KEV) completes
+the one of CISA. The token and the signed address of the archive are secrets: an error only gives
+the name of its exception.
 """
 
 import functools
+import io
+import json
+import logging
+import os
 import re
 import threading
+import zipfile
+import zlib
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -20,6 +30,9 @@ from aetheris.domain import EPSS_FIX_NOW, Severity, severity_rank
 
 ADVISORY_URL = "https://api.osv.dev/v1/vulns/"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+VULNCHECK_URL = "https://api.vulncheck.com/v3/backup/vulncheck-kev"
+VULNCHECK_VARIABLE = "VULNCHECK_API_TOKEN"
+CISA, VULNCHECK = "CISA KEV", "VulnCheck KEV"  # VulnCheck asks for this name with its data
 EPSS_URL = "https://api.first.org/data/v1/epss"
 TIMEOUT_SECONDS = 15
 PARALLEL_REQUESTS = 16
@@ -29,6 +42,9 @@ MAX_FAILURES = 5  # in a row: the service is then considered down, and not asked
 # the API answers 200 with no score at all.
 EPSS_BATCH = 100
 MAX_SHOWN = 5
+# The VulnCheck archive: 7 MB in December 2026, and 104 MB once unzipped.
+MAX_DOWNLOAD = 64 * 1024 * 1024
+MAX_UNZIPPED = 512 * 1024 * 1024
 
 Package = tuple[str, str, str]  # (ecosystem, name, version)
 
@@ -56,6 +72,8 @@ def get_json(url: str, params: dict[str, str] | None = None, session: Any = requ
 
 
 _FETCH_ERRORS = (requests.RequestException, ValueError, RecursionError)
+# RuntimeError: an encrypted archive, or one in a format zipfile does not read.
+_ARCHIVE_ERRORS = (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError, LookupError)
 
 
 # --- Versions -------------------------------------------------------------------------------
@@ -192,6 +210,63 @@ def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
     return {"catalog": listed}, ""
 
 
+def _download(url: str, headers: dict[str, str] | None = None) -> bytes:
+    """At most MAX_DOWNLOAD bytes. No redirect: it could leave https."""
+    log = logging.getLogger("urllib3.connectionpool")
+
+    def silent(_: logging.LogRecord) -> bool:
+        return False
+
+    log.addFilter(silent)  # it logs the whole address, which is signed
+    try:
+        with requests.get(
+            url, headers=headers, timeout=TIMEOUT_SECONDS, stream=True, allow_redirects=False
+        ) as response:
+            response.raise_for_status()
+            data = bytearray()
+            for chunk in response.iter_content(1024 * 1024):
+                data += chunk
+                if len(data) > MAX_DOWNLOAD:
+                    raise ValueError("too large")
+            return bytes(data)
+    finally:
+        log.removeFilter(silent)
+
+
+def _unzip(data: bytes) -> bytes:
+    """The only file of an archive, without unzipping more than MAX_UNZIPPED."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        (file,) = archive.infolist()
+        if file.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise ValueError("unexpected compression")  # the others are unzipped without a limit
+        if file.file_size > MAX_UNZIPPED:
+            raise ValueError("too large")
+        with archive.open(file) as content:
+            return content.read(MAX_UNZIPPED)  # the limit holds even if the size is a lie
+
+
+def _read_vulncheck(token: str) -> tuple[dict[str, Any], str]:
+    try:
+        answer = _download(VULNCHECK_URL, headers={"Authorization": f"Bearer {token}"})
+        url = _dicts(_dict(json.loads(answer)).get("data"))[0].get("url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError("no https address")
+        listed = {
+            cve: {
+                "dateAdded": str(entry.get("date_added"))[:10],
+                "ransomware": entry.get("knownRansomwareCampaignUse") == "Known",
+            }
+            for entry in _dicts(json.loads(_unzip(_download(url))))
+            for cve in _ids(entry.get("cve"))
+            if _CVE.fullmatch(cve)
+        }
+        if not listed:
+            raise ValueError("no vulnerability in the catalog")
+    except (*_FETCH_ERRORS, *_ARCHIVE_ERRORS) as exc:
+        return {}, f"osv_lookup: {VULNCHECK} catalog unreadable ({type(exc).__name__})"
+    return {"catalog": listed}, ""
+
+
 def _score(value: object) -> float | None:
     """A probability, or None for anything else."""
     try:
@@ -245,10 +320,11 @@ class Flaw:
         return any(i.startswith("MAL-") for i in self.ids)
 
     @property
-    def rank(self) -> tuple[bool, bool, float, int]:
+    def rank(self) -> tuple[bool, bool, bool, float, int]:
         severity = severity_rank(self.severity or "high")
         epss = self.epss if self.epss is not None else -1
-        return (not self.malicious, self.exploited is None, -epss, severity)
+        from_cisa = self.exploited is not None and self.exploited["source"] == CISA
+        return (not self.malicious, self.exploited is None, not from_cisa, -epss, severity)
 
     @property
     def text(self) -> str:
@@ -371,7 +447,7 @@ def _percent(score: float) -> str:
     return f"{int(value + 1e-9) if value >= 10 else int(value * 10 + 1e-9) / 10:g}%"
 
 
-def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
+def _risk(package: Package, flaws: list[Flaw], catalogs: dict[str, dict[str, Any]]) -> Risk:
     _, name, version = package
     flaws = sorted(flaws, key=lambda flaw: flaw.rank)
     worst = flaws[0]
@@ -383,6 +459,7 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
     epss = scored.epss if scored else None
     severities: list[Severity] = [flaw.severity or "high" for flaw in flaws]
     severity = min(severities, key=severity_rank)  # missing data is not low risk
+    unchecked = [source for source, catalog in catalogs.items() if not catalog]
 
     if scored and epss is not None:
         reason = f"EPSS {_percent(epss)}"
@@ -395,11 +472,11 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
     elif any(flaw.unread for flaw in flaws):
         reason += ", some advisories not read"
     elif not any(flaw.cve for flaw in flaws):
-        reason = f"{severity} severity, no CVE known, so no EPSS or CISA KEV data"
-    elif not has_kev:
-        reason += ", CISA KEV not checked"
+        reason = f"{severity} severity, no CVE known, so no EPSS or {' or '.join(catalogs)} data"
+    elif unchecked:
+        reason += f", {' and '.join(unchecked)} not checked"
     elif not any(flaw.exploited for flaw in flaws):
-        reason += ", not listed in CISA KEV"
+        reason += f", not listed in {' or '.join(catalogs)}"
 
     exploited = [flaw for flaw in flaws if flaw.exploited]
     if worst.malicious or exploited or (epss is not None and epss >= EPSS_FIX_NOW):
@@ -418,16 +495,18 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
             f"all but the {unfixed} without a known fix" if unfixed else "all of them"
         )
     if exploited:
-        known = []
+        known: dict[str, list[str]] = {}  # by source
         for flaw in exploited:
             entry = flaw.exploited or {}
             added = str(entry.get("dateAdded"))
-            known.append(
+            known.setdefault(entry["source"], []).append(
                 f"{flaw.cve}"
                 + (f" added {added}" if _DATE.fullmatch(added) else "")
                 + (", used by ransomware" if entry.get("ransomware") else "")
             )
-        message = f"actively exploited (CISA KEV): {'; '.join(known)}. {message}"
+        for source in reversed(catalogs):  # CISA first
+            if source in known:
+                message = f"actively exploited ({source}): {'; '.join(known[source])}. {message}"
         severity = "critical"
     kind = "malicious_package" if worst.malicious else "known_exploited" if exploited else ""
     return Risk(severity, message, epss, kind or "osv_lookup")
@@ -464,7 +543,9 @@ def rank_packages(
         return [name for name in dict.fromkeys(names) if _CVE.fullmatch(name)]
 
     wanted = sorted({cve for found in flaws.values() for flaw in found for cve in cves(flaw)})
-    kev: dict[str, Any] = {}
+    # In hosted mode, the token of the server must not serve every user.
+    token = "" if cache.in_memory else os.environ.get(VULNCHECK_VARIABLE, "").strip()
+    catalogs: dict[str, dict[str, Any]] = {CISA: {}, VULNCHECK: {}} if token else {CISA: {}}
     scores: dict[str, Any] = {}
     if wanted:
         kev = lookup(
@@ -475,10 +556,27 @@ def rank_packages(
             "the vulnerabilities used in attacks are not marked",
             errors,
         )
+        catalogs[CISA] = _dict(kev.get("catalog"))
+        if token:
+            more = lookup(
+                cache,
+                "vulncheck",
+                ["catalog"],
+                lambda _: _read_vulncheck(token),
+                f"the vulnerabilities only {VULNCHECK} lists are not marked",
+                errors,
+            )
+            catalogs[VULNCHECK] = _dict(more.get("catalog"))
         scores = lookup(
             cache, "epss", wanted, _read_epss, "{left} of {total} CVEs without a score", errors
         )
-    catalog = _dict(kev.get("catalog"))
+
+    def listed(cve: str) -> dict[str, Any] | None:
+        """What the first catalog that has the CVE says about it, with the name of the catalog."""
+        for source, catalog in catalogs.items():
+            if entry := _dict(catalog.get(cve)):
+                return {**entry, "source": source}
+        return None
 
     def scored(cve: str) -> tuple[float | None, float | None]:
         row = scores.get(cve)
@@ -490,9 +588,9 @@ def rank_packages(
         for flaw in found:
             for cve in cves(flaw):
                 epss, percentile = scored(cve)
-                flaw.unknown |= not catalog or cve not in scores
-                other = Flaw([], cve=cve, epss=epss, exploited=_dict(catalog.get(cve)) or None)
+                flaw.unknown |= not all(catalogs.values()) or cve not in scores
+                other = Flaw([], cve=cve, epss=epss, exploited=listed(cve))
                 if flaw.cve is None or other.rank < flaw.rank:
                     flaw.cve, flaw.epss, flaw.percentile = cve, epss, percentile
                     flaw.exploited = other.exploited
-    return {package: _risk(package, found, bool(catalog)) for package, found in flaws.items()}
+    return {package: _risk(package, found, catalogs) for package, found in flaws.items()}
