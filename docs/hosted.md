@@ -1,6 +1,6 @@
 # Hosted mode
 
-`aetheris serve --http` runs the same six tools over MCP streamable HTTP, so one instance can serve several people or machines. A hosted server never reads a disk: your assistant sends the contents of the files it wants checked.
+`aetheris serve --http` runs the same seven tools over MCP streamable HTTP, so one instance can serve several people or machines. A hosted server never reads a disk: your assistant sends the contents of the files it wants checked.
 
 Use the [stdio server](installation.md) on your own machine. Run hosted mode only when you operate a shared instance behind a reverse proxy.
 
@@ -75,20 +75,21 @@ Without the header, a client that supports OAuth finds the authorization server 
 
 ## Tools in hosted mode
 
-The six tools keep their names, and the [review flow](review-flow.md) stays the same. Two tools take file contents instead of paths on disk:
+The seven tools keep their names, and the [review flow](review-flow.md) stays the same. Three tools take file contents instead of paths on disk:
 
 | Tool | Hosted arguments | Difference from stdio |
 | --- | --- | --- |
 | `plan_review` | `files` (each with a `path` and, optionally, its `content`), `preset`, `agents` | No `scope`, `base` or `paths`: there is no git and no disk. Agents are chosen from the file names you send, and from the contents you include. |
 | `run_checks` | `agent`, `files` (each with a `path` and its full `content`) | Checks run on the contents you send. |
+| `check_reachability` | `package`, `version`, `ecosystem`, `files` (each with a `path` and its full `content`), `import_names` | No `base` or `root`. Only the files you send are searched: send every file that names the package, its manifest and its lockfile. |
 
 `list_agents`, `get_rules`, `get_playbook` and `synthesize_report` take the same arguments as in [Tools](tools.md).
 
-A path you send is only a label. It must be relative, with no `..`, no NUL byte and no drive letter. `run_checks` refuses the same path twice in one call; `plan_review` counts it once.
+A path you send is only a label. It must be relative, with no `..`, no NUL byte and no drive letter. `run_checks` and `check_reachability` refuse the same path twice in one call; `plan_review` counts it once.
 
 ## Limits
 
-- At most 100 files per call to `plan_review` or `run_checks`.
+- At most 100 files per call to `plan_review`, `run_checks` or `check_reachability`.
 - At most 1 MiB per file. A file whose content looks binary is skipped.
 - At most 4 MiB per request body. A larger request gets a 413 response.
 
@@ -102,6 +103,6 @@ Split a larger review into several `run_checks` calls.
 ## What the server keeps and logs
 
 - Nothing you send is stored. Each request is handled on its own, and the file contents are dropped once the answer is sent.
-- Logs never contain file contents or paths. For each `run_checks` call, the server logs the agent, the number of files, their total size and the duration. The access log is off.
+- Logs never contain file contents or paths. For each `run_checks` call, the server logs the agent, the number of files, their total size and the duration. For `check_reachability`, it logs the same without the agent, and never the package. The access log is off.
 - Error reports, when `SENTRY_DSN` is set, keep only the HTTP method and the URL without its query string. They carry no user, no breadcrumbs and no local variables, so the files you sent never reach them.
-- As in stdio mode, the only outgoing calls apart from the session check are those of two checks of the dependency agent. `osv_lookup`: package names, ecosystems, versions and advisory ids to the [OSV API](https://osv.dev), CVE ids to the [EPSS API](https://www.first.org/epss/), and the download of the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). `scorecard_lookup`: ecosystem, name and version of the direct npm and PyPI dependencies to the [deps.dev API](https://docs.deps.dev/api/v3/), and the `owner/repo` name of the GitHub repositories they declare to the [OpenSSF Scorecard API](https://scorecard.dev), `api.scorecard.dev`. Send the lockfile, or the manifests of the whole workspace, so that its private members are recognized and not sent to deps.dev. The public data on vulnerabilities (advisories, catalog, EPSS scores) is kept in memory for 24 hours; the packages you send and their repositories are not, and nothing is written to disk.
+- In hosted mode, the only outgoing calls apart from the session check are those of the `osv_lookup`, `depsdev_lookup` and `scorecard_lookup` checks of the dependency agent and of `check_reachability`: package names, ecosystems, versions and advisory ids to the [OSV API](https://osv.dev), CVE ids to the [EPSS API](https://www.first.org/epss/), the download of the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), and the ecosystem, name and version of the npm and PyPI packages to the [deps.dev API](https://docs.deps.dev/api/v3/). `scorecard_lookup` sends the `owner/repo` name of the GitHub repositories that the direct ones declare to the [OpenSSF Scorecard API](https://scorecard.dev), `api.scorecard.dev`: send the lockfile, or the manifests of the whole workspace, so that it leaves out your private members. The public data on vulnerabilities (advisories, catalog, EPSS scores) is kept in memory for 24 hours; the packages you send, their repositories and what deps.dev says of them are not, and nothing is written to disk. `unverified_package`, which asks the npm and PyPI registries in local mode, does not run here: the server cannot see the settings of your private registries, and could send their names. When packages are outside the list of popular ones, `errors` says so.

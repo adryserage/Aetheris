@@ -1,6 +1,6 @@
 # Mode hébergé
 
-`aetheris serve --http` sert les six mêmes outils en MCP streamable HTTP : une seule instance peut servir plusieurs personnes ou machines. Un serveur hébergé ne lit jamais de disque : votre assistant lui envoie le contenu des fichiers à contrôler.
+`aetheris serve --http` sert les sept mêmes outils en MCP streamable HTTP : une seule instance peut servir plusieurs personnes ou machines. Un serveur hébergé ne lit jamais de disque : votre assistant lui envoie le contenu des fichiers à contrôler.
 
 Sur votre propre machine, utilisez le [serveur stdio](installation.md). Le mode hébergé ne sert que si vous gérez une instance partagée derrière un proxy inverse.
 
@@ -75,20 +75,21 @@ Sans l'en-tête, un client qui gère OAuth trouve le serveur d'autorisation dans
 
 ## Les outils en mode hébergé
 
-Les six outils gardent leur nom, et le [déroulé d'une revue](review-flow.md) ne change pas. Deux outils reçoivent le contenu des fichiers au lieu de chemins sur le disque :
+Les sept outils gardent leur nom, et le [déroulé d'une revue](review-flow.md) ne change pas. Trois outils reçoivent le contenu des fichiers au lieu de chemins sur le disque :
 
 | Outil | Arguments en mode hébergé | Différence avec stdio |
 | --- | --- | --- |
 | `plan_review` | `files` (chacun avec un `path` et, au besoin, son `content`), `preset`, `agents` | Ni `scope`, ni `base`, ni `paths` : il n'y a ni git ni disque. Les agents sont choisis d'après les noms de fichiers envoyés, et d'après les contenus joints. |
 | `run_checks` | `agent`, `files` (chacun avec un `path` et son `content` complet) | Les contrôles portent sur les contenus envoyés. |
+| `check_reachability` | `package`, `version`, `ecosystem`, `files` (chacun avec un `path` et son `content` complet), `import_names` | Ni `base`, ni `root`. La recherche ne porte que sur les fichiers envoyés : envoyez tous ceux qui nomment le paquet, son manifeste et son fichier de verrouillage. |
 
 `list_agents`, `get_rules`, `get_playbook` et `synthesize_report` prennent les mêmes arguments que dans [Outils](tools.md).
 
-Un chemin envoyé n'est qu'une étiquette. Il doit être relatif, sans `..`, sans octet NUL et sans lettre de lecteur. `run_checks` refuse deux fois le même chemin dans un appel ; `plan_review` le compte une fois.
+Un chemin envoyé n'est qu'une étiquette. Il doit être relatif, sans `..`, sans octet NUL et sans lettre de lecteur. `run_checks` et `check_reachability` refusent deux fois le même chemin dans un appel ; `plan_review` le compte une fois.
 
 ## Limites
 
-- 100 fichiers au plus par appel à `plan_review` ou `run_checks`.
+- 100 fichiers au plus par appel à `plan_review`, `run_checks` ou `check_reachability`.
 - 1 Mio au plus par fichier. Un fichier dont le contenu a l'air binaire est ignoré.
 - 4 Mio au plus par corps de requête. Une requête plus grosse reçoit une réponse 413.
 
@@ -102,6 +103,6 @@ Découpez une revue plus grosse en plusieurs appels à `run_checks`.
 ## Ce que le serveur garde et journalise
 
 - Rien de ce que vous envoyez n'est stocké. Chaque requête est traitée seule, et le contenu des fichiers est oublié une fois la réponse envoyée.
-- Les journaux ne contiennent jamais ni contenu ni chemin de fichier. Pour chaque appel à `run_checks`, le serveur note l'agent, le nombre de fichiers, leur taille totale et la durée. Le journal d'accès est coupé.
+- Les journaux ne contiennent jamais ni contenu ni chemin de fichier. Pour chaque appel à `run_checks`, le serveur note l'agent, le nombre de fichiers, leur taille totale et la durée. Pour `check_reachability`, il note la même chose sans agent, et jamais le paquet. Le journal d'accès est coupé.
 - Les rapports d'erreur, quand `SENTRY_DSN` est réglé, ne gardent que la méthode HTTP et l'adresse sans ses paramètres. Ils n'ont ni utilisateur, ni fil d'événements, ni variables locales : les fichiers envoyés n'y arrivent jamais.
-- Comme en mode stdio, les seuls appels sortants, à part la vérification de session, sont ceux de deux contrôles de l'agent des dépendances. `osv_lookup` : noms de paquets, écosystèmes, versions et identifiants d'avis vers l'[API d'OSV](https://osv.dev), identifiants CVE vers l'[API EPSS](https://www.first.org/epss/), et téléchargement du [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). `scorecard_lookup` : écosystème, nom et version des dépendances directes npm et PyPI vers l'[API deps.dev](https://docs.deps.dev/api/v3/), et nom `owner/repo` des dépôts GitHub qu'elles déclarent vers l'[API d'OpenSSF Scorecard](https://scorecard.dev), `api.scorecard.dev`. Envoyez le fichier de verrouillage, ou les manifestes de tout le workspace : ses membres privés sont alors reconnus et ne partent pas vers deps.dev. Les données publiques sur les vulnérabilités (avis, catalogue, scores EPSS) sont gardées 24 heures en mémoire ; les paquets que vous envoyez et leurs dépôts ne le sont pas, et rien n'est écrit sur le disque.
+- En mode hébergé, les seuls appels sortants, à part la vérification de session, sont ceux des contrôles `osv_lookup`, `depsdev_lookup` et `scorecard_lookup` de l'agent des dépendances et de `check_reachability` : noms de paquets, écosystèmes, versions et identifiants d'avis vers l'[API d'OSV](https://osv.dev), identifiants CVE vers l'[API EPSS](https://www.first.org/epss/), téléchargement du [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), et écosystème, nom et version des paquets npm et PyPI vers l'[API de deps.dev](https://docs.deps.dev/api/v3/). `scorecard_lookup` envoie le nom `owner/repo` des dépôts GitHub que déclarent les paquets directs à l'[API d'OpenSSF Scorecard](https://scorecard.dev), `api.scorecard.dev` : envoyez le fichier de verrouillage, ou les manifestes de tout le workspace, pour qu'il écarte vos membres privés. Les données publiques sur les vulnérabilités (avis, catalogue, scores EPSS) sont gardées 24 heures en mémoire ; les paquets que vous envoyez, leurs dépôts et ce que deps.dev en dit ne le sont pas, et rien n'est écrit sur le disque. `unverified_package`, qui interroge les registres npm et PyPI en mode local, ne tourne pas ici : le serveur ne voit pas les réglages de vos registres privés, et pourrait envoyer leurs noms. Quand des paquets sont hors de la liste des paquets populaires, `errors` le dit.

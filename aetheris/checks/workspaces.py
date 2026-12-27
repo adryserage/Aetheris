@@ -20,8 +20,10 @@ from aetheris.checks.dependency import (
     PARSE_ERRORS,
     clean_version,
     package_key,
+    poetry_tables,
     python_local_names,
     read_toml,
+    table_of,
 )
 from aetheris.files import is_in_root
 
@@ -490,8 +492,11 @@ def _matches(glob: Glob, path: str, limit: int) -> tuple[bool, int]:
 
 def local_sources(data: dict[str, Any]) -> set[str]:
     """The names pyproject.toml takes from a folder, a workspace, an address or a git repository."""
-    tool = _table(data.get("tool"))
-    tables = [_table(_table(tool.get("uv")).get("sources")), *poetry_tables(tool.get("poetry"))]
+    tool = table_of(data.get("tool"))
+    tables = [
+        table_of(table_of(tool.get("uv")).get("sources")),
+        *(table for table, _ in poetry_tables(data)),
+    ]
     return {
         _python_key(name)
         for table in tables
@@ -499,18 +504,3 @@ def local_sources(data: dict[str, Any]) -> set[str]:
         for spec in (specs if isinstance(specs, list) else [specs])
         if isinstance(spec, dict) and spec.keys() & {"path", "workspace", "url", "git", "file"}
     }
-
-
-def _table(value: object) -> dict[str, Any]:
-    """A table of a manifest, or an empty one for anything else written in its place."""
-    return value if isinstance(value, dict) else {}
-
-
-def poetry_tables(poetry: object) -> list[dict[str, Any]]:
-    poetry = _table(poetry)
-    groups = _table(poetry.get("group")).values()
-    return [
-        _table(poetry.get("dependencies")),
-        _table(poetry.get("dev-dependencies")),
-        *(_table(_table(group).get("dependencies")) for group in groups),
-    ]

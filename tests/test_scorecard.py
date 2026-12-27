@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
-from aetheris.checks import dependency, scorecard, vulnerabilities, workspaces
+from aetheris.checks import CHECKS, dependency, scorecard, vulnerabilities, workspaces
 from aetheris.checks.scorecard import github_repository
 from aetheris.server import SentFile, check_sent_files, run_checks
 from tests.conftest import write
@@ -83,9 +83,16 @@ class Services:
         return sorted(u.removeprefix(SCORECARD) for u in self.urls if u.startswith(SCORECARD))
 
 
+def alone(patch):
+    """The other checks that ask a service about each package have their own tests."""
+    for check in ("unverified_package", "depsdev_lookup"):
+        patch.setitem(CHECKS["dependency"], check, lambda ctx: [])
+
+
 @pytest.fixture
 def services(repo, monkeypatch):
     fake = Services()
+    alone(monkeypatch)
     monkeypatch.setattr(scorecard, "get_json", fake.get_json)
     monkeypatch.setattr(
         dependency, "query_osv", lambda payload: {"results": [{} for _ in payload["queries"]]}
@@ -222,6 +229,7 @@ def test_no_answer_breaks_the_check(link, score):
 
     files = [SentFile(path="package.json", content='{"dependencies": {"a": "1.0.0"}}')]
     with pytest.MonkeyPatch.context() as patch:
+        alone(patch)
         patch.setattr(scorecard, "get_json", answer)
         patch.setattr(dependency, "query_osv", lambda payload: {"results": [{}]})
         result = check_sent_files("dependency", files)
@@ -477,6 +485,7 @@ def test_every_address_sent_to_scorecard_has_the_strict_format(pieces, as_projec
         sent.links["a"] = {"relatedProjects": [project]} if as_project else {"links": [link]}
         files = [SentFile(path="package.json", content='{"dependencies": {"a": "1.0.0"}}')]
         with pytest.MonkeyPatch.context() as patch:
+            alone(patch)
             patch.setattr(scorecard, "get_json", sent.get_json)
             patch.setattr(dependency, "query_osv", lambda payload: {"results": [{}]})
             assert check_sent_files("dependency", files)["errors"] == []
@@ -489,6 +498,7 @@ def test_a_package_never_changes_the_path_of_the_request(name, version):
     sent = Services()
     content = json.dumps({"dependencies": {name: version, "@s/" + name: "1.0.0", "a": version}})
     with pytest.MonkeyPatch.context() as patch:
+        alone(patch)
         patch.setattr(scorecard, "get_json", sent.get_json)
         patch.setattr(dependency, "query_osv", lambda p: {"results": [{}] * len(p["queries"])})
         check_sent_files("dependency", [SentFile(path="package.json", content=content)])

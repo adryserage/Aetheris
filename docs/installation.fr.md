@@ -108,7 +108,7 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 
 ## Vérifier que tout marche
 
-Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose six outils, décrits dans [Outils](tools.md).
+Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris --version` dans un terminal. Le serveur expose sept outils, décrits dans [Outils](tools.md).
 
 ## Problèmes courants
 
@@ -118,4 +118,5 @@ Demandez à votre assistant la liste des outils d'Aetheris, ou lancez `aetheris 
 | `No supported client found` | Aucun client n'a été trouvé. Nommez-le avec `--client`, ou ajoutez `uvx adryserage-aetheris` à la main comme serveur stdio. |
 | `plan_review` répond que git a échoué | La racine du projet n'est pas un dépôt git. Demandez une revue de tout le dossier ou de chemins précis, ou réglez `AETHERIS_ROOT`. |
 | Un chemin est refusé | Il est hors de la racine du projet. Voir [Choisir le dossier du projet](#choisir-le-dossier-du-projet). |
-| `osv_lookup` ou `scorecard_lookup` signale une erreur | OSV, la CISA, FIRST, deps.dev ou OpenSSF Scorecard n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |
+| `osv_lookup`, `depsdev_lookup` ou `scorecard_lookup` signale une erreur | OSV, la CISA, FIRST, deps.dev ou OpenSSF Scorecard n'a pas répondu. Le message dit ce qui manque, ou l'âge des données utilisées. Les autres contrôles ont bien tourné ; relancez l'agent `dependency` plus tard. |
+| `unverified_package` signale une erreur | npm, PyPI ou un compteur de téléchargements n'a pas répondu (relancez l'agent `dependency` plus tard), ou des paquets peuvent venir d'un registre privé et n'ont pas été cherchés, ce qui est normal. |

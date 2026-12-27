@@ -14,6 +14,7 @@ from aetheris.checks import (
     CheckContext,
     data_privacy,
     dependency,
+    depsdev,
     literals,
     metrics,
     performance,
@@ -25,7 +26,7 @@ from aetheris.checks import (
 from aetheris.checks.api_contract import Route, _matches, _Paths
 from aetheris.checks.base import MAX_LINE_CHARS, MAX_PER_FILE_PATTERN, code_lines
 from aetheris.server import SentFile, check_sent_files
-from tests.conftest import FAKE_CARD
+from tests.conftest import FAKE_CARD, nothing_to_say
 
 DEEP = 50_000
 UNSAFE = "eval(x)\n"
@@ -36,6 +37,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(
         dependency, "query_osv", lambda payload: {"results": [{}] * len(payload["queries"])}
     )
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
     monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})
 
 
@@ -285,7 +287,9 @@ def test_many_workspaces_take_a_bounded_time():
 
 def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
     begin = time.process_time()
-    findings("dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"a": "1.0.0"}}'})
+    findings(
+        "dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"react": "1.0.0"}}'}
+    )
     assert time.process_time() - begin < 15
 
 

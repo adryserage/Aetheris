@@ -134,7 +134,7 @@ def test_the_docs_name_the_services_and_what_they_get(name, suffix):
     text = (ROOT / f"{name}{suffix}.md").read_text(encoding="utf-8")
     line = next(line for line in text.splitlines() if "`scorecard_lookup`" in line)
     for word in ("OpenSSF Scorecard", "api.scorecard.dev", "`owner/repo`", "deps.dev API", "PyPI"):
-        assert word in line.replace("API deps.dev", "deps.dev API"), word
+        assert word in line.replace("API de deps.dev", "deps.dev API"), word
 
 
 def home(name: str) -> dict:

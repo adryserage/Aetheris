@@ -49,7 +49,7 @@ TEXT = {
     "en": {
         "how_title": "How Aetheris works",
         "how_label": "Your assistant calls Aetheris over MCP. Aetheris reads your project and "
-        "never calls an AI model; it only calls the network to look up your dependencies.",
+        "never calls an AI model; it only calls the network to look up your packages.",
         "provider": ["Your assistant's AI provider", "unchanged by Aetheris"],
         "prompts": "prompts",
         "machine": "Your machine",
@@ -66,7 +66,7 @@ TEXT = {
         "project": ["Your project", "source files, git diff, manifests"],
         "reads": "reads",
         "reads_root": "reads (root only)",
-        "osv": ["OSV, KEV, EPSS", "deps.dev, Scorecard", "public databases"],
+        "osv": ["OSV, KEV, EPSS", "npm, PyPI, deps.dev,", "OpenSSF Scorecard"],
         "osv_send": ["packages,", "CVE ids, repos"],
         "osv_note": "the only network calls",
         "flow_title": "Review flow",
@@ -87,7 +87,7 @@ TEXT = {
     "fr": {
         "how_title": "Fonctionnement d'Aetheris",
         "how_label": "L'assistant appelle Aetheris par MCP. Aetheris lit le projet et n'appelle "
-        "jamais de modèle d'IA ; il n'appelle le réseau que pour se renseigner sur vos dépendances.",
+        "jamais de modèle d'IA ; il n'appelle le réseau que pour vérifier vos paquets.",
         "provider": ["Fournisseur IA de l'assistant", "inchangé par Aetheris"],
         "prompts": "requêtes",
         "machine": "Votre machine",
@@ -104,7 +104,7 @@ TEXT = {
         "project": ["Votre projet", "fichiers source, diff git, manifestes"],
         "reads": "lit",
         "reads_root": "lit (racine seulement)",
-        "osv": ["OSV, KEV, EPSS", "deps.dev, Scorecard", "bases publiques"],
+        "osv": ["OSV, KEV, EPSS", "npm, PyPI, deps.dev,", "OpenSSF Scorecard"],
         "osv_send": ["paquets,", "id. CVE, dépôts"],
         "osv_note": "les seuls appels réseau",
         "flow_title": "Déroulé d'une revue",

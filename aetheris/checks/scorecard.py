@@ -24,8 +24,10 @@ from aetheris.checks.dependency import (
     manifests,
     package_key,
     parse_requirements,
+    poetry_tables,
     read_toml,
 )
+from aetheris.checks.depsdev import NAMES, SYSTEMS, VERSION_URL
 from aetheris.checks.vulnerabilities import (
     Package,
     dicts,
@@ -33,22 +35,15 @@ from aetheris.checks.vulnerabilities import (
     read_each,
     version_key,
 )
-from aetheris.checks.workspaces import LocalPackages, local_sources, poetry_tables
+from aetheris.checks.workspaces import LocalPackages, local_sources
 from aetheris.domain import Finding
 
-VERSION_URL = "https://api.deps.dev/v3/systems/{}/packages/{}/versions/{}"
 SCORE_URL = "https://api.scorecard.dev/projects/github.com/"
 # Under it on December 27, 2026: 14% of the 1,000 most used npm packages, and 4% of the PyPI ones.
 MIN_SCORE = 3.0
 MAX_PACKAGES = 1000  # in one run
 MAX_SHOWN = 3
 
-_SYSTEMS = {"npm": "npm", "PyPI": "pypi"}
-# quote() leaves the dots: a name made of them would change the path of the request.
-_NAMES = {
-    "npm": re.compile(r"(?:@(?!\.+/)[\w.~\-]{1,100}/)?(?!\.+$)[\w.~\-]{1,214}", re.ASCII),
-    "PyPI": re.compile(r"[A-Za-z0-9][\w.\-]{0,200}", re.ASCII),
-}
 _VERSIONS = {
     "npm": re.compile(r"\d+\.\d+\.\d+(?:[+\-][\w.+\-]{0,100})?", re.ASCII),
     "PyPI": re.compile(r"\d[\w.+!\-]{0,100}", re.ASCII),
@@ -141,8 +136,7 @@ def _pyproject(text: str) -> Iterator[Declared]:
             version = pins[0][2] if pins else None
             yield Declared("PyPI", match[1], version, version)
 
-    tables = poetry_tables(tool.get("poetry"))
-    for name, specs in (item for table in tables for item in table.items()):
+    for name, specs in (item for table, _ in poetry_tables(data) for item in table.items()):
         if name == "python" or _python_key(name) in local:
             continue
         for spec in specs if isinstance(specs, list) else [specs]:
@@ -229,7 +223,7 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
 
 def _is_public(ecosystem: str, name: str, version: str) -> bool:
     """Whether both can be put in the address of a request."""
-    return bool(_NAMES[ecosystem].fullmatch(name) and _VERSIONS[ecosystem].fullmatch(version))
+    return bool(NAMES[ecosystem].fullmatch(name) and _VERSIONS[ecosystem].fullmatch(version))
 
 
 # --- Repositories ---------------------------------------------------------------------------
@@ -281,7 +275,7 @@ def _repositories(packages: list[Package], cache: Cache, errors: list[str]) -> d
 
     def read(key: str, session: Any) -> str | None:
         ecosystem, name, version = by_key[key]
-        parts = (_SYSTEMS[ecosystem], quote(name, safe=""), quote(version, safe=""))
+        parts = (SYSTEMS[ecosystem], quote(name, safe=""), quote(version, safe=""))
         answer = _get(VERSION_URL.format(*parts), session)
         return None if answer is None else _declared_repository(answer, ecosystem)
 

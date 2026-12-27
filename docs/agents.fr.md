@@ -10,7 +10,7 @@ Un contrôle parcourt du texte et rend des résultats avec l'identifiant de la r
 | [`architecture`](rules/architecture.md) | 14 | `circular_imports` | 0 |
 | [`code_quality`](rules/code_quality.md) | 17 | `metric_thresholds`, `duplicate_blocks` | 0 |
 | [`metrics`](rules/metrics.md) | 9 | `file_metrics` | 0 |
-| [`dependency`](rules/dependency.md) | 14 | `manifest_parse`, `osv_lookup`, `scorecard_lookup` | 1 |
+| [`dependency`](rules/dependency.md) | 16 | `manifest_parse`, `osv_lookup`, `unverified_package`, `depsdev_lookup`, `scorecard_lookup` | 1 |
 | [`qa_synthesis`](rules/qa_synthesis.md) | 14 | aucun | 2 |
 | [`type_safety`](rules/type_safety.md) | 14 | `type_patterns` | 0 |
 | [`performance`](rules/performance.md) | 14 | `performance_patterns` | 0 |
@@ -32,6 +32,8 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `metrics` / `file_metrics` | `file_metrics` : taille et complexité de chaque fichier, gravité `info`, sans identifiant de règle |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques. `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
+| `dependency` / `unverified_package` | `unverified_package` (DEP-014) : une dépendance directe de `package.json`, `pyproject.toml` ou `requirements.txt` qui n'existe pas sur npm ou PyPI (`high`), dont le nom est à une lettre d'un paquet populaire alors qu'elle est récente ou peu utilisée (`high`), ou qui est seulement récente ou presque inutilisée (`low`) |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`) : un paquet que son registre marque comme déprécié ou archivé, avec la raison donnée. `license_conflict` (DEP-015, `medium` ou `info`) : un paquet sous GPL ou AGPL. `unknown_license` (DEP-015, `info`) : pas de licence, une licence non standard, ou plusieurs sans dire comment elles se combinent. `unchecked_packages` (DEP-011, `info`) : les paquets que deps.dev ne couvre pas ou ne connaît pas |
 | `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`) : une dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez [OpenSSF Scorecard](https://scorecard.dev), avec le score, sa date et les trois contrôles les plus faibles |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
@@ -49,7 +51,7 @@ Certains contrôles ne voient que les fichiers que vous donnez. `circular_import
 
 `osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, chaque fichier de verrouillage relu, et ceux du dossier le plus proche qui en a, en remontant depuis celui du manifeste : `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` ou `pdm.lock`, jusqu'à 32 Mio. Chaque paquet de ce fichier est cherché dans sa version installée, dépendances indirectes comprises, et le constat nomme ce fichier. En mode hébergé, envoyez-le avec le manifeste. Ces fichiers sont lus depuis la version 7.0.0 : les versions d'avant ne cherchent que ce que déclare le manifeste.
 
-Un paquet absent de tout fichier de verrouillage est cherché tel que le manifeste le déclare, comme une version exacte qui diffère de ce fichier et chaque version épinglée de `requirements.txt`, car pip ne lit aucun fichier de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` ou `==1.2.*` est ignorée, et un joker npm comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
+Un paquet absent de tout fichier de verrouillage est cherché tel que le manifeste le déclare, comme une version exacte qui diffère de ce fichier et chaque version épinglée de `requirements.txt`, car pip ne lit aucun fichier de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`, ou `requests = "2.19.0"` dans les tables de Poetry. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` ou `==1.2.*` est ignorée, et un joker npm comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
 
 Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, et un avis qui n'en donne pas, ou qui n'a pas pu être lu, compte comme `high`. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
 
@@ -60,6 +62,33 @@ Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses
 | `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
 
 EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
+
+`unverified_package` cherche les noms que les assistants IA inventent ou écrivent mal, et que des attaquants enregistrent. Avec `base`, la révision git que donne `plan_review`, il ne vérifie que les paquets ajoutés depuis ; sans elle, chaque dépendance directe, quelle que soit sa version. Un nom des paquets populaires livrés avec Aetheris (23 003 de npm, 15 000 de PyPI) est accepté tout de suite. Pour les autres, 200 au plus par lancement :
+
+| Verdict | Quand |
+| --- | --- |
+| `high` | Le registre répond 404. Un nom dans un scope npm peut aussi être un paquet privé : le constat le dit |
+| `high` | Une lettre ajoutée, oubliée, remplacée ou inversée par rapport à l'un des 3 000 noms les plus populaires, pour un nom de 5 lettres ou plus, et moins de 50 000 téléchargements le mois dernier ou une première version de moins de 30 jours |
+| `low` | Moins de 30 jours et moins de 100 000 téléchargements le mois dernier, ou moins de 50 téléchargements quel que soit son âge |
+
+Ces seuils ont été choisis le 27 décembre 2026, sur une quarantaine de manifestes de projets connus. Le constat donne l'âge, les téléchargements et le nom populaire. Les workspaces, les dossiers, les adresses Git et les paquets d'un registre privé sont écartés, et leurs noms ne sont pas envoyés. Quand un registre privé remplace le registre public, ou quand `.npmrc` contient un jeton pour npmjs.org, `errors` donne le nombre de noms non vérifiés. Un registre qui ne répond pas va aussi dans `errors` : il ne donne jamais de constat. Quand le service des téléchargements tombe en panne, un paquet existant ne peut pas être jugé : seul un paquet absent est signalé, et `errors` donne le nombre de paquets aux téléchargements inconnus. Quand le service répond mais n'a pas de compteur pour un paquet, son âge est encore jugé : à moins de 30 jours, il est signalé, en `low`, ou en `high` si son nom est à une lettre d'un nom populaire. Un manifeste du projet illisible arrête les recherches de son écosystème, car il peut contenir le nom d'un workspace. Le contrôle ne tourne pas en mode hébergé, qui ne voit pas vos réglages de registre. Il laisse de côté les dépendances indirectes et Dart.
+
+`depsdev_lookup` a aussi besoin du réseau. Il interroge [deps.dev](https://deps.dev) sur les paquets npm et PyPI que trouve `osv_lookup` : une plage de versions qu'`osv_lookup` ignore n'est donc pas vérifiée non plus. deps.dev ne couvre pas Pub : les paquets Dart ne lui sont jamais envoyés, et `unchecked_packages` les nomme. Il nomme aussi les paquets que deps.dev ne connaît pas, comme les paquets privés. Un constat réunit toutes les versions d'un paquet dans un fichier. Les données de deps.dev sont sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr).
+
+Déprécié veut dire que le registre le dit. Une vieille date de publication ne prouve rien et n'est pas signalée. Chaque paquet déprécié compte dans le score comme un constat `medium`, et les vieux projets en ont beaucoup : 93 des 1 000 paquets de la mesure ci-dessous.
+
+La licence d'un paquet est comparée à celle que déclare votre projet : le premier `package.json` ou `pyproject.toml` qui en a une, en remontant depuis le dossier du fichier. Un conflit n'est pas un avis juridique : tout dépend de la façon dont vous utilisez et distribuez le paquet.
+
+| Votre projet | Un paquet sous GPL ou AGPL |
+| --- | --- |
+| Licence permissive (MIT, BSD, Apache...) ou propriétaire (`UNLICENSED`, `Proprietary`) | `medium` |
+| Copyleft faible (MPL, LGPL, EPL...) | `info` |
+| Pas de licence, ou une qui n'est pas reconnue, comme `SEE LICENSE IN` | `info` |
+| GPL ou AGPL | Pas signalé. Les versions de ces licences ne sont pas comparées |
+
+`MIT OR GPL-3.0` n'est pas signalé, car vous pouvez choisir MIT. La LGPL et une GPL avec exception, comme Classpath, ne le sont pas non plus. Les dépendances de développement ne sont pas signalées pour leur licence, mais un paquet n'est écarté que si les fichiers prouvent que rien d'autre n'en a besoin. Deux limites : un `poetry.lock` sans `groups` ni `category` ne dit pas quels paquets servent au développement, donc tous comptent comme installés. La version 1 de `yarn.lock` ne liste pas les workspaces : Aetheris les trouve avec les motifs du `package.json` à côté. S'il ne peut pas tous les trouver (un motif `**`, ou `packages/*` en mode hébergé), tous les paquets de ce fichier comptent comme installés.
+
+Aetheris utilise l'API stable `v3`, une requête par paquet. Le 27 décembre 2026, 1 000 paquets npm ont pris 5,8 secondes avec 16 requêtes à la fois, contre 3,0 secondes avec les lots de `v3alpha`, qui peut changer sans préavis.
 
 `scorecard_lookup` a aussi besoin du réseau. [OpenSSF Scorecard](https://scorecard.dev) analyse chaque semaine environ 1,3 million de dépôts GitHub et note leurs pratiques de sécurité de 0 à 10 : maintenance, relecture du code, workflows de CI dangereux. Un paquet sans vulnérabilité connue peut quand même avoir un score bas. Le contrôle demande à [deps.dev](https://deps.dev) le dépôt que déclare chaque dépendance directe, puis à Scorecard le score de ce dépôt. Le constat est `info` et ne coûte aucun point dans le rapport. Le paquet déclare son dépôt et rien ne prouve ce lien : le message le dit.
 

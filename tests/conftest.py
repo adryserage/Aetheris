@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import requests
 from hypothesis import settings
 
 from aetheris import cache, registry
+from aetheris.checks import registries
 from aetheris.domain import Agent, Playbook, Rule
 
 # The same examples on every run, and no time limit per example: a busy machine fails nothing.
@@ -29,9 +31,17 @@ def write(root: Path, rel: str, content: str) -> Path:
     return path
 
 
+def nothing_to_say(url, **_):
+    """What deps.dev answers for a package without any problem."""
+    return {"isDeprecated": False, "licenses": ["MIT"]}
+
+
 @pytest.fixture(autouse=True)
 def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """No test reaches the network, nor the cache of the person who runs it. Returns the cache."""
+    """No test reaches the network, nor the cache or the settings of the person who runs it.
+
+    Returns the cache.
+    """
 
     def refuse(*args, **kwargs):
         raise requests.ConnectionError("offline")
@@ -40,6 +50,15 @@ def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(cache, "_MEMORY", {})
     folder = tmp_path / "cache"
     monkeypatch.setenv("AETHERIS_CACHE_DIR", str(folder))
+    home = tmp_path / "home"
+    home.mkdir()
+    settings_of = ("npm_", "pnpm_", "yarn_", "bun_", "pip_", "uv_", "pdm_", "xdg_config_")
+    for name in list(os.environ):
+        if name.lower().startswith(settings_of) or name == "VIRTUAL_ENV":
+            monkeypatch.delenv(name)
+    for name in ("HOME", "USERPROFILE", "APPDATA", "PROGRAMDATA"):
+        monkeypatch.setenv(name, str(home))
+    monkeypatch.setattr(registries, "ETC", tmp_path / "etc")
     return folder
 
 

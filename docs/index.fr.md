@@ -1,16 +1,16 @@
 ---
 template: home.html
 title: Règles et contrôles de revue de code pour votre assistant IA
-description: Aetheris est un serveur MCP qui donne à Claude Code, Cursor et tout client MCP 155 règles de revue de code et 15 contrôles sans IA. Sans clé d'API.
+description: Aetheris est un serveur MCP qui donne à Claude Code, Cursor et tout client MCP 157 règles de revue de code et 17 contrôles sans IA. Sans clé d'API.
 hide: [navigation, toc]
 t:
   hero:
     title: Votre IA relit le code. Aetheris lui donne les règles.
-    lead: Un serveur MCP pour Claude Code, Cursor et tout client MCP. Il réunit 155 règles de revue et 15 contrôles sans IA, gratuitement et sans clé d'API.
+    lead: Un serveur MCP pour Claude Code, Cursor et tout client MCP. Il réunit 157 règles de revue et 17 contrôles sans IA, gratuitement et sans clé d'API.
     docs: Lire la documentation
     copy: Copier
     copied: Copié
-    ring: Un anneau de 155 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
+    ring: Un anneau de 157 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
   plan:
     title: Tout part de ce que vous avez changé
     text: "Vous demandez une revue. Votre assistant appelle `plan_review`, qui lit le diff git et choisit les agents utiles, chacun avec sa raison. Ici, il en choisit neuf sur dix : aucune route n'a changé, donc l'agent des contrats d'API reste à l'écart."
@@ -31,7 +31,7 @@ t:
     text: "`synthesize_report` fusionne les doublons, trie par gravité et note le changement. Un constat critique coûte 15 points, deux élevés 16, un moyen 3, ce qui laisse ce changement à 66."
     outro: C'est une vraie exécution sur un petit fichier, avec le paquet que vous installez. Les constats que votre assistant ajoute en lisant le code comptent de la même façon.
   agents:
-    title: Dix agents, 155 règles
+    title: Dix agents, 157 règles
     text: Chaque barre est une règle. Plus elle est haute, plus l'écart est grave. Survolez-en une pour la lire, ouvrez-la pour le texte complet (en anglais).
     count: règles
     names:
@@ -40,13 +40,13 @@ t:
       metrics: [Métriques, "Taille et complexité, fichier par fichier."]
       data_privacy: [Données personnelles, "Données dans les journaux, consentement, conservation."]
       api_contract: [Contrat d'API, "Routes que rien n'appelle, appels vers des routes absentes."]
-      dependency: [Dépendances, "Vulnérabilités connues, versions et verrouillages."]
+      dependency: [Dépendances, "Vulnérabilités connues, paquets dépréciés, licences, versions et verrouillages."]
       performance: [Performance, "Requêtes en boucle, appels bloquants."]
       architecture: [Architecture, "Imports circulaires, couches qui débordent."]
       type_safety: [Typage, "Conversions risquées, erreurs de type masquées."]
       qa_synthesis: [Synthèse QA, "Réunit ce que les neuf autres ont trouvé et juge l'ensemble."]
   proof:
-    title: Quinze contrôles sans IA
+    title: Dix-sept contrôles sans IA
     text: C'est du Python ordinaire qui lit vos fichiers. Chaque constat porte l'identifiant de la règle concernée, et votre assistant le confirme en lisant le code.
     more: Ce que signale chaque contrôle
     list:
@@ -54,6 +54,8 @@ t:
       - [security_patterns, security, "Injection SQL et de commandes, XSS, eval, cryptographie et aléa faibles"]
       - [hidden_git_repository, security, "Un dépôt git déguisé en dossier ordinaire"]
       - [osv_lookup, dependency, "Vulnérabilités connues, celles des attaques en premier"]
+      - [unverified_package, dependency, "Paquets qui n'existent pas ou en imitent un populaire"]
+      - [depsdev_lookup, dependency, "Paquets dépréciés, licences qui ne vont pas avec la vôtre"]
       - [scorecard_lookup, dependency, "Dépendances directes au score OpenSSF Scorecard bas"]
       - [manifest_parse, dependency, "Manifestes illisibles"]
       - [circular_imports, architecture, "Fichiers Python, JavaScript et TypeScript qui s'importent en boucle"]
@@ -67,7 +69,7 @@ t:
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part
-    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour chercher vos paquets dans des bases publiques : OSV pour les vulnérabilités, puis CISA KEV et EPSS pour les classer, et deps.dev et OpenSSF Scorecard pour la santé de vos dépendances directes. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour vérifier vos paquets : dans OSV, CISA KEV et EPSS pour les vulnérabilités, dans les registres npm et PyPI pour s'assurer qu'un paquet peu connu existe et sert, dans deps.dev pour les paquets dépréciés et les licences, et dans OpenSSF Scorecard pour la santé de vos dépendances directes. Les noms de vos registres privés ne sont jamais envoyés à npm ni à PyPI. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
     inside: Votre machine
     items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
     outside: Bases publiques
@@ -92,7 +94,7 @@ t:
     other: Tout client MCP
     other_text: Lancez cette commande comme serveur stdio.
     hosted: Partager une instance avec une équipe
-    hosted_text: Les six mêmes outils par HTTP, avec un jeton ou OAuth. Le serveur hébergé ne lit aucun disque et ne conserve rien.
+    hosted_text: Les sept mêmes outils par HTTP, avec un jeton ou OAuth. Le serveur hébergé ne lit aucun disque et ne conserve rien.
     hosted_link: Mode hébergé
   limits:
     title: Ce qu'il ne fait pas
@@ -106,12 +108,12 @@ t:
   footer: Logiciel libre sous licence Apache 2.0
 ---
 
-La documentation est en anglais et en français. Les 155 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
+La documentation est en anglais et en français. Les 157 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
 
 | Page | Contenu |
 | --- | --- |
 | [Installation](installation.md) | Installation automatique ou à la main, dossier du projet, lancer `main` ou un clone, problèmes courants |
-| [Déroulé d'une revue](review-flow.md) | Les six outils dans l'ordre, sur un exemple réel |
+| [Déroulé d'une revue](review-flow.md) | Les outils dans l'ordre, sur un exemple réel |
 | [Outils](tools.md) | Arguments, valeurs par défaut, résultats et limites de chaque outil |
 | [Agents](agents.md) | Les 10 agents, leurs contrôles, les préréglages et les langages |
 | [Règles](rules/index.md) | Le texte complet de chaque règle (en anglais) |
