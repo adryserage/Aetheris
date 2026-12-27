@@ -562,7 +562,12 @@ def test_vulncheck_still_answers_when_cisa_does_not(services, exploited):
     assert len(result["errors"]) == 1 and "CISA KEV catalog unreadable" in result["errors"][0]
 
 
-def test_the_token_only_goes_to_the_api(exploited):
+@pytest.mark.parametrize("machine", [None, "default", "machine api.vulncheck.com"])
+def test_the_token_only_goes_to_the_api(exploited, tmp_path, monkeypatch, machine):
+    if machine:  # requests would send this password in place of the token
+        monkeypatch.setenv(
+            "NETRC", str(write(tmp_path, "netrc", f"{machine} login a password b\n"))
+        )
     run_checks("dependency")
     api, storage = exploited.sent
     assert (api.url, api.headers["Authorization"]) == (

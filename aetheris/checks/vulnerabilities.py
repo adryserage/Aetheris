@@ -312,6 +312,7 @@ def _download(url: str, headers: dict[str, str] | None = None) -> bytes:
             with session.get(
                 url,
                 headers=headers,
+                auth=lambda request: request,  # else a .netrc replaces the token
                 timeout=TIMEOUT_SECONDS,
                 stream=True,
                 hooks={"response": _refuse_redirect},

@@ -120,7 +120,7 @@ Rend `package`, `version`, `ecosystem` et :
 
 - `vulnerabilities` : les 30 premières, la plus urgente d'abord, et `vulnerability_count` pour leur nombre total. Chacune a ses `ids`, `cve`, `severity` (null quand l'avis n'en donne pas, ce qui compte comme `high`), la version corrigée (`fixed`), `summary`, `details`, `functions`, `url`, `exploited` et `can_lower`.
 - `functions` : les fonctions vulnérables. Seuls les avis de Go et de Rust les listent. Pour npm et PyPI, le nom est dans `summary` ou `details`, quand l'avis le donne.
-- `exploited` : dit si la vulnérabilité est dans le catalogue KEV de la CISA, ou null quand on ne le sait pas, par exemple sans CVE ou avec des données périmées.
+- `exploited` : dit si la vulnérabilité est dans CISA KEV ou, avec son jeton, dans VulnCheck KEV, ou null quand on ne le sait pas, par exemple sans CVE ou avec des données périmées.
 - `can_lower` : `false` pour une vulnérabilité de CISA KEV ou de VulnCheck KEV, un paquet malveillant, ou quand un avis ou un catalogue KEV n'a pas pu être lu, ou seulement depuis une réponse périmée du cache.
 - `imports` : les 100 premiers endroits où le projet importe le paquet, et `import_count` pour leur nombre total. Chacun a un `file`, une `line` (celle du nom du module), le `module`, `changed` (null sans `base`) et `test`. Les fichiers changés viennent d'abord, puis le code hors des tests.
 - `import_names` : les noms cherchés. Ils comprennent les alias npm de `package.json` et les noms usuels de paquets PyPI, comme `yaml` pour `PyYAML`.
