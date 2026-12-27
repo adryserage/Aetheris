@@ -96,13 +96,136 @@ _DYNAMIC_IMPORTS = ("import_module", "__import__")
 
 
 def _import_regex(names: list[str]) -> re.Pattern[str]:
-    # After a `.`, it is a method, but for the spread `...require("a")` and `module.require("a")`.
     return re.compile(
-        r"(?:(?<![\w$.])(?:from|import)\s*+|(?<![\w$.])import\s*+\(\s*+"
-        r"|(?:(?<![\w$.])|(?<=\.\.\.)|(?<=\bmodule\.))require(?:\s*+\.\s*+resolve)?\s*+\(\s*+)"
+        r"(?<![\w$#])(?:(?:from|import)\s*+|import\s*+\(\s*+"
+        r"|(?P<require>require)(?:\s*+\.\s*+resolve)?\s*+\(\s*+)"
         r"(?P<quote>[\"'`])"
         rf"(?P<module>(?:{'|'.join(map(re.escape, names))})(?:[/?#][^\"'`\n]*+)?)(?P=quote)"
     )
+
+
+_MODULE = re.compile(r"(?<![\w$])module$")
+
+
+def _code_end(code: str, end: int) -> int:
+    """Where the code before a position ends, without the blanks. The comments are blanks."""
+    while end and code[end - 1].isspace():
+        end -= 1
+    return end
+
+
+def _is_method(code: str, match: re.Match[str]) -> bool:
+    """Whether the word follows a `.`: `mock. require("a")` loads nothing.
+
+    But for the spread `...require("a")` and for `module.require("a")`.
+    """
+
+    def is_member(end: int) -> bool:
+        return code.startswith(".", end - 1) and not code.startswith("...", end - 3)
+
+    end = _code_end(code, match.start())
+    if not is_member(end):
+        return False
+    receiver = _code_end(code, end - 1)
+    is_module = match["require"] and _MODULE.search(code, max(0, receiver - 7), receiver)
+    return not is_module or is_member(_code_end(code, receiver - 6))
+
+
+# The text a page of JSX shows is no code: <p>Run require('lodash') first</p>
+_MARK = re.compile(r"[<{}]")
+_TAG = re.compile(r"<(?:([A-Za-z_$][\w$.:-]*+)(?=[\s/>])|(?=>))")
+_ATTRIBUTES = re.compile(r"[\w$.:=/\s-]*+")
+_CLOSING_TAG = re.compile(r"</\s*+([\w$.:-]*+)\s*+>")
+_WORD_BEFORE_TAG = re.compile(
+    r"(?<![\w$.])(?:return|yield|default|case|else|do|await|typeof|void|delete|in|of|throw)$"
+)
+
+
+def _starts_tag(code: str, start: int) -> bool:
+    """Whether a `<` in the code opens a tag: after a value, it compares or takes a type."""
+    end = _code_end(code, start)
+    if not end or not (code[end - 1].isalnum() or code[end - 1] in "_$)]"):
+        return True
+    return bool(_WORD_BEFORE_TAG.search(code, max(0, end - 10), end))
+
+
+@dataclass
+class _Frame:
+    """What is being read: the code between braces, the attributes of a tag or its children."""
+
+    kind: Literal["code", "tag", "children"]
+    name: str = ""
+    depth: int = 0  # the braces open in the code
+    start: int = 0  # where the text being read starts
+    texts: list[tuple[int, int]] = field(default_factory=list)
+
+
+def _shown_text(code: str) -> list[tuple[int, int]]:
+    """Where the text is that the tags of JSX show, in a code without its literals.
+
+    One pass, in linear time. Only inside a tag that closes: `<T>(a: T) => a` is a type.
+    """
+    found: list[tuple[int, int]] = []
+    frames: list[_Frame] = []  # the code of the file is no frame
+    names: dict[str, int] = {}  # how many open tags have each name
+    position = 0
+    while True:
+        top = frames[-1] if frames else None
+        if top and top.kind == "tag":
+            end = _ATTRIBUTES.match(code, position).end()  # type: ignore[union-attr]
+            sign = code[end : end + 1]
+            position = end + 1
+            if sign == "{":
+                frames.append(_Frame("code"))
+                continue
+            frames.pop()
+            if sign != ">":
+                position = end  # no tag: `a = <T,>(b: T) => b`
+            elif code[end - 1] != "/":
+                frames.append(_Frame("children", top.name))
+                names[top.name] = names.get(top.name, 0) + 1
+            if frames:
+                frames[-1].start = position
+            continue
+        mark = _MARK.search(code, position)
+        if mark is None:
+            return sorted(found)
+        start, sign = mark.start(), mark.group()
+        position = start + 1
+        if top is None or top.kind == "code":
+            if sign == "<":
+                tag = _TAG.match(code, start) if _starts_tag(code, start) else None
+                if tag:
+                    frames.append(_Frame("tag", tag[1] or ""))
+                    position = tag.end()
+            elif top and sign == "{":
+                top.depth += 1
+            elif top and top.depth:
+                top.depth -= 1
+            elif top:
+                frames.pop()
+                frames[-1].start = position
+            continue
+        if sign == "}":
+            continue
+        closing = _CLOSING_TAG.match(code, start) if sign == "<" else None
+        tag = _TAG.match(code, start) if sign == "<" and not closing else None
+        if closing and names.get(closing[1]):
+            top.texts.append((top.start, start))
+            while True:  # the tags left open inside were none
+                frame = frames.pop()
+                if frame.kind == "children":
+                    names[frame.name] -= 1
+                    if frame.name == closing[1]:
+                        break
+            found += frame.texts
+            position = closing.end()
+            if frames:
+                frames[-1].start = position
+        elif tag or sign == "{":
+            top.texts.append((top.start, start))
+            frames.append(_Frame("tag", tag[1] or "") if tag else _Frame("code"))
+            position = tag.end() if tag else position
 
 
 def _script_imports(rel: str, content: str, regex: re.Pattern[str]) -> Found:
@@ -113,10 +236,16 @@ def _script_imports(rel: str, content: str, regex: re.Pattern[str]) -> Found:
 
     language = language_of(rel)
     outside = blank(code, language)  # without what a string or a regular expression quotes
+    shown = _shown_text(outside)
     code = blank(code, language, is_comment)
-    line, done = 1, 0
+    line, done, text = 1, 0, 0
     for match in regex.finditer(code):
-        if outside[match.start()] == " ":
+        start = match.start()
+        while text < len(shown) and shown[text][1] <= start:
+            text += 1
+        if text < len(shown) and shown[text][0] <= start:
+            continue
+        if outside[start] == " " or _is_method(code, match):
             continue
         line += code.count("\n", done, match.start("module"))
         done = match.start("module")

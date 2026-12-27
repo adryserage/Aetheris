@@ -102,7 +102,13 @@ def test_an_import_of_lodash_comes_with_what_proves_reachable(repo, osv):
 
 @pytest.mark.parametrize(
     "arguments, name, content",
-    [(LODASH, "a.js", "import x from 'lodash-es';\n"), (YAML, "a.py", "import json\n")],
+    [
+        (LODASH, "a.js", "import x from 'lodash-es';\n"),
+        (LODASH, "a.js", "mock. require('lodash'); mock\n.require('lodash')\n"),
+        (LODASH, "a.jsx", "export const a = <p>import 'lodash'</p>;\n"),
+        (LODASH, "a.jsx", "export default () => (\n  <p>\n    require('lodash')\n  </p>\n);\n"),
+        (YAML, "a.py", "import json\n"),
+    ],
 )
 def test_a_package_never_imported_points_to_unknown(osv, arguments, name, content):
     result = sent({name: content}, **arguments)
@@ -194,10 +200,63 @@ def test_the_rule_and_the_next_steps_say_when_to_call_the_tool(git_repo):
         ("const a = 'require(\"lodash\")'\nrequire('lodash')", [(2, "lodash")]),
         ("mock.require('lodash'); a?.require('lodash')", []),
         ("module.require('lodash')", [(1, "lodash")]),
+        ("mock. require('lodash'); mock\n.require('lodash'); mock/*a*/./*b*/require('lodash')", []),
+        ("mock\n// a\n.require('lodash'); mock. require.resolve('lodash')", []),
+        ("Array. from('lodash'); a. import('lodash'); this.#require('lodash')", []),
+        ("mock.module.require('lodash'); mock. module .require('lodash')", []),
+        ("mymodule.require('lodash'); $module.require('lodash')", []),
+        ("module .require('lodash')", [(1, "lodash")]),
+        ("module\n.require('lodash')", [(2, "lodash")]),
+        ("module/*a*/.require('lodash')", [(1, "lodash")]),
+        ("module // a\n . /* b */ require . resolve('lodash/fp')", [(2, "lodash/fp")]),
+        (
+            "const a = {... require('lodash'), ...module.require('lodash/fp')}",
+            [(1, "lodash"), (1, "lodash/fp")],
+        ),
     ],
 )
 def test_javascript_imports(osv, code, expected):
     assert imports_of(code, **LODASH) == expected
+
+
+@pytest.mark.parametrize(
+    "code, expected",
+    [
+        ("const a = <p>import 'lodash'</p>", []),
+        ("const a = <p>Run require('lodash') or mock. require('lodash')</p>", []),
+        (
+            "return (\n<div>\n require('lodash')\n <b>from 'lodash'</b> import('lodash')\n</div>)",
+            [],
+        ),
+        ("const a = <>require('lodash')</>", []),
+        ("const a = <p>a {b} import 'lodash' <br/> from 'lodash'</p>", []),
+        ("const a = <A b={<i>require('lodash')</i>} c='d' />", []),
+        ("const a = <A.B c:d={e}>\n<C>import 'lodash'</C>\n</A.B>", []),
+        ("a && <p>import 'lodash'</p>; b ? <i>import 'lodash'</i> : c", []),
+        ("const a = <p>{require('lodash')}</p>", [(1, "lodash")]),
+        (
+            "const a = <p>{b ? <i>import 'lodash'</i> : require('lodash/fp')}</p>",
+            [(1, "lodash/fp")],
+        ),
+        ("const a = <A b={require('lodash')} />", [(1, "lodash")]),
+        ("const a = <p>x</p>;\nrequire('lodash')", [(2, "lodash")]),
+        ("const a = <br/>, b = <A c />; require('lodash')", [(1, "lodash")]),
+        ("const a = <T,>(b: T) => b;\nrequire('lodash')", [(2, "lodash")]),
+        ("const a = <T>(b: T): T => b;\nimport 'lodash'", [(2, "lodash")]),
+        ("const a = <T extends object>(b: T) => { return b }\nimport 'lodash'", [(2, "lodash")]),
+        ("const a = <Foo>b;\nrequire('lodash')", [(2, "lodash")]),
+        ("let a: Array<string>, b = new Map<string, A>(); import 'lodash'", [(1, "lodash")]),
+        (
+            "if (a < b) require('lodash'); if (c > d) require('lodash/fp')",
+            [(1, "lodash"), (1, "lodash/fp")],
+        ),
+        ("for (i = 0; i <n; i++) {}\nrequire('lodash'); a = b </n> c", [(2, "lodash")]),
+        ("const a = <p>x</q>;\nrequire('lodash')", [(2, "lodash")]),
+    ],
+)
+def test_the_text_that_jsx_shows_is_no_import(osv, code, expected):
+    for name in ("a.jsx", "a.tsx", "a.js"):
+        assert imports_of(code, name=name, **LODASH) == expected
 
 
 def test_scoped_packages_and_the_scripts_of_a_page(osv):
@@ -323,6 +382,15 @@ def test_every_generated_import_is_found_at_its_line(quote, before, sub):
         ("a.js", "from'lodash/"),
         ("a.js", "require('lodash')\n"),
         ("a.js", "/*lodash"),
+        ("a.js", "a . "),
+        ("a.js", "module . "),
+        ("a.js", " <a>"),
+        ("a.js", " <a b={"),
+        ("a.js", " <a>{"),
+        ("a.js", " </a>"),
+        ("a.js", " <a "),
+        ("a.js", " <a>{<b>"),
+        ("a.js", "<a>" * 9 + "</b>" * 9),
         ("a.py", "import_module('yaml')\n"),
         ("a.py", "import yaml\n"),
         ("requirements.txt", "# "),
