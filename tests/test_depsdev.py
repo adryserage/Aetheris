@@ -961,3 +961,41 @@ def test_hosted_mode_keeps_nothing(deps, offline):
     assert len(deps.urls) == 2
     assert not any(kind == "depsdev" for kind, _ in cache_module._MEMORY)
     assert not offline.exists()
+
+
+def test_the_paths_of_the_workspaces_are_built_within_a_bounded_size(repo, monkeypatch):
+    monkeypatch.setattr(base, "MAX_MATCHING_CHARS", 5000)
+    folder = "/".join(["d" * 200] * 3)
+
+    def only(patterns):
+        manifest = {"workspaces": patterns, "devDependencies": {"a": "^1.0.0"}}
+        files = {
+            f"{folder}/package.json": json.dumps(manifest),
+            f"{folder}/yarn.lock": YARN_1,
+            f"{folder}/tool/package.json": "{}",
+        }
+        ctx = CheckContext.from_contents(files.items())
+        return development(ctx, f"{folder}/yarn.lock")[0]
+
+    assert only(["tool", "./tool/"] * 1000) == {"a"}  # one path, built once
+    assert only(["tool"] + [f"gone{number}" for number in range(1000)]) == set()
+
+
+def test_matching_counts_the_characters_before_it_builds_a_path(repo, monkeypatch):
+    for number in range(60):
+        write(repo, f"w/{number}/package.json", "{}")
+    ctx = CheckContext(repo, [])
+    assert ctx.matching(["w/*/" + "x" * 200 + "/package.json"]) == set()
+    assert ctx.matching(["w/*/" + "x" * 256 + "/package.json"]) is None  # no such name
+    asked = []
+
+    def patterns():
+        for number in range(1000):
+            asked.append(number)
+            yield f"w/{number}/package.json"
+
+    monkeypatch.setattr(base, "MAX_MATCHING_CHARS", 5000)
+    assert ctx.matching(["w/*/package.json"]) == {f"w/{n}/package.json" for n in range(60)}
+    assert ctx.matching(["w/*/" + "x" * 200 + "/package.json"]) is None
+    assert ctx.matching(patterns()) is None
+    assert len(asked) < 200  # it stops asking once there is too much

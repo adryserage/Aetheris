@@ -159,15 +159,16 @@ def _workspaces(ctx: CheckContext, folder: str, project: dict[str, Any]) -> set[
     patterns = declared.get("packages") if isinstance(declared, dict) else declared
     if not isinstance(patterns, list) or re.search(r"[*?\[]", folder):
         return None
-    wanted = []
-    for pattern in patterns:
+    wanted = set()  # before the folder is added: a long one is then copied once per pattern
+    for pattern in set(patterns):
         pattern = pattern.removeprefix("./").rstrip("/")
         if pattern.startswith("!"):  # reading one too many proves nothing wrong
             continue
         if not _WORKSPACE.fullmatch(pattern) or ".." in pattern or "**" in pattern:
             return None
-        wanted.append(posixpath.join(folder, pattern, "package.json"))
-    return ctx.matching(wanted)  # each pattern once, within a bounded work
+        wanted.add(pattern)
+    # Built one by one: matching stops at the first one over what it accepts to look at.
+    return ctx.matching(posixpath.join(folder, pattern, "package.json") for pattern in wanted)
 
 
 def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:

@@ -28,6 +28,8 @@ MAX_PER_FILE_PATTERN = 20
 MAX_LINE_CHARS = 2000
 COMMENT_PREFIXES = ("//", "#", "*", "/*")
 MAX_MATCHING = 50_000  # folder entries and paths looked at by one CheckContext.matching
+MAX_MATCHING_CHARS = 4_000_000  # and the characters of the patterns and paths it builds
+MAX_NAME_CHARS = 255  # no file system holds a longer name
 _WILDCARD = re.compile(r"[*?\[]")
 
 
@@ -77,16 +79,28 @@ class CheckContext:
         """The files of the project that glob patterns find: `*` and `?`, within one name.
 
         None when they cannot all be known: the contents were sent, a folder to list or a file
-        found is outside the project, the disk fails, or there is more than MAX_MATCHING to look
-        at. A folder is checked before it is listed, so nothing outside the project is.
+        found is outside the project, the disk fails, or there is too much to look at, counted
+        in entries (MAX_MATCHING) and in characters (MAX_MATCHING_CHARS) before a path is built.
+        A folder is checked before it is listed, so nothing outside the project is.
         """
         found: set[str] = set()
-        left = MAX_MATCHING
+        seen: set[str] = set()
+        left, chars = MAX_MATCHING, MAX_MATCHING_CHARS
         try:
-            for pattern in dict.fromkeys(patterns):
+            for pattern in patterns:  # read one by one: they may be built on demand
+                if (chars := chars - len(pattern)) < 0:
+                    return None
+                if pattern in seen:
+                    continue
+                seen.add(pattern)
                 paths = [""]
                 for part in pattern.split("/"):
+                    if len(part) > MAX_NAME_CHARS:
+                        return None
                     if not _WILDCARD.search(part):
+                        chars -= sum(map(len, paths)) + len(paths) * (len(part) + 1)
+                        if chars < 0:
+                            return None
                         paths = [posixpath.join(folder, part) for folder in paths]
                         continue
                     folders, paths = paths, []
@@ -96,7 +110,8 @@ class CheckContext:
                         try:
                             with os.scandir(self.root / folder) as entries:
                                 for entry in entries:
-                                    if (left := left - 1) < 0:
+                                    chars -= len(folder) + len(entry.name) + 1
+                                    if (left := left - 1) < 0 or chars < 0:
                                         return None
                                     if fnmatchcase(entry.name, part):
                                         paths.append(posixpath.join(folder, entry.name))
