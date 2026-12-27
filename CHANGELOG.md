@@ -17,7 +17,7 @@ and a small change raises the last number of the version, a security fix the mid
 
 ### 🔄 Changed
 
-- The `dependency` agent calls four more services, only for packages outside the list of popular ones that ships with Aetheris: the npm and PyPI registries, the npm downloads API and pypistats.org. They get package names, never those of a private registry. To know these, the agent reads the npm, Yarn, pnpm, Bun, pip and uv settings of your machine (#142).
+- The `dependency` agent calls four more services, only for packages outside the list of popular ones that ships with Aetheris: the npm and PyPI registries, the npm downloads API and pypistats.org. They get package names, never those of a private registry. To know these, the agent reads the npm, Yarn, pnpm, Bun, pip, uv and PDM settings of your machine (#142).
 
 ## [7.1.0] - 2026-12-27
 

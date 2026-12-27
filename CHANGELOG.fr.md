@@ -17,7 +17,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ### 🔄 Changements
 
-- L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip et uv de votre machine (#142).
+- L'agent `dependency` appelle quatre services de plus, seulement pour les paquets hors de la liste des paquets populaires livrée avec Aetheris : les registres npm et PyPI, l'API de téléchargements de npm et pypistats.org. Ils reçoivent des noms de paquets, jamais ceux d'un registre privé. Pour connaître ces registres, l'agent lit les réglages npm, Yarn, pnpm, Bun, pip, uv et PDM de votre machine (#142).
 
 ## [7.1.0] - 2026-12-27
 

@@ -470,6 +470,12 @@ PRIVATE_PYPI = {
         f'[pip]\nextra-index-url = ["{COMPANY}"]\n',
         "[[index]\n",
     ],
+    "pdm.toml": [
+        f'[pypi]\nurl = "{COMPANY}"\n',
+        f'[pypi]\nurl = "https://pypi.org/simple"\n[pypi.ours]\nurl = "{COMPANY}"\n',
+        f'pypi.url = "{COMPANY}"\n',
+        "[pypi\n",
+    ],
     "pyproject.toml": [
         f'[[tool.uv.index]]\nname = "a"\nurl = "{COMPANY}"\n',
         f'[[tool.pdm.source]]\nname = "a"\nurl = "{COMPANY}"\n',
@@ -610,6 +616,8 @@ HOME_FILES = [
     (".pip/pip.conf", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
     (".config/pip/pip.conf", PRIVATE_PYPI["pip.conf"][1], "requirements.txt"),
     (".config/uv/uv.toml", PRIVATE_PYPI["uv.toml"][0], "pyproject.toml"),
+    (".config/pdm/config.toml", PRIVATE_PYPI["pdm.toml"][0], "pyproject.toml"),
+    ("../etc/xdg/pdm/config.toml", PRIVATE_PYPI["pdm.toml"][1], "pyproject.toml"),
     ("../etc/npmrc", PRIVATE_NPM[".npmrc"], "package.json"),
     ("../etc/pip.conf", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
     ("../etc/xdg/pip/pip.conf", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
@@ -651,6 +659,7 @@ def test_the_variables_of_the_machine_count(
     [
         ("NPM_CONFIG_USERCONFIG", PRIVATE_NPM[".npmrc"], "package.json"),
         ("PIP_CONFIG_FILE", PRIVATE_PYPI["pip.conf"][0], "requirements.txt"),
+        ("PDM_CONFIG_FILE", PRIVATE_PYPI["pdm.toml"][0], "pyproject.toml"),
         ("UV_CONFIG_FILE", PRIVATE_PYPI["uv.toml"][0], "pyproject.toml"),
     ],
 )
@@ -668,6 +677,7 @@ PUBLIC = {
     ".yarnrc.yml": "nodeLinker: node-modules\n",
     "bunfig.toml": '[install]\nregistry = "${ZZ_REGISTRY}"\n',
     "pip.conf": "[global]\nindex-url = https://pypi.org/simple/\nno-index = false\n",
+    "pdm.toml": '[pypi]\nurl = "https://pypi.org/simple"\nverify_ssl = true\n',
     "uv.toml": '[[index]]\nurl = "https://a.example.com"\nexplicit = true\n',
     "pyproject.toml": '[[tool.poetry.source]]\nname = "a"\nurl = "x"\npriority = "explicit"\n'
     '[[tool.poetry.source]]\nname = "PyPI"\n',

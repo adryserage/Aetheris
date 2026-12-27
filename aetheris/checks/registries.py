@@ -250,6 +250,14 @@ def _uv_toml(private: Private, text: str) -> None:
     _uv_settings(private, tomllib.loads(text))
 
 
+def _pdm_toml(private: Private, text: str) -> None:
+    """The settings `pdm config` writes: `pypi.url`, and `pypi.NAME.url` for each other index."""
+    index = _dict(tomllib.loads(text).get("pypi"))
+    for table in (index, *(value for value in index.values() if isinstance(value, dict))):
+        if "url" in table:
+            private.registry("PyPI", table["url"])
+
+
 def _pyproject(private: Private, text: str) -> None:
     tool = _dict(tomllib.loads(text).get("tool"))
     _uv_settings(private, tool.get("uv"))
@@ -307,6 +315,7 @@ _PYPI_FILES: dict[str, _Reader] = {
     "pip.conf": _pip_conf,
     "pip.ini": _pip_conf,
     "uv.toml": _uv_toml,
+    "pdm.toml": _pdm_toml,
     "pyproject.toml": _pyproject,
 }
 # The first two are where a project often has its virtual environment.
@@ -333,14 +342,19 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
     pip = [home / ".pip" / "pip.conf", ETC / "pip.conf"]
     pip += [folder / "pip" / "pip.conf" for folder in (config, *shared)]
     uv = [folder / "uv" / "uv.toml" for folder in (config, *shared, ETC)]
+    pdm = [folder / "pdm" / "config.toml" for folder in (config, *shared)]
     if sys.platform == "darwin":
-        pip.append(home / "Library" / "Application Support" / "pip" / "pip.conf")
+        support = Path("Library") / "Application Support"
+        pip.append(home / support / "pip" / "pip.conf")
+        pdm += [folder / support / "pdm" / "config.toml" for folder in (home, Path("/"))]
     for variable in ("APPDATA", "PROGRAMDATA"):  # Windows
         if folder := env.get(variable):
             pip.append(Path(folder) / "pip" / "pip.ini")
             uv.append(Path(folder) / "uv" / "uv.toml")
     if sys.platform == "win32":
         pip.append(home / "pip" / "pip.ini")
+        pdm.append(home / "AppData" / "Local" / "pdm" / "pdm" / "config.toml")
+        pdm.append(Path(env.get("PROGRAMDATA") or home) / "pdm" / "pdm" / "config.toml")
     if folder := env.get("VIRTUAL_ENV"):
         pip += [Path(folder) / "pip.conf", Path(folder) / "pip.ini"]
     for name, value in env.items():
@@ -350,6 +364,8 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
             pip.append(Path(value))
         elif value and name.lower() == "uv_config_file":
             uv.append(Path(value))
+        elif value and name.lower() == "pdm_config_file":
+            pdm.append(Path(value))
     yield from (("npm", _npmrc, path) for path in npm)
     yield "npm", _yarnrc, home / ".yarnrc"
     yield "npm", _yarnrc_yml, home / ".yarnrc.yml"
@@ -357,6 +373,7 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
     yield "npm", _bunfig, config / ".bunfig.toml"
     yield from (("PyPI", _pip_conf, path) for path in pip)
     yield from (("PyPI", _uv_toml, path) for path in uv)
+    yield from (("PyPI", _pdm_toml, path) for path in pdm)
 
 
 _NPM_VARIABLES = (
