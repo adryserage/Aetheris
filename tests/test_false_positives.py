@@ -299,3 +299,160 @@ def test_test_cards_are_found_with_and_without_separators(repo, groups):
         number = separator.join(groups)
         assert card_count(repo, f'card = "{number}"') == 1
         assert card_count(repo, f"pay with {number}, 12/30 123.") == 1
+
+
+# The words are built apart: these lines would be findings in this file.
+TOKEN, PASSWORD = "tok" + "en", "pass" + "word"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"var {TOKEN} = journeyToken;",
+        f"const user_{TOKEN} = session.userToken",
+        f"let {PASSWORD} = typedPassword, other;",
+        f"{TOKEN} = MCP_SERVICE_TOKEN",
+        f"DB_{PASSWORD.upper()}=PROD_DB_PASSWORD;",
+    ],
+)
+def test_a_variable_is_not_a_secret(line):
+    assert not find_secrets(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f'var {TOKEN} = "journeyToken";',
+        f"{TOKEN} = journeyToken",  # in a .env file, a value has no quotes
+        f'{TOKEN} = "MCP_SERVICE_TOKEN"',
+        f"{PASSWORD}=hunterTwoHunter;",
+        f"let {PASSWORD} = 1234567890;",
+        f'const {TOKEN} = userToken; const {PASSWORD} = "hunterTwoHunter";',
+    ],
+)
+def test_a_value_is_still_a_secret(line):
+    assert find_secrets(line)
+
+
+def emails(repo, line: str) -> int:
+    write(repo, "a.py", line + "\n")
+    return sum(f["message"].startswith("email_literal") for f in findings("data_privacy"))
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "user@example.com",
+        "user@mail.example.org",
+        "user@shop.test",
+        "https://public" + "@errors.corp.io/1",
+        "git" + "@github.com:owner/repo.git",
+        "git+ssh://git" + "@github.com/owner/repo.git",
+    ],
+)
+def test_an_address_of_nobody_is_not_personal_data(repo, address):
+    assert emails(repo, f'x = "{address}"') == 0
+
+
+@pytest.mark.parametrize(
+    "domain", ["corp.io", "myexample.com", "example.com.corp.io", "test.io", "example.community"]
+)
+def test_the_address_of_somebody_is_personal_data(repo, domain):
+    assert emails(repo, f'x = "ann@{domain}"') == 1
+    assert emails(repo, f'x = "legit@{domain}"') == 1
+    assert emails(repo, f'x = "user@example.com", "ann@{domain}"') == 1
+
+
+def performance(repo, name: str, *codes: str) -> list[bool]:
+    """Whether each code, alone in its file, is reported."""
+    for number, code in enumerate(codes):
+        write(repo, f"{number:02}.py", code)
+    files = {f["file"] for f in findings("performance") if f["message"].startswith(name)}
+    return [f"{number:02}.py" in files for number in range(len(codes))]
+
+
+def test_an_inner_loop_over_what_the_item_holds_is_not_nested(repo):
+    head = "for item in items:\n    for x in "
+    assert (
+        performance(
+            repo,
+            "nested_loops",
+            head + "lines(item):\n        pass\n",
+            head + "enumerate(sorted(item.rows), 1):\n        pass\n",
+            head + "range(len(item)):\n        pass\n",
+            "for item in items:\n    rows = read(item)\n    for x in sorted(set(rows), key=len):\n        pass\n",
+        )
+        == [False] * 4
+    )
+    assert (
+        performance(
+            repo,
+            "nested_loops",
+            head + "lines(others):\n        pass\n",
+            head + "range(item):\n        pass\n",
+            head + "zip(item, others):\n        pass\n",
+            head + "product(set(item), others):\n        pass\n",
+            head + "range(len(item), n):\n        pass\n",
+        )
+        == [True] * 5
+    )
+
+
+def test_a_sort_of_the_item_cannot_move_out_of_the_loop(repo):
+    head = "for item in items:\n    "
+    assert (
+        performance(
+            repo,
+            "sort_in_loop",
+            head + "x = sorted(item)\n",
+            head + "x = sorted(graph[item], key=len)\n",
+            head + "rows = read(item)\n    rows.sort()\n",
+            head + "x = sorted(item.values())\n",
+        )
+        == [False] * 4
+    )
+    assert (
+        performance(
+            repo,
+            "sort_in_loop",
+            head + "x = sorted(others)\n",
+            head + "x = sorted(others)[item]\n",
+            head + "x = sorted(others, key=item)\n",
+            head + "x = sorted(others[:item])\n",
+            head + "x = sorted(item) + sorted(others)\n",
+            head + "kept.append(item)\n    kept.sort()\n",
+            head + "for y in others:\n        x = sorted(item)\n",
+        )
+        == [True] * 7
+    )
+
+
+def test_a_string_that_starts_over_on_each_turn_does_not_grow(repo):
+    head = "for item in items:\n    "
+    assert performance(
+        repo,
+        "string_concat_in_loop",
+        head + 'label = name(item)\n    if item:\n        label += "x"\n',
+    ) == [False]
+    assert (
+        performance(
+            repo,
+            "string_concat_in_loop",
+            head + 'label += "x"\n',
+            head + 'if item:\n        label = ""\n    label += "x"\n',
+            head + 'label = label + item\n    label += "x"\n',
+            head + 'label = ""\n    for y in item:\n        label += "x"\n',
+            head + 'show(\n        label="",\n    )\n    label += "x"\n',
+        )
+        == [True] * 5
+    )
+
+
+def test_only_the_code_quality_of_a_generated_page_is_left_out(repo):
+    block = "".join(f"  callSomethingLong(argument{n});\n" for n in range(6))
+    script = f"<script>\n{block}other();\n{block}eval(x);\n</script>\n"
+    write(repo, "made.html", '<head><meta name="generator" content="tool 1.0"></head>\n' + script)
+    write(repo, "written.html", "<head></head>\n" + script)
+    assert {f["file"] for f in findings("code_quality")} == {"written.html"}
+    assert {f["file"] for f in findings("security")} == {"made.html", "written.html"}
+    assert {f["file"] for f in findings("metrics")} == {"made.html", "written.html"}

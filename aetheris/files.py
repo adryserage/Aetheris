@@ -403,6 +403,19 @@ def _add(rel: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> 
     return True
 
 
+def _add_rules(specs: _Specs, top: str, folder: str) -> _Specs:
+    rules = _load_gitignore(top + folder)
+    return (*specs, (len(folder), rules)) if rules else specs
+
+
+def _real_path(entry: os.DirEntry[str], root: Path) -> str | None:
+    """None outside root. The folder is already resolved: only a link can lead there."""
+    if not entry.is_symlink():
+        return entry.path
+    real = os.path.realpath(entry.path)
+    return real if Path(real).is_relative_to(root) else None
+
+
 def _walk(root: Path, start: str, limit: int, out: dict[str, None], locks: dict[str, None]) -> bool:
     """Collect candidate files under start into out and locks. Return True when the limit cut the walk.
 
@@ -413,16 +426,14 @@ def _walk(root: Path, start: str, limit: int, out: dict[str, None], locks: dict[
     specs: _Specs = ()
     folder = ""
     for name in start.split("/")[:-1]:
-        if rules := _load_gitignore(top + folder):
-            specs += ((len(folder), rules),)
+        specs = _add_rules(specs, top, folder)
         folder += name + "/"
         if _ignored(folder, specs):
             return False
     stack = [(start, specs)]
     while stack:
         folder, specs = stack.pop()
-        if rules := _load_gitignore(top + folder):
-            specs += ((len(folder), rules),)
+        specs = _add_rules(specs, top, folder)
         try:
             entries = sorted(os.scandir(top + folder), key=lambda e: e.name)
         except OSError:
@@ -439,13 +450,8 @@ def _walk(root: Path, start: str, limit: int, out: dict[str, None], locks: dict[
                 continue
             if rel in out or _ignored(rel, specs):
                 continue
-            real = entry.path
-            if entry.is_symlink():
-                # The folder is already resolved: only a link can lead out of the root.
-                real = os.path.realpath(real)
-                if not Path(real).is_relative_to(root):
-                    continue
-            if _is_candidate(real) and not _add(rel, limit, out, locks):
+            real = _real_path(entry, root)
+            if real and _is_candidate(real) and not _add(rel, limit, out, locks):
                 return True
         stack.extend(reversed(subdirs))
     return False

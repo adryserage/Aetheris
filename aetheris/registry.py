@@ -1,7 +1,7 @@
 """Loads and validates the rule files (one YAML per agent), the playbooks and the presets."""
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import yaml
 from pydantic import BaseModel
@@ -26,11 +26,10 @@ def load_agents(directory: Path) -> dict[AgentId, Agent]:
     files = sorted(directory.glob("*.yaml"))
     for file in files:
         data: dict[str, Any] = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
-        agent_id = data.get("agent")
         stem = file.name.removesuffix(".yaml")
-        if agent_id != stem or agent_id not in AGENT_IDS:
-            raise ValueError(f"{file.name}: 'agent' is {agent_id!r}, expected {stem!r}")
-        agent_id = cast(AgentId, agent_id)
+        agent_id = next((a for a in AGENT_IDS if a == stem == data.get("agent")), None)
+        if agent_id is None:
+            raise ValueError(f"{file.name}: 'agent' is {data.get('agent')!r}, expected {stem!r}")
         rules = tuple(Rule(**raw) for raw in data.get("rules") or [])
         for rule in rules:
             if rule.id in rule_owner:
@@ -53,6 +52,31 @@ def playbooks_dir() -> Path:
     return Path(__file__).parent / "playbooks"
 
 
+def _read_playbook(file: Path) -> tuple[dict[str, Any], str]:
+    """The frontmatter and the steps."""
+    text = file.read_text(encoding="utf-8")
+    head, sep, body = text.removeprefix("---\n").partition("\n---\n")
+    if not text.startswith("---\n") or not sep:
+        raise ValueError(f"{file.name}: no YAML frontmatter")
+    steps = body.strip()
+    if len(steps.encode("utf-8")) > MAX_PLAYBOOK_BYTES:
+        raise ValueError(f"{file.name}: body is over {MAX_PLAYBOOK_BYTES} bytes")
+    if not steps:
+        raise ValueError(f"{file.name}: no steps")
+    return yaml.safe_load(head) or {}, steps
+
+
+def _check_frontmatter(file: Path, data: dict[str, Any]) -> None:
+    if data.get("id") != file.stem:
+        raise ValueError(f"{file.name}: 'id' is {data.get('id')!r}, expected {file.stem!r}")
+    unknown = [a for a in data.get("agents") or [] if a not in AGENT_IDS]
+    if unknown or not data.get("agents"):
+        raise ValueError(f"{file.name}: unknown or missing agents {unknown}")
+    for field in ("license", "license_url", "source", "source_commit", "author"):
+        if not str(data.get(field) or "").strip():
+            raise ValueError(f"{file.name}: '{field}' is empty")
+
+
 def load_playbooks(directory: Path) -> dict[str, Playbook]:
     """Load every <source>/<id>.md under directory: YAML frontmatter, then the steps.
 
@@ -63,24 +87,8 @@ def load_playbooks(directory: Path) -> dict[str, Playbook]:
     for file in sorted(directory.glob("*/*.md")):
         if not (file.parent / "LICENSE").is_file():
             raise ValueError(f"{file.parent.name}: no LICENSE file next to {file.name}")
-        text = file.read_text(encoding="utf-8")
-        head, sep, body = text.removeprefix("---\n").partition("\n---\n")
-        if not text.startswith("---\n") or not sep:
-            raise ValueError(f"{file.name}: no YAML frontmatter")
-        data: dict[str, Any] = yaml.safe_load(head) or {}
-        steps = body.strip()
-        if len(steps.encode("utf-8")) > MAX_PLAYBOOK_BYTES:
-            raise ValueError(f"{file.name}: body is over {MAX_PLAYBOOK_BYTES} bytes")
-        if data.get("id") != file.stem:
-            raise ValueError(f"{file.name}: 'id' is {data.get('id')!r}, expected {file.stem!r}")
-        unknown = [a for a in data.get("agents") or [] if a not in AGENT_IDS]
-        if unknown or not data.get("agents"):
-            raise ValueError(f"{file.name}: unknown or missing agents {unknown}")
-        for field in ("license", "license_url", "source", "source_commit", "author"):
-            if not str(data.get(field) or "").strip():
-                raise ValueError(f"{file.name}: '{field}' is empty")
-        if not steps:
-            raise ValueError(f"{file.name}: no steps")
+        data, steps = _read_playbook(file)
+        _check_frontmatter(file, data)
         if file.stem in playbooks:
             raise ValueError(f"playbook id {file.stem} is defined twice")
         playbooks[file.stem] = Playbook(**data, steps=steps)
