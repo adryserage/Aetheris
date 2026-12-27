@@ -105,6 +105,7 @@ def _import_regex(names: list[str]) -> re.Pattern[str]:
 
 
 _MODULE = re.compile(r"(?<![\w$])module$")
+_EXPONENT = re.compile(r"[\d.][eE][+-]$")
 
 
 def _code_end(code: str, end: int) -> int:
@@ -123,12 +124,15 @@ def _is_method(code: str, match: re.Match[str]) -> bool:
     def is_member(end: int) -> bool:
         if end < 1 or code[end - 1] != "." or code[max(0, end - 3) : end] == "...":
             return False
-        start = end - 1  # `1.` ends a number, but `a1.b`, `1.5.b` and `1 .b` read a member
+        # `1.` ends a number, but `a1.b`, `1.5.b`, `1e+2.b` and `1 .b` read a member.
+        start = end - 1
         while start and code[start - 1] in "0123456789_":
             start -= 1
         is_number = start < end - 1 and code[start].isdigit()
         return not is_number or (
-            start > 0 and (code[start - 1].isalnum() or code[start - 1] in "_$.")
+            start > 0
+            and (code[start - 1].isalnum() or code[start - 1] in "_$.")
+            or bool(_EXPONENT.search(code, max(0, start - 3), start))
         )
 
     end = _code_end(code, match.start())
@@ -259,9 +263,23 @@ def _script_imports(rel: str, content: str, regex: re.Pattern[str]) -> Found:
     def is_comment(span: Span) -> bool:
         return code.startswith(("//", "/*"), span.start)
 
+    ends: list[tuple[int, int]] = []
+
+    def is_hidden(span: Span) -> bool:
+        if code.startswith("//", span.start):
+            tags = _CLOSING_TAG.finditer(code, span.start, span.end)
+            ends.extend(tag.span() for tag in tags)
+        return True
+
     language = language_of(rel)
-    outside = blank(code, language)  # without what a string or a regular expression quotes
-    shown = _shown_text(outside)
+    # Without what a string or a regular expression quotes.
+    outside = blank(code, language, is_hidden)
+    # `<p>a // b</p>` holds no comment: its tag closes. In a real comment, such a tag closes nothing.
+    pieces, done = [], 0
+    for start, end in ends:
+        pieces += [outside[done:start], code[start:end]]
+        done = end
+    shown = _shown_text("".join(pieces) + outside[done:])
     code = blank(code, language, is_comment)
     line, done, text = 1, 0, 0
     for match in regex.finditer(code):

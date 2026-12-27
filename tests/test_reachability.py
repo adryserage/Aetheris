@@ -139,6 +139,13 @@ export function List<T extends { id: string }>({ items, render }: Props<T>): JSX
         (LODASH, "a.tsx", TYPED_COMPONENT),
         (LODASH, "a.tsx", GENERIC_COMPONENT),
         (LODASH, "a.js", "const x = <p>.</p>;\nconst y = 1.5.require('lodash')\n"),
+        (
+            LODASH,
+            "a.js",
+            "1e+2.require('lodash');\n1.5E-2.require('lodash');\n1.e+2.require('lodash')\n",
+        ),
+        (LODASH, "a.jsx", "const x = <p>require('lodash') // note</p>\n"),
+        (LODASH, "a.jsx", "<p>require('lodash') // note</p>\n"),
         (YAML, "a.py", "import json\n"),
     ],
 )
@@ -149,6 +156,20 @@ def test_a_package_never_imported_points_to_unknown(osv, arguments, name, conten
     assert result["verdicts"] == ["unknown"]
     assert "No import was found" in check_text(result)
     assert "lowers it" not in check_text(result)
+
+
+@pytest.mark.parametrize(
+    "content, line",
+    [
+        ("const x = <p>a // b</p>\nrequire('lodash')\n", 2),
+        ("const x = <p>{f( // </p>\n  require('lodash'))}</p>\n", 2),
+        ("// <p>old</p>\nrequire('lodash')\n", 2),
+        ("const y = a +2.\nrequire('lodash')\n", 2),
+    ],
+)
+def test_a_comment_or_a_number_hides_no_import(osv, content, line):
+    result = sent({"a.jsx": content}, **LODASH)
+    assert [i["line"] for i in result["imports"]] == [line]
 
 
 PROJECTS = [
