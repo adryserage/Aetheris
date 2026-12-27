@@ -6,10 +6,10 @@ Français : [SECURITY.fr.md](SECURITY.fr.md)
 
 | Version | Supported |
 | ------- | --------- |
-| 6.x     | Yes       |
-| < 6.0   | No        |
+| 7.x     | Yes       |
+| < 7.0   | No        |
 
-Fixes ship in a new 6.x release. Upgrade to the latest one before you report a bug.
+Fixes ship in a new 7.x release. Upgrade to the latest one before you report a bug.
 
 ## Reporting a vulnerability
 

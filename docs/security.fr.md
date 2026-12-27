@@ -18,4 +18,4 @@ Ne signalez pas une vulnérabilité dans une issue publique. Utilisez le signale
 
 Seuls les mainteneurs voient le signalement. Il devient un avis de sécurité public une fois le correctif publié.
 
-Vous recevez un accusé de réception dans les 48 heures et une évaluation dans les 7 jours. Le correctif d'une vulnérabilité confirmée suit en général dans les 30 jours. La recherche de bonne foi est protégée par la clause de [SECURITY.fr.md](https://github.com/adryserage/aetheris/blob/main/SECURITY.fr.md), qui donne aussi les versions prises en charge : la 6.x l'est, les versions précédentes ne le sont pas.
+Vous recevez un accusé de réception dans les 48 heures et une évaluation dans les 7 jours. Le correctif d'une vulnérabilité confirmée suit en général dans les 30 jours. La recherche de bonne foi est protégée par la clause de [SECURITY.fr.md](https://github.com/adryserage/aetheris/blob/main/SECURITY.fr.md), qui donne aussi les versions prises en charge : la 7.x l'est, les versions précédentes ne le sont pas.

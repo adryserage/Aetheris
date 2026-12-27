@@ -6,10 +6,10 @@ English: [SECURITY.md](SECURITY.md)
 
 | Version | Prise en charge |
 | ------- | --------------- |
-| 6.x     | Oui             |
-| < 6.0   | Non             |
+| 7.x     | Oui             |
+| < 7.0   | Non             |
 
-Les correctifs sortent dans une nouvelle version 6.x. Passez à la dernière avant de signaler un bogue.
+Les correctifs sortent dans une nouvelle version 7.x. Passez à la dernière avant de signaler un bogue.
 
 ## Signaler une vulnérabilité
 
