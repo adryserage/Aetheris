@@ -22,11 +22,12 @@ TOOLS = {
     "get_rules",
     "get_playbook",
     "run_checks",
+    "check_reachability",
     "synthesize_report",
 }
 
 
-def test_in_process_client_lists_exactly_the_six_tools_and_calls_one(repo):
+def test_in_process_client_lists_exactly_the_seven_tools_and_calls_one(repo):
     from mcp.client import Client
 
     write(repo, "a.py", f'KEY = "{FAKE_AWS_KEY}"\n')

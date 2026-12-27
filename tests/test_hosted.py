@@ -236,6 +236,29 @@ def test_more_than_100_files_are_refused():
     assert result["isError"] and "limit is 100" in result["content"][0]["text"]
 
 
+@pytest.mark.parametrize(
+    "ecosystem, package, path, content",
+    [
+        ("npm", "lodash", "src/a.js", "import _ from 'lodash'"),
+        ("PyPI", "PyYAML", "src/a.py", "import yaml"),
+    ],
+)
+def test_check_reachability_reads_what_is_sent_and_logs_neither_package_nor_path(
+    no_disk, caplog, ecosystem, package, path, content
+):
+    caplog.set_level(logging.INFO, logger="aetheris")
+    arguments = {"package": package, "version": "1.0.0", "ecosystem": ecosystem}
+    arguments["files"] = [{"path": path, "content": content}]
+    with client_for() as client:
+        result = call_tool(client, "check_reachability", arguments)
+    answer = json.loads(result["content"][0]["text"])
+    assert [(i["file"], i["line"]) for i in answer["imports"]] == [(path, 1)]
+    assert answer["verdicts"] == ["unknown"] and "OSV unreachable" in answer["errors"][0]
+    logged = [r.getMessage() for r in caplog.records if r.name == "aetheris"]
+    assert any(m.startswith("check_reachability files=1 bytes=") for m in logged)
+    assert package not in str(logged) and "src/a" not in str(logged)
+
+
 def test_hosted_schemas_expose_no_disk_or_git_parameter():
     async def schemas():
         return await server.build_server(hosted=True).list_tools()
@@ -255,7 +278,7 @@ def test_hosted_schemas_expose_no_disk_or_git_parameter():
 
     for tool in tools:
         walk(tool.input_schema)
-    assert len(tools) == 6
+    assert len(tools) == 7
     assert not names & {"paths", "base", "diff", "repo", "scope"}
 
 
