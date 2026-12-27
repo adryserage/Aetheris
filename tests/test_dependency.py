@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import dependency, vulnerabilities
+from aetheris.checks import dependency, scorecard, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -28,6 +28,7 @@ def advisories_without_details(monkeypatch):
     monkeypatch.setattr(
         vulnerabilities, "get_json", lambda url, **_: {"id": url.rpartition("/")[2]}
     )
+    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})  # no repository
     monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
 
 
@@ -439,7 +440,7 @@ def test_the_queries_osv_leaves_without_an_answer_are_told(repo, monkeypatch, an
     assert asked == [dependency.BATCH_SIZE]
     found = [f["message"].split("@")[0] for f in result["findings"]]
     assert found == [f"osv_lookup: p{i}" for i in range(answered)]
-    assert result["errors"] == [
+    assert [e for e in result["errors"] if e.startswith("osv_lookup: ")] == [
         f"osv_lookup: OSV answered {answered} of {dependency.BATCH_SIZE} queries; "
         f"{1200 - answered} of 1200 packages not checked"
     ]

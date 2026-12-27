@@ -10,3 +10,9 @@ Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0), and modified.
 Those adaptations live in aetheris/playbooks/trailofbits/ and remain under
 CC BY-SA 4.0; the full license text is in aetheris/playbooks/trailofbits/LICENSE.
 The rest of this product is licensed under the Apache License 2.0.
+
+The dependency check shows data from these services, which it asks at run time:
+- OpenSSF Scorecard (https://scorecard.dev), under the Community Data License
+  Agreement - Permissive, Version 2.0 (https://cdla.dev/permissive-2-0/).
+- deps.dev (https://deps.dev), by Google, under the Creative Commons Attribution
+  4.0 International license (https://creativecommons.org/licenses/by/4.0/).

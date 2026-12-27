@@ -128,6 +128,15 @@ def test_written_pages_give_the_current_numbers(suffix):
     assert re.search(rf"`checks/` ?: \w+ {checks} ", page("architecture"))
 
 
+@pytest.mark.parametrize("name", ["SECURITY", "docs/security", "docs/hosted"])
+@pytest.mark.parametrize("suffix", ["", ".fr"])
+def test_the_docs_name_the_services_and_what_they_get(name, suffix):
+    text = (ROOT / f"{name}{suffix}.md").read_text(encoding="utf-8")
+    line = next(line for line in text.splitlines() if "`scorecard_lookup`" in line)
+    for word in ("OpenSSF Scorecard", "api.scorecard.dev", "`owner/repo`", "deps.dev API", "PyPI"):
+        assert word in line.replace("API deps.dev", "deps.dev API"), word
+
+
 def home(name: str) -> dict:
     text = (ROOT / "docs" / name).read_text(encoding="utf-8")
     return yaml.safe_load(text.split("---")[1])["t"]

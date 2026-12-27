@@ -13,6 +13,6 @@ Aetheris has two entry points that serve the same six tools. In local mode, the 
 - `hosted.py`: the Starlette app for hosted mode. It limits the request size and the allowed hosts, then requires a token. See [Hosted mode](hosted.md).
 - `registry.py`: loads the rules of the 10 agents and the playbooks when the package loads.
 - `files.py` and `changes.py`: pick the files to review in local mode (git diff, paths or the whole repository), and refuse a path outside the project.
-- `checks/`: the 14 checks that need no AI. Only `osv_lookup` uses the network: OSV for the vulnerabilities, then the CISA KEV catalog and the EPSS scores to rank them (`vulnerabilities.py`).
+- `checks/`: the 15 checks that need no AI. Only two use the network. `osv_lookup` asks OSV for the vulnerabilities, then the CISA KEV catalog and the EPSS scores to rank them (`vulnerabilities.py`). `scorecard_lookup` asks deps.dev for the repository of each direct dependency, then OpenSSF Scorecard for its score (`scorecard.py`).
 - `cache.py`: keeps the answers of these services for 24 hours in the user's cache folder. Hosted mode only keeps the public data, in memory.
 - `synthesis.py`: merges duplicate findings and computes the score from 0 to 100.

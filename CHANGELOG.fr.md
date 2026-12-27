@@ -9,6 +9,14 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- L'agent `dependency` donne un résultat `info` pour chaque dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez OpenSSF Scorecard, avec le score, sa date et les contrôles les plus faibles (nouvelle règle DEP-016) (#150).
+
+### 🔄 Changements
+
+- L'agent `dependency` appelle deux services de plus. deps.dev reçoit le nom et la version de vos dépendances directes npm et PyPI, OpenSSF Scorecard seulement le nom `owner/repo` des dépôts qu'elles déclarent (#150).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts

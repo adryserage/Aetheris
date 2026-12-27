@@ -2,11 +2,11 @@
 
 # Dependencies rules
 
-Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, and reviews how dependencies are pinned and sourced.
+Checks declared third-party packages for known vulnerabilities through OSV, CISA KEV and EPSS, for the security practices of their repository through OpenSSF Scorecard, and reviews how dependencies are pinned and sourced.
 
 - Agent id: `dependency`
-- Rules: 13 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
-- Deterministic checks: `manifest_parse`, `osv_lookup`
+- Rules: 14 (source: [`dependency.yaml`](https://github.com/adryserage/aetheris/blob/main/aetheris/rules/dependency.yaml))
+- Deterministic checks: `manifest_parse`, `osv_lookup`, `scorecard_lookup`
 
 ## DEP-001: Dependency with a known vulnerability
 
@@ -106,3 +106,11 @@ Look for CI steps that use a third-party action by branch (`uses: owner/action@m
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
 Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and each one affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
+
+## DEP-016: Direct dependency with a low OpenSSF Scorecard
+
+- Severity: info
+- Languages: all
+- References: CWE-1104, OWASP A06:2021, OWASP A03:2025
+
+Report each direct dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard, with the score, its date and the weakest controls. Keep the warning that the package declares this repository and that nothing proves the link. A low score alone is not a flaw: suggest a look at the project, not a removal. Never present a repository that was not scanned as risky or as safe.

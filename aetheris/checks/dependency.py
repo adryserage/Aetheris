@@ -1,8 +1,9 @@
-"""Manifest and lockfile parsing, and the OSV lookup (the only check that uses the network)."""
+"""Manifest and lockfile parsing, and the OSV lookup."""
 
 import functools
 import json
 import re
+import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -31,14 +32,14 @@ _PY_PIN_QUOTED = re.compile(
 _Ids = dict[Package, list[str]]
 
 
-def _clean(version: object, operators: str = "^~=v ") -> str | None:
+def clean_version(version: object, operators: str = "^~=v ") -> str | None:
     if not isinstance(version, str):
         return None
     cleaned = version.strip().lstrip(operators)
     return cleaned if _EXACT.match(cleaned) else None
 
 
-_EXACT_ONLY = "=v "
+EXACT_ONLY = "=v "
 
 
 def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list[Package]:
@@ -46,7 +47,7 @@ def _sections(data: Any, ecosystem: str, operators: str, *sections: str) -> list
         (ecosystem, name, version)
         for section in sections
         for name, spec in (data.get(section) or {}).items()
-        if isinstance(name, str) and (version := _clean(spec, operators))
+        if isinstance(name, str) and (version := clean_version(spec, operators))
     ]
 
 
@@ -76,13 +77,24 @@ def parse_pyproject(text: str, operators: str = "") -> list[Package]:
     return [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
 
 
+# tomllib takes quadratic time on a key made of many parts. No real file has 50 of them.
+_KEY_PART = r"(?:[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')"
+_ENDLESS_KEY = re.compile(rf"(?<![\w-])(?:{_KEY_PART}[ \t]*+\.[ \t]*+){{50}}")
+
+
+def read_toml(text: str) -> dict[str, Any]:
+    if _ENDLESS_KEY.search(text):
+        raise ValueError("a key has too many parts")
+    return tomllib.loads(text)
+
+
 def parse_package_lock(text: str) -> list[Package]:
     data = json.loads(text)
     out: list[Package] = []
 
     def add(name: str, entry: dict[str, Any]) -> None:
         local = entry.get("link") or str(entry.get("resolved")).startswith(("git", "file:"))
-        if not local and (version := _clean(entry.get("version"))):
+        if not local and (version := clean_version(entry.get("version"))):
             out.append(("npm", name, version))
 
     if "packages" in data:
@@ -152,11 +164,11 @@ def _with(ecosystem: str, *regexes: re.Pattern[str]) -> Callable[[str], list[Pac
         (ecosystem, match[1], version)
         for regex in regexes
         for match in regex.finditer(text)
-        if (version := _clean(match[2]))
+        if (version := clean_version(match[2]))
     ]
 
 
-_PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
+PARSE_ERRORS = (ValueError, yaml.YAMLError, AttributeError, TypeError, RecursionError)
 
 _PARSERS: dict[str, Callable[..., list[Package]]] = {
     "package.json": parse_package_json,
@@ -185,7 +197,7 @@ _LOCKS_OF = {
 _MAX_PARENTS = 64  # a path sent in hosted mode can have a million folders
 
 
-def _lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
+def lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
     """Those of the closest folder, from the manifest's up: a workspace shares the root's."""
     folder, _, base = manifest.rpartition("/")
     names = _LOCKS_OF.get(base, ())
@@ -202,12 +214,12 @@ def _lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
 _Versions = dict[str, set[str]]  # of each package a lockfile holds
 
 
-def _key(package: Package) -> str:
+def package_key(package: Package) -> str:
     ecosystem, name, _ = package
     return package_name(ecosystem, name)
 
 
-def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
+def manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
     """(path, its packages, or why it cannot be parsed) of each manifest and its lockfiles.
 
     A range every lockfile resolves is left out: the version installed is known. An exact version is
@@ -216,21 +228,21 @@ def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Excepti
     locked: dict[str, _Versions] = {}
     for rel in ctx.files:
         name = Path(rel).name
-        locks = [rel] if name in _LOCK_PARSERS else _lockfiles_of(ctx, rel)
+        locks = [rel] if name in _LOCK_PARSERS else lockfiles_of(ctx, rel)
         for lock in locks:
             if lock in locked:
                 continue
             found = _parse_lockfile(ctx, lock)
             locked[lock] = defaultdict(set)
             for package in [] if isinstance(found, Exception) else found:
-                locked[lock][_key(package)].add(package[2])
+                locked[lock][package_key(package)].add(package[2])
             yield lock, found
         parser = _PARSERS.get(name)
         content = ctx.read(rel) if parser else None
         if parser and content is not None:
             declared = _parse(parser, content)
             if locks and not isinstance(declared, Exception):
-                exact = set(parser(content, operators=_EXACT_ONLY))
+                exact = set(parser(content, operators=EXACT_ONLY))
                 declared = [
                     p
                     for p in declared
@@ -240,7 +252,7 @@ def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Excepti
 
 
 def _resolved(package: Package, is_exact: bool, versions: _Versions) -> bool:
-    key = _key(package)
+    key = package_key(package)
     return key in versions and (not is_exact or package[2] in versions[key])
 
 
@@ -254,12 +266,12 @@ def _parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
 def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] | Exception:
     try:
         return list(dict.fromkeys(parser(text)))
-    except _PARSE_ERRORS as exc:
+    except PARSE_ERRORS as exc:
         return exc
 
 
 def manifest_parse(ctx: CheckContext) -> list[Finding]:
-    """Reports the manifests that could not be parsed (the packages feed osv_lookup)."""
+    """Reports the manifests that could not be parsed (the packages feed the lookups)."""
     return [
         make_finding(
             "manifest_parse",
@@ -268,7 +280,7 @@ def manifest_parse(ctx: CheckContext) -> list[Finding]:
             f"cannot parse {Path(rel).name}: {found}"[:200],
             rel,
         )
-        for rel, found in _manifests(ctx)
+        for rel, found in manifests(ctx)
         if isinstance(found, Exception)
     ]
 
@@ -344,7 +356,7 @@ def _known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
     entries = [
         (rel, package)
-        for rel, found in _manifests(ctx)
+        for rel, found in manifests(ctx)
         if not isinstance(found, Exception)
         for package in found
     ]

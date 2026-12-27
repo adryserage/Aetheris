@@ -8,7 +8,7 @@ is exploited in the next 30 days. Their answers are data to check, like any othe
 import functools
 import re
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,7 +24,7 @@ EPSS_URL = "https://api.first.org/data/v1/epss"
 TIMEOUT_SECONDS = 15
 PARALLEL_REQUESTS = 16
 MAX_ADVISORIES = 1000
-MAX_FAILURES = 5  # in a row: the service is then considered down, and not asked again
+MAX_FAILURES = 5  # in a row
 # The most FIRST puts in a page. It also keeps the list of CVEs under 2,000 characters: past that,
 # the API answers 200 with no score at all.
 EPSS_BATCH = 100
@@ -105,7 +105,7 @@ def _status(ranges: list[Events], version: _VersionKey) -> tuple[bool, str | Non
 # --- Advisories -----------------------------------------------------------------------------
 
 
-def _dicts(value: object) -> list[dict[str, Any]]:
+def dicts(value: object) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
@@ -132,18 +132,22 @@ def _trim(advisory: object) -> dict[str, Any]:
             {
                 "package": {"ecosystem": package.get("ecosystem"), "name": package.get("name")},
                 "ranges": [
-                    {"events": _dicts(found.get("events"))}
-                    for found in _dicts(affected.get("ranges"))
+                    {"events": dicts(found.get("events"))}
+                    for found in dicts(affected.get("ranges"))
                     if found.get("type") != "GIT"
                 ],
             }
-            for affected in _dicts(advisory.get("affected"))
+            for affected in dicts(advisory.get("affected"))
             for package in [_dict(affected.get("package"))]
         ],
     }
 
 
-def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
+def read_each(keys: list[str], read: Callable[[str, Any], Any]) -> tuple[dict[str, Any], str]:
+    """(what read(key, session) gives for each key, the name of the first error).
+
+    A service that fails MAX_FAILURES times in a row is considered down, and not asked again.
+    """
     found: dict[str, Any] = {}
     failures: list[str] = []
     in_a_row = 0
@@ -151,25 +155,33 @@ def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
 
     with requests.Session() as session:
 
-        def read(advisory: str) -> None:
+        def read_one(key: str) -> None:
             nonlocal in_a_row
             if in_a_row >= MAX_FAILURES:
                 return
             try:
-                answer = _trim(get_json(ADVISORY_URL + advisory, session=session))
+                answer = read(key, session)
             except _FETCH_ERRORS as exc:
                 with lock:
                     failures.append(type(exc).__name__)
                     in_a_row += 1
             else:
                 with lock:
-                    found[advisory] = answer
+                    found[key] = answer
                     in_a_row = 0
 
         with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
-            list(pool.map(read, ids[:MAX_ADVISORIES]))
-    if failures:
-        return found, f"osv_lookup: OSV advisories unreadable ({failures[0]})"
+            list(pool.map(read_one, keys))
+    return found, failures[0] if failures else ""
+
+
+def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
+    found, failure = read_each(
+        ids[:MAX_ADVISORIES],
+        lambda advisory, session: _trim(get_json(ADVISORY_URL + advisory, session=session)),
+    )
+    if failure:
+        return found, f"osv_lookup: OSV advisories unreadable ({failure})"
     if len(ids) > MAX_ADVISORIES:
         return found, f"osv_lookup: only {MAX_ADVISORIES} advisories are read in one run"
     return found, ""
@@ -182,7 +194,7 @@ def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
                 "dateAdded": str(entry.get("dateAdded")),
                 "ransomware": entry.get("knownRansomwareCampaignUse") == "Known",
             }
-            for entry in _dicts(_dict(get_json(KEV_URL)).get("vulnerabilities"))
+            for entry in dicts(_dict(get_json(KEV_URL)).get("vulnerabilities"))
             if isinstance(entry.get("cveID"), str)
         }
         if not listed:
@@ -207,7 +219,7 @@ def _read_epss(cves: list[str]) -> tuple[dict[str, Any], str]:
     for start in range(0, len(cves), EPSS_BATCH):
         batch = cves[start : start + EPSS_BATCH]
         try:
-            rows = _dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
+            rows = dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
         except _FETCH_ERRORS as exc:
             return found, f"osv_lookup: EPSS unreachable ({type(exc).__name__})"
         scores = {

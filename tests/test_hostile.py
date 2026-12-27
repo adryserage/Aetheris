@@ -16,6 +16,7 @@ from aetheris.checks import (
     literals,
     metrics,
     performance,
+    scorecard,
     secrets,
     security,
     type_safety,
@@ -34,6 +35,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(
         dependency, "query_osv", lambda payload: {"results": [{}] * len(payload["queries"])}
     )
+    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})
 
 
 def findings(agent, files):
@@ -228,6 +230,39 @@ def test_a_lockfile_made_to_be_slow_takes_linear_time(name):
         assert time.process_time() - begin < 5, start[:30]
 
 
+MANIFESTS = {
+    "one long key": ("pyproject.toml", "a" + ".a" * SIZE + " = 1"),
+    "one long key with quotes": ("pyproject.toml", '"a" . ' * SIZE),
+    "long tables": ("pyproject.toml", "".join(f"[{'a.' * 49}b{i}]\n" for i in range(8000))),
+    "a requirement of blanks": (
+        "pyproject.toml",
+        '[project]\ndependencies = ["a%s"]' % (" " * SIZE),
+    ),
+    "extras that never close": (
+        "pyproject.toml",
+        '[project]\ndependencies = ["%s"]' % ("a[" * SIZE),
+    ),
+    "a long name": ("pyproject.toml", '[project]\ndependencies = ["%s@"]' % ("a" * SIZE)),
+    "many requirements": (
+        "pyproject.toml",
+        "[project]\ndependencies = [" + "".join(f'"p{i}==1.0",' for i in range(40_000)) + "]",
+    ),
+    "a long alias": ("package.json", '{"dependencies": {"a": "npm:@%s"}}' % ("a" * SIZE)),
+    "many dependencies": (
+        "package.json",
+        '{"dependencies": {' + ",".join(f'"p{i}": "^1.0.0"' for i in range(40_000)) + "}}",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", MANIFESTS)
+def test_a_manifest_made_to_be_slow_takes_linear_time(case):
+    name, content = MANIFESTS[case]
+    begin = time.process_time()
+    check_sent_files("dependency", [SentFile(path=name, content=content[:900_000])])
+    assert time.process_time() - begin < 10
+
+
 def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
     begin = time.process_time()
     findings("dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"a": "1.0.0"}}'})
@@ -339,6 +374,7 @@ def test_the_path_index_finds_what_comparing_every_pair_finds(path, others):
 
 
 NAMES = ["a.py", "a.ts", "A.java", "p.html", "package.json", "pubspec.yaml", "requirements.txt"]
+NAMES += ["pyproject.toml"]
 NAMES += ["a.kt", "a.rs", "a.cs", "a.dart", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"]
 WORDS = """for while in of if else elif : ( ) { } [ ] ' " ` < > = == += ? | & @ # // /* */ \\ $ ! . ,
 import from def class function const async await fn func case return null any cast f"SELECT * FROM

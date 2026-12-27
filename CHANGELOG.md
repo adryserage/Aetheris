@@ -9,6 +9,14 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- The `dependency` agent gives an `info` finding for each direct npm or PyPI dependency whose repository scores under 3 out of 10 on OpenSSF Scorecard, with the score, its date and the weakest controls (new rule DEP-016) (#150).
+
+### 🔄 Changed
+
+- The `dependency` agent calls two more services. deps.dev gets the name and version of your direct npm and PyPI dependencies, OpenSSF Scorecard only the `owner/repo` name of the repositories they declare (#150).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added
