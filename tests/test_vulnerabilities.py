@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
-from aetheris.checks import dependency, depsdev, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
 from aetheris.checks.vulnerabilities import version_key
 from aetheris.domain import EPSS_FIX_NOW, Finding
 from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_report
@@ -85,6 +85,7 @@ def services(repo, monkeypatch):
     fake.kev = {"CVE-1999-0001": {"dateAdded": "2021-11-03"}}
     monkeypatch.setattr(dependency, "query_osv", fake.query_osv)
     monkeypatch.setattr(vulnerabilities, "get_json", fake.get_json)
+    monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
     write(repo, "requirements.txt", "")
     return fake

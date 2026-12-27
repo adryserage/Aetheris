@@ -40,6 +40,7 @@ class CheckContext:
     root: Path | None
     files: list[str]
     errors: list[str] = field(default_factory=list)
+    base: str | None = None  # the git revision the files are compared with
     _cache: dict[str, str | None] = field(default_factory=dict)
     _scripts: dict[str, str] = field(default_factory=dict)
 
@@ -184,6 +185,7 @@ RULE_IDS: dict[str, str | None] = {
     "osv_lookup": VULNERABLE_RULE,
     "known_exploited": EXPLOITED_RULE,
     "malicious_package": EXPLOITED_RULE,
+    "unverified_package": "DEP-014",
     "deprecated_package": "DEP-009",
     "license_conflict": "DEP-015",
     "unknown_license": "DEP-015",

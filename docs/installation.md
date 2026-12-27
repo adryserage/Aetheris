@@ -108,7 +108,7 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 
 ## Check that it works
 
-Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a terminal. The server exposes six tools, described in [Tools](tools.md).
+Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a terminal. The server exposes seven tools, described in [Tools](tools.md).
 
 ## Common problems
 
@@ -119,3 +119,4 @@ Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a 
 | `plan_review` answers that git failed | The project root is not a git repository. Ask for a review of the whole repository or of given paths, or set `AETHERIS_ROOT`. |
 | A path is refused | It is outside the project root. See [Choosing the project directory](#choosing-the-project-directory). |
 | `osv_lookup` or `depsdev_lookup` reports an error | OSV, CISA, FIRST or deps.dev could not be reached. The message says what is missing, or how old the data used is. The other checks still ran; run the `dependency` agent again later. |
+| `unverified_package` reports an error | npm, PyPI or a download counter did not answer (run the `dependency` agent again later), or some packages can come from a private registry and were not looked up, which is expected. |

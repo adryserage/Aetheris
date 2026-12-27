@@ -279,7 +279,7 @@ def manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exceptio
         for lock in locks:
             if lock in locked:
                 continue
-            found = _parse_lockfile(ctx, lock)
+            found = parse_lockfile(ctx, lock)
             locked[lock] = defaultdict(set)
             for package in [] if isinstance(found, Exception) else found:
                 locked[lock][package_key(package)].add(package[2])
@@ -303,7 +303,7 @@ def _resolved(package: Package, is_exact: bool, versions: _Versions) -> bool:
     return key in versions and (not is_exact or package[2] in versions[key])
 
 
-def _parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
+def parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
     text = ctx.read_lockfile(lock)
     if text is None:
         return ValueError("binary, unreadable or too large")
@@ -381,7 +381,7 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
     return whole, {package: found[package] for package in cut if package in found}, problem
 
 
-def _known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
+def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
     """The ids OSV has for each package. What could not be asked goes to the errors."""
     by_key = {f"{eco}/{name}@{version}": (eco, name, version) for eco, name, version in packages}
     partial: _Ids = {}
@@ -422,7 +422,7 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
         )
         del packages[MAX_PACKAGES:]
     cache = Cache.for_project(ctx.root)
-    risks = rank_packages(_known_ids(packages, cache, ctx.errors), cache, ctx.errors)
+    risks = rank_packages(known_ids(packages, cache, ctx.errors), cache, ctx.errors)
     return [
         make_finding(
             risk.finding,

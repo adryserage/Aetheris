@@ -8,6 +8,7 @@ from aetheris.checks.dependency import manifest_parse, osv_lookup
 from aetheris.checks.depsdev import depsdev_lookup
 from aetheris.checks.hidden_repository import hidden_git_repository
 from aetheris.checks.metrics import duplicate_blocks, file_metrics, metric_thresholds
+from aetheris.checks.packages import unverified_package
 from aetheris.checks.performance import performance_patterns
 from aetheris.checks.secrets import secret_scan
 from aetheris.checks.security import security_patterns
@@ -23,6 +24,7 @@ CHECKS: dict[AgentId, dict[str, Check]] = {
     "dependency": {
         "manifest_parse": manifest_parse,
         "osv_lookup": osv_lookup,
+        "unverified_package": unverified_package,
         "depsdev_lookup": depsdev_lookup,
     },
     "metrics": {"file_metrics": file_metrics},

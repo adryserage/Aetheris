@@ -13,11 +13,10 @@ class GitError(RuntimeError):
     """git failed or the root is not a git repository."""
 
 
-def _git(root: Path, *args: str) -> list[str]:
-    """The file names a git command prints. It must have -z: without it, git quotes accents."""
+def _run(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     try:
         # explicit: never take committed files laid out as a bare repository for a repository.
-        proc = subprocess.run(
+        return subprocess.run(
             ["git", "-c", "safe.bareRepository=explicit", "-C", str(root), *args],
             capture_output=True,
             timeout=GIT_TIMEOUT_SECONDS,
@@ -25,18 +24,50 @@ def _git(root: Path, *args: str) -> list[str]:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError(f"git could not run: {exc}") from exc
+
+
+def _git(root: Path, *args: str) -> bytes:
+    proc = _run(root, *args)
     if proc.returncode != 0:
         error = proc.stderr.decode("utf-8", errors="replace").strip()
         raise GitError(error or f"git {args[0]} failed")
-    return [os.fsdecode(name) for name in proc.stdout.split(b"\0") if name]
+    return proc.stdout
+
+
+def _names(output: bytes) -> set[str]:
+    """The file names a git command prints. It must have -z: without it, git quotes accents."""
+    return {os.fsdecode(name) for name in output.split(b"\0") if name}
+
+
+def _check_revision(base: str) -> None:
+    if base.startswith("-") or not _SAFE_REV.match(base):
+        raise GitError(f"invalid git revision: {base!r}")
 
 
 def changed_files(root: Path, base: str = "HEAD") -> list[str]:
     """Files changed against base plus untracked files, relative to root, sorted."""
-    if base.startswith("-") or not _SAFE_REV.match(base):
-        raise GitError(f"invalid git revision: {base!r}")
+    _check_revision(base)
     tracked = _git(
         root, "diff", "--name-only", "-z", "--relative", "--diff-filter=ACMR", base, "--"
     )
     untracked = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
-    return sorted(set(tracked) | set(untracked))
+    return sorted(_names(tracked) | _names(untracked))
+
+
+def tree_of(root: Path, base: str) -> str:
+    """The id of the files at base. For a range, `a..b` or `a...b`, those `git diff` starts from."""
+    _check_revision(base)
+    left, dots, right = base.partition("...")
+    if dots:
+        found = _git(root, "merge-base", left or "HEAD", right or "HEAD")
+        left = found.decode().strip()
+    else:
+        left = base.partition("..")[0] or "HEAD"
+    tree = _git(root, "rev-parse", "--verify", "--end-of-options", f"{left}^{{tree}}")
+    return tree.decode().strip()
+
+
+def content_at(root: Path, tree: str, rel: str) -> str | None:
+    """The text of a file in a tree of tree_of, or None when it was not there."""
+    proc = _run(root, "cat-file", "blob", f"{tree}:./{rel}")
+    return None if proc.returncode else proc.stdout.decode("utf-8", errors="replace")

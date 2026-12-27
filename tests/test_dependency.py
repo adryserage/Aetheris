@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import dependency, depsdev, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -24,10 +24,12 @@ from tests.conftest import nothing_to_say, write
 
 @pytest.fixture(autouse=True)
 def advisories_without_details(monkeypatch):
-    """These tests are about the packages looked up; test_vulnerabilities.py reads the details."""
+    """These tests are about the packages looked up; test_vulnerabilities.py reads the details,
+    and test_packages.py is about the check that looks for the packages themselves."""
     monkeypatch.setattr(
         vulnerabilities, "get_json", lambda url, **_: {"id": url.rpartition("/")[2]}
     )
+    monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
     monkeypatch.setenv("AETHERIS_CACHE_DIR", "off")
 

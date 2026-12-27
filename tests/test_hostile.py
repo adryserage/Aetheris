@@ -232,7 +232,9 @@ def test_a_lockfile_made_to_be_slow_takes_linear_time(name):
 
 def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
     begin = time.process_time()
-    findings("dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"a": "1.0.0"}}'})
+    findings(
+        "dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"react": "1.0.0"}}'}
+    )
     assert time.process_time() - begin < 15
 
 

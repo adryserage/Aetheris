@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
 from aetheris.cache import Cache
-from aetheris.checks import base, dependency, depsdev, vulnerabilities
+from aetheris.checks import CHECKS, base, dependency, depsdev, vulnerabilities
 from aetheris.checks.base import CheckContext
 from aetheris.checks.dependency import manifests
 from aetheris.checks.depsdev import FINE, STRONG, UNKNOWN, licence_level
@@ -52,6 +52,7 @@ def http_error(status):
 @pytest.fixture
 def deps(repo, monkeypatch):
     fake = DepsDev()
+    monkeypatch.setitem(CHECKS["dependency"], "unverified_package", lambda ctx: [])
     monkeypatch.setattr(depsdev, "get_json", fake.get_json)
     monkeypatch.setattr(dependency, "query_osv", lambda p: {"results": [{} for _ in p["queries"]]})
     return fake
