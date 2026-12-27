@@ -11,6 +11,44 @@ Those adaptations live in aetheris/playbooks/trailofbits/ and remain under
 CC BY-SA 4.0; the full license text is in aetheris/playbooks/trailofbits/LICENSE.
 The rest of this product is licensed under the Apache License 2.0.
 
+The names in aetheris/data/popular-npm.txt come from npm-high-impact
+(https://github.com/wooorm/npm-high-impact), under this license:
+
+(The MIT License)
+
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The names in aetheris/data/popular-pypi.txt, and their order, come from Top PyPI
+Packages by Hugo van Kemenade (https://github.com/hugovk/top-pypi-packages).
+
+The dependency checks report package data (deprecation and licences) from deps.dev
+(https://deps.dev), an Open Source Insights service by Google, licensed under the
+Creative Commons Attribution 4.0 International license (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). This product does not include that data.
+
 When the user sets VULNCHECK_API_TOKEN, this product uses data from VulnCheck KEV,
 the VulnCheck Known Exploited Vulnerabilities catalog (https://www.vulncheck.com/kev).
 That data comes from VulnCheck and is not distributed with this product.
+
+The scorecard_lookup check reports scores from OpenSSF Scorecard (https://scorecard.dev), under
+the Community Data License Agreement - Permissive, Version 2.0 (https://cdla.dev/permissive-2-0/),
+and asks deps.dev for the repository of each package. This product does not include that data.

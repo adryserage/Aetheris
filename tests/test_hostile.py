@@ -3,6 +3,7 @@
 import ast
 import re
 import time
+import tomllib
 
 import pytest
 from hypothesis import given, settings
@@ -13,9 +14,11 @@ from aetheris.checks import (
     CheckContext,
     data_privacy,
     dependency,
+    depsdev,
     literals,
     metrics,
     performance,
+    scorecard,
     secrets,
     security,
     type_safety,
@@ -23,7 +26,7 @@ from aetheris.checks import (
 from aetheris.checks.api_contract import Route, _matches, _Paths
 from aetheris.checks.base import MAX_LINE_CHARS, MAX_PER_FILE_PATTERN, code_lines
 from aetheris.server import SentFile, check_sent_files
-from tests.conftest import FAKE_CARD
+from tests.conftest import FAKE_CARD, nothing_to_say
 
 DEEP = 50_000
 UNSAFE = "eval(x)\n"
@@ -34,6 +37,8 @@ def no_network(monkeypatch):
     monkeypatch.setattr(
         dependency, "query_osv", lambda payload: {"results": [{}] * len(payload["queries"])}
     )
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
+    monkeypatch.setattr(scorecard, "get_json", lambda url, **_: {})
 
 
 def findings(agent, files):
@@ -228,9 +233,63 @@ def test_a_lockfile_made_to_be_slow_takes_linear_time(name):
         assert time.process_time() - begin < 5, start[:30]
 
 
+MANIFESTS = {
+    "one long key": ("pyproject.toml", "a" + ".a" * SIZE + " = 1"),
+    "one long key with quotes": ("pyproject.toml", '"a" . ' * SIZE),
+    "one long key with escaped quotes": ("pyproject.toml", '"\\"" . ' * SIZE + "a = 1"),
+    "escaped quotes that never close": ("pyproject.toml", '\\"' * SIZE),
+    "quotes that never close": ("pyproject.toml", "a = '''" + '"""\\' * SIZE),
+    "a member with wildcards": (
+        "package.json",
+        '{"workspaces": ["%s"], "dependencies": {"a": "1.0.0"}}' % ("*a" * SIZE),
+    ),
+    "long tables": ("pyproject.toml", "".join(f"[{'a.' * 49}b{i}]\n" for i in range(8000))),
+    "a requirement of blanks": (
+        "pyproject.toml",
+        '[project]\ndependencies = ["a%s"]' % (" " * SIZE),
+    ),
+    "extras that never close": (
+        "pyproject.toml",
+        '[project]\ndependencies = ["%s"]' % ("a[" * SIZE),
+    ),
+    "a long name": ("pyproject.toml", '[project]\ndependencies = ["%s@"]' % ("a" * SIZE)),
+    "many requirements": (
+        "pyproject.toml",
+        "[project]\ndependencies = [" + "".join(f'"p{i}==1.0",' for i in range(40_000)) + "]",
+    ),
+    "a long alias": ("package.json", '{"dependencies": {"a": "npm:@%s"}}' % ("a" * SIZE)),
+    "many dependencies": (
+        "package.json",
+        '{"dependencies": {' + ",".join(f'"p{i}": "^1.0.0"' for i in range(40_000)) + "}}",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", MANIFESTS)
+def test_a_manifest_made_to_be_slow_takes_linear_time(case):
+    name, content = MANIFESTS[case]
+    begin = time.process_time()
+    check_sent_files("dependency", [SentFile(path=name, content=content[:900_000])])
+    assert time.process_time() - begin < 10
+
+
+def test_many_workspaces_take_a_bounded_time():
+    files = {
+        f"{'a/' * (i % 30)}{i}/package.json": '{"workspaces": ["**/**/a*/**"], "name": "x"}'
+        for i in range(8000)
+    }
+    begin = time.process_time()
+    ctx = CheckContext.from_contents(files.items())
+    scorecard.scorecard_lookup(ctx)
+    assert time.process_time() - begin < 15
+    assert len(ctx.errors) == 1 and "too large" in ctx.errors[0]
+
+
 def test_a_path_with_endless_folders_is_searched_for_a_lockfile_in_linear_time():
     begin = time.process_time()
-    findings("dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"a": "1.0.0"}}'})
+    findings(
+        "dependency", {"a/" * 500_000 + "package.json": '{"dependencies": {"react": "1.0.0"}}'}
+    )
     assert time.process_time() - begin < 15
 
 
@@ -339,6 +398,7 @@ def test_the_path_index_finds_what_comparing_every_pair_finds(path, others):
 
 
 NAMES = ["a.py", "a.ts", "A.java", "p.html", "package.json", "pubspec.yaml", "requirements.txt"]
+NAMES += ["pyproject.toml"]
 NAMES += ["a.kt", "a.rs", "a.cs", "a.dart", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"]
 WORDS = """for while in of if else elif : ( ) { } [ ] ' " ` < > = == += ? | & @ # // /* */ \\ $ ! . ,
 import from def class function const async await fn func case return null any cast f"SELECT * FROM
@@ -361,3 +421,22 @@ def test_no_text_breaks_a_check(name, pieces):
                 assert finding.file == name
                 assert finding.line is None or finding.line >= 1
                 assert len(finding.evidence or "") <= 120
+
+
+ENDLESS = [" . ".join([part] * 60) + " = 1" for part in ("a", "'a'", '"a"', r'"a\"b"')]
+BEFORE = ["", "# it's\n", 'x = """ " ""\\""" """\n', "x = ''' \" '''\n", 'x = """a""""\n', "[t]\n"]
+
+
+@pytest.mark.parametrize("before", BEFORE)
+@pytest.mark.parametrize("key", ENDLESS)
+def test_a_key_with_too_many_parts_is_refused_wherever_it_is(before, key):
+    for text in (before + key, before + 'y = [{ z = """\n\' " """, ' + key + " }]"):
+        tomllib.loads(text)  # it is valid
+        with pytest.raises(ValueError, match="too many parts"):
+            dependency.read_toml(text)
+
+
+def test_dots_in_strings_and_comments_are_no_key():
+    dots = "a." * 60
+    text = f'# {dots}\nx = "{dots}"\ny = """\n{dots}"""\n'
+    assert dependency.read_toml(text)["x"] == dots

@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 
 FRESH_SECONDS = 24 * 3600
 KEPT_SECONDS = 30 * 24 * 3600  # an expired answer is still used when the network fails
-FILE_NAME = "lookups-1.sqlite3"  # another number when what is stored changes
+FILE_NAME = "lookups-2.sqlite3"  # another number when what is stored changes
 LOCK_SECONDS = 2
 _KEYS_PER_QUERY = 500
 FOLDER_VARIABLE = "AETHERIS_CACHE_DIR"
@@ -148,25 +148,35 @@ Fetch = Callable[[list[str]], tuple[dict[str, Any], str]]
 
 
 def lookup(
-    cache: Cache, kind: str, keys: list[str], fetch: Fetch, without: str, errors: list[str]
+    cache: Cache,
+    kind: str,
+    keys: list[str],
+    fetch: Fetch,
+    without: str,
+    errors: list[str],
+    is_valid: Callable[[Any], bool] = lambda value: True,
+    is_lasting: Callable[[Any], bool] = lambda answer: True,
+    use_expired: bool = True,
 ) -> dict[str, Any]:
-    """The answer for each key: a fresh one of the cache, else the network, else an expired one.
+    """The answer for each key: a fresh one of the cache, else the network, else an expired one
+    (unless use_expired is false).
 
     without says what a missing answer means, with {left} and {total}. errors gets the failures
-    and the age of the expired answers.
+    and the age of the expired answers. The cache is a file anyone can edit: an answer in it that
+    is not valid is asked again.
     """
-    kept = cache.read(kind, keys)
+    kept = {key: e for key, e in cache.read(kind, keys).items() if is_valid(e.value)}
     values = {key: e.value for key, e in kept.items() if 0 <= e.age < FRESH_SECONDS}
     asked = [key for key in keys if key not in values]
     if not asked:
         return values
     answered, problem = fetch(asked)
-    cache.write(kind, answered)
+    cache.write(kind, {k: answer for k, answer in answered.items() if is_lasting(answer)})
     values |= answered
     old = {
         key: kept[key]
         for key in asked
-        if key not in answered and key in kept and kept[key].age < KEPT_SECONDS
+        if use_expired and key not in answered and key in kept and kept[key].age < KEPT_SECONDS
     }
     values |= {key: entry.value for key, entry in old.items()}
     if problem:

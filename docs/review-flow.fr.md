@@ -1,16 +1,16 @@
 # Déroulé d'une revue
 
-Votre assistant fait une revue avec cinq des six outils, dans un ordre fixe. Le serveur envoie ces instructions au client à la connexion.
+Votre assistant fait une revue avec cinq des sept outils, dans un ordre fixe. Le serveur envoie ces instructions au client à la connexion.
 
 ```text
 plan_review -> get_rules / get_playbook -> run_checks -> synthesize_report
 ```
 
-(`list_agents` est facultatif. Il liste les agents et les préréglages sans rien planifier.)
+(`list_agents` est facultatif. Il liste les agents et les préréglages sans rien planifier. `check_reachability` ne sert que si une dépendance a une vulnérabilité connue.)
 
 1. `plan_review` choisit les fichiers et les agents à lancer, avec une raison pour chacun.
 2. Pour chaque agent, `get_rules` rend ses règles. Quand le plan cite des playbooks, `get_playbook` rend chaque méthode à suivre.
-3. `run_checks` rend les résultats des contrôles déterministes de l'agent. L'assistant lit ensuite les fichiers et ajoute ses propres résultats, marqués `source: "assistant"`.
+3. `run_checks` rend les résultats des contrôles déterministes de l'agent. L'assistant lit ensuite les fichiers et ajoute ses propres résultats, marqués `source: "assistant"`. Pour une dépendance vulnérable (DEP-001), il appelle [`check_reachability`](tools.md#check_reachability) avant de baisser la gravité.
 4. `synthesize_report` fusionne tous les résultats en un seul rapport noté. L'assistant donne le score et les principaux résultats. L'agent `qa_synthesis` passe en dernier.
 
 ## Exemple
