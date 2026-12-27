@@ -9,6 +9,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- Nouvel outil `check_reachability` : pour un paquet npm ou PyPI vulnérable, il donne à votre assistant l'avis, les endroits où votre projet importe le paquet et ce qu'il faut vérifier, pour dire si la fonction vulnérable est vraiment utilisée. DEP-001 ne baisse que sur cette preuve, et jamais pour une vulnérabilité du catalogue KEV de la CISA (#141).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Ajouts

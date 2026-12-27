@@ -29,6 +29,11 @@ MAX_FAILURES = 5  # in a row: the service is then considered down, and not asked
 # the API answers 200 with no score at all.
 EPSS_BATCH = 100
 MAX_SHOWN = 5
+MAX_SUMMARY_CHARS = 300
+MAX_DETAILS_CHARS = 1500
+MAX_FUNCTIONS = 50
+MAX_FUNCTION_CHARS = 200
+CUT = "…"  # ends a text or a list that was cut
 
 Package = tuple[str, str, str]  # (ecosystem, name, version)
 
@@ -118,13 +123,50 @@ def _ids(value: object) -> list[str]:
     return [item for item in items if isinstance(item, str) and _ID.fullmatch(item)]
 
 
+def _text(value: object, limit: int) -> str:
+    """The start of a text, without the characters a reader does not see."""
+    text = "".join(
+        c if c.isprintable() or c in "\n\t" else " " if c.isspace() else ""
+        for c in (value if isinstance(value, str) else "")
+    ).strip()
+    return text if len(text) <= limit else text[: limit - 1] + CUT
+
+
+def _cut(names: Iterable[str]) -> list[str]:
+    found = dict.fromkeys(names)
+    if CUT not in found and len(found) <= MAX_FUNCTIONS:
+        return list(found)
+    return [*[name for name in found if name != CUT][: MAX_FUNCTIONS - 1], CUT]
+
+
+def _functions(specific: dict[str, Any]) -> list[str]:
+    """The vulnerable functions, which only the advisories of Go and Rust list."""
+
+    def names(value: object) -> list[str]:
+        items = value if isinstance(value, list) else []
+        return [name for item in items if (name := _text(item, MAX_FUNCTION_CHARS))]
+
+    found = names(_dict(specific.get("affects")).get("functions"))
+    for imported in _dicts(specific.get("imports")):
+        if path := _text(imported.get("path"), MAX_FUNCTION_CHARS):
+            # Without symbols, the whole Go package is vulnerable.
+            found += [f"{path}.{name}" for name in names(imported.get("symbols"))] or [path]
+    return _cut(found)
+
+
 def _trim(advisory: object) -> dict[str, Any]:
-    """The parts of an advisory that are used, in the same places: the rest can be 100 times it."""
+    """The parts of an advisory that are used: the rest can be 100 times it.
+
+    They keep their places, so that trimming twice changes nothing. Only the functions of Go move,
+    to where Rust has them.
+    """
     if not isinstance(advisory, dict) or not _ids([advisory.get("id")]):
         raise ValueError("not an advisory")
     return {
         "id": advisory["id"],
         "aliases": _ids(advisory.get("aliases")),
+        "summary": _text(advisory.get("summary"), MAX_SUMMARY_CHARS),
+        "details": _text(advisory.get("details"), MAX_DETAILS_CHARS),
         "database_specific": {
             "severity": str(_dict(advisory.get("database_specific")).get("severity"))[:20]
         },
@@ -136,6 +178,9 @@ def _trim(advisory: object) -> dict[str, Any]:
                     for found in _dicts(affected.get("ranges"))
                     if found.get("type") != "GIT"
                 ],
+                "ecosystem_specific": {
+                    "affects": {"functions": _functions(_dict(affected.get("ecosystem_specific")))}
+                },
             }
             for affected in _dicts(advisory.get("affected"))
             for package in [_dict(affected.get("package"))]
@@ -239,6 +284,9 @@ class Flaw:
     epss: float | None = None
     percentile: float | None = None
     exploited: dict[str, Any] | None = None
+    summary: str = ""
+    details: str = ""
+    functions: list[str] = field(default_factory=list)
 
     @property
     def malicious(self) -> bool:
@@ -278,15 +326,21 @@ def _same(ids: Iterable[str], advisories: dict[str, dict[str, Any]]) -> list[lis
     return [members for _, members in groups]
 
 
-def _events(advisory: dict[str, Any], package: Package) -> list[Events]:
+def _affected(advisory: dict[str, Any], package: Package) -> list[dict[str, Any]]:
+    """What an advisory says about this package: it can name others."""
     ecosystem, name, _ = package
+    return [
+        affected
+        for affected in advisory["affected"]
+        for other in [affected["package"]]
+        if other["ecosystem"] == ecosystem and isinstance(other["name"], str)
+        if package_name(ecosystem, other["name"]) == package_name(ecosystem, name)
+    ]
+
+
+def _events(advisory: dict[str, Any], package: Package) -> list[Events]:
     ranges = []
-    for affected in advisory["affected"]:
-        other = affected["package"]
-        if other["ecosystem"] != ecosystem or not isinstance(other["name"], str):
-            continue
-        if package_name(ecosystem, other["name"]) != package_name(ecosystem, name):
-            continue
+    for affected in _affected(advisory, package):
         for found in affected["ranges"]:
             ranges.append(
                 sorted(
@@ -314,6 +368,14 @@ def _flaw(ids: list[str], advisories: dict[str, dict[str, Any]], package: Packag
         severity=min((s for s in given if s), key=severity_rank, default=None),
         unread=not read,
         ranges=[events for advisory in read for events in _events(advisory, package)],
+        summary=next((a["summary"] for a in read if a["summary"]), ""),
+        details=max((a["details"] for a in read), key=len, default=""),
+        functions=_cut(
+            name
+            for advisory in read
+            for affected in _affected(advisory, package)
+            for name in affected["ecosystem_specific"]["affects"]["functions"]
+        ),
     )
     version = version_key(package[2])
     if version is not None and (fixes := _fixes(flaw.ranges, version)):
@@ -433,10 +495,10 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
     return Risk(severity, message, epss, kind or "osv_lookup")
 
 
-def rank_packages(
+def known_flaws(
     known: dict[Package, list[str]], cache: Cache, errors: list[str]
-) -> dict[Package, Risk]:
-    """The risk of each package that has vulnerability ids."""
+) -> tuple[dict[Package, list[Flaw]], bool]:
+    """(the vulnerabilities of each package that has ids, whether CISA KEV was read)."""
     # An id that is not one never hides the package: OSV did find something.
     known = {package: _ids(found) or ["unknown"] for package, found in known.items() if found}
     ids = sorted({i for found in known.values() for i in found})
@@ -495,4 +557,12 @@ def rank_packages(
                 if flaw.cve is None or other.rank < flaw.rank:
                     flaw.cve, flaw.epss, flaw.percentile = cve, epss, percentile
                     flaw.exploited = other.exploited
-    return {package: _risk(package, found, bool(catalog)) for package, found in flaws.items()}
+    return flaws, bool(catalog)
+
+
+def rank_packages(
+    known: dict[Package, list[str]], cache: Cache, errors: list[str]
+) -> dict[Package, Risk]:
+    """The risk of each package that has vulnerability ids."""
+    flaws, has_kev = known_flaws(known, cache, errors)
+    return {package: _risk(package, found, has_kev) for package, found in flaws.items()}

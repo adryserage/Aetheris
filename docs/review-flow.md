@@ -1,16 +1,16 @@
 # Review flow
 
-Your assistant runs a review with five of the six tools, in a fixed order. The server sends these instructions to the client when it connects.
+Your assistant runs a review with five of the seven tools, in a fixed order. The server sends these instructions to the client when it connects.
 
 ```text
 plan_review -> get_rules / get_playbook -> run_checks -> synthesize_report
 ```
 
-(`list_agents` is optional. It lists the agents and presets without planning anything.)
+(`list_agents` is optional. It lists the agents and presets without planning anything. `check_reachability` only serves when a dependency has a known vulnerability.)
 
 1. `plan_review` picks the files and the agents to run, with a reason for each.
 2. For each agent, `get_rules` returns its rules. When the plan lists playbooks, `get_playbook` returns each method to follow.
-3. `run_checks` returns the findings of the agent's deterministic checks. The assistant then reads the files and adds its own findings, marked `source: "assistant"`.
+3. `run_checks` returns the findings of the agent's deterministic checks. The assistant then reads the files and adds its own findings, marked `source: "assistant"`. For a vulnerable dependency (DEP-001), it calls [`check_reachability`](tools.md#check_reachability) before it lowers the severity.
 4. `synthesize_report` merges all findings into one report with a score. The assistant reports the score and the top findings. The `qa_synthesis` agent goes last.
 
 ## Example

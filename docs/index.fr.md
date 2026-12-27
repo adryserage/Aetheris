@@ -91,7 +91,7 @@ t:
     other: Tout client MCP
     other_text: Lancez cette commande comme serveur stdio.
     hosted: Partager une instance avec une équipe
-    hosted_text: Les six mêmes outils par HTTP, avec un jeton ou OAuth. Le serveur hébergé ne lit aucun disque et ne conserve rien.
+    hosted_text: Les sept mêmes outils par HTTP, avec un jeton ou OAuth. Le serveur hébergé ne lit aucun disque et ne conserve rien.
     hosted_link: Mode hébergé
   limits:
     title: Ce qu'il ne fait pas
@@ -110,7 +110,7 @@ La documentation est en anglais et en français. Les 154 règles restent en angl
 | Page | Contenu |
 | --- | --- |
 | [Installation](installation.md) | Installation automatique ou à la main, dossier du projet, lancer `main` ou un clone, problèmes courants |
-| [Déroulé d'une revue](review-flow.md) | Les six outils dans l'ordre, sur un exemple réel |
+| [Déroulé d'une revue](review-flow.md) | Les outils dans l'ordre, sur un exemple réel |
 | [Outils](tools.md) | Arguments, valeurs par défaut, résultats et limites de chaque outil |
 | [Agents](agents.md) | Les 10 agents, leurs contrôles, les préréglages et les langages |
 | [Règles](rules/index.md) | Le texte complet de chaque règle (en anglais) |

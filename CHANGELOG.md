@@ -9,6 +9,10 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+### ✨ Added
+
+- New tool `check_reachability`: for a vulnerable npm or PyPI package, it gives your assistant the advisory, the places where your project imports the package and what to check, to tell whether the vulnerable function is really used. DEP-001 is lowered only on that proof, and never for a vulnerability in CISA KEV (#141).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added
