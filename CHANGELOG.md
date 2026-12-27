@@ -11,9 +11,9 @@ and a small change raises the last number of the version, a security fix the mid
 
 ### ✨ Added
 
-- A vulnerable package is reported with the severity of its advisories instead of always `high`, its CVEs, their fixed versions, the first version that fixes them all, and a priority: fix now or plan (#140, #146).
+- A vulnerable package is reported with the severity of its advisories instead of always `high`, its CVEs, their fixed versions, the first version that fixes them all, and a priority: fix now or plan. A malicious package is `critical` and to remove now (#140, #146).
 - A dependency with a vulnerability already used in attacks, according to the CISA KEV catalog, is `critical` and comes before every other finding (new rule DEP-013) (#147).
-- Findings of the same severity are ordered by EPSS score, the probability of exploitation in the next 30 days. A finding has a new optional field, `epss` (#148).
+- Vulnerabilities of the same severity are ordered by EPSS score, the probability of exploitation in the next 30 days, and those under 10% come after the findings about your code. A finding has a new optional field, `epss` (#148).
 - The answers of OSV, CISA and FIRST are cached for 24 hours in your cache folder, and still used without a network, with their age. `AETHERIS_CACHE_DIR` changes the folder or turns the cache off. Hosted mode never writes to disk (#139).
 
 ### 🔄 Changed

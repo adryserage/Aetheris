@@ -48,14 +48,15 @@ Some checks only see the files you pass. `circular_imports` and `orphan_endpoint
 
 A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
 
-Each vulnerable package gives one finding. Its severity is the highest of its advisories, and `high` when none gives one or when one could not be read. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
+Each vulnerable package gives one finding. Its severity is the highest of its advisories, and an advisory without one, or that could not be read, counts as `high`. A package reported as malicious is `critical`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
 
 | Priority | When |
 | --- | --- |
-| Fix now | In the CISA KEV catalog, or an [EPSS](https://www.first.org/epss/) score of 10% or more |
+| Fix now | Malicious package, in the CISA KEV catalog, or an [EPSS](https://www.first.org/epss/) score of 10% or more |
 | Plan | Any other known vulnerability. It is not a reason to ignore it |
+| Unknown | An advisory, the catalog or a score could not be read. `errors` says why |
 
-EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Findings of the same severity are ordered by EPSS score. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
+EPSS is the probability that a CVE is exploited in the next 30 days. The 10% threshold (`EPSS_FIX_NOW`) was chosen on the lockfiles of ten open source projects from 2021 to 2023, on December 27, 2026: of 1,249 vulnerable packages, 78 reach it, among them the 7 that are in the KEV catalog. Vulnerabilities of the same severity are ordered by EPSS score, and the findings about your own code come before those under 10%. A low score never lowers a severity, and a missing one is shown as unknown. A CVE that is not in the catalog can still be exploited: CISA only lists what it confirmed.
 
 ## Which playbooks apply
 

@@ -14,7 +14,7 @@ from aetheris import cache as cache_module
 from aetheris.cache import Cache, cache_folder
 from aetheris.checks import dependency, vulnerabilities
 from aetheris.checks.vulnerabilities import version_key
-from aetheris.domain import Finding
+from aetheris.domain import EPSS_FIX_NOW, Finding
 from aetheris.server import SentFile, check_sent_files, run_checks, synthesize_report
 from tests.conftest import write
 
@@ -123,7 +123,7 @@ def test_the_highest_severity_counts_and_high_when_none_is_given(repo, services)
     services.add(advisory("A-4"), advisory("A-5", severity="LOW"), package="half")
     install(repo, lodash="1.0.0", silent="1.0.0", half="1.0.0")
     found = {f["message"].split()[1]: f["severity"] for f in run_checks("dependency")["findings"]}
-    assert found == {"lodash@1.0.0": "critical", "silent@1.0.0": "high", "half@1.0.0": "low"}
+    assert found == {"lodash@1.0.0": "critical", "silent@1.0.0": "high", "half@1.0.0": "high"}
 
 
 @pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
@@ -191,6 +191,40 @@ def test_versions_are_ordered():
     assert version_key("latest") is None and version_key("1" * 5000) is None
 
 
+def test_the_copies_of_an_advisory_can_disagree(repo, services):
+    aliases = ["CVE-2022-1111"]
+    ends = [[{"fixed": "3.2.4"}], [{"fixed": "3.2.5"}], []]
+    services.add(
+        *(
+            advisory(f"A-{i}", events=[{"introduced": "0"}, *end], severity="LOW", aliases=aliases)
+            for i, end in enumerate(ends)
+        )
+    )
+    install(repo, lodash="3.2.0")
+    message = only_finding()["message"]
+    assert "CVE-2022-1111 (low, fixed in 3.2.5)" in message and "Upgrade to 3.2.5" in message
+
+
+def test_a_malicious_package_is_to_remove_now(repo, services):
+    services.add(advisory("MAL-2024-1"), advisory("A-1", severity="LOW"))
+    services.add(advisory("GHSA-a", severity="LOW", aliases=["MAL-2024-2"]), package="other")
+    install(repo, lodash="1.0.0", other="1.0.0")
+    for number, finding in enumerate(run_checks("dependency")["findings"], start=1):
+        assert finding["severity"] == "critical"
+        assert f"MAL-2024-{number} (malicious package)" in finding["message"]
+        assert "Priority: fix now (malicious package: remove it" in finding["message"]
+        assert "Upgrade" not in finding["message"]
+
+
+def test_isolated_failures_do_not_stop_the_reading(repo, services):
+    services.add(*(advisory(f"A-{i:03}", severity="LOW") for i in range(300)))
+    for i in range(0, 300, 30):
+        del services.advisories[f"A-{i:03}"]
+    install(repo, lodash="1.0.0")
+    errors = run_checks("dependency")["errors"]
+    assert "10 of 300 advisories without severity" in errors[0]
+
+
 def test_the_details_that_cannot_be_read_leave_the_finding(repo, services):
     services.add(advisory("GHSA-a", severity="LOW"))
     services.down.add("advisory")
@@ -198,6 +232,9 @@ def test_the_details_that_cannot_be_read_leave_the_finding(repo, services):
     result = run_checks("dependency")
     assert result["findings"][0]["severity"] == "high"
     assert "GHSA-a (severity not read)" in result["findings"][0]["message"]
+    assert "Priority: unknown (EPSS unknown, some advisories not read)" in (
+        result["findings"][0]["message"]
+    )
     assert result["errors"] == [
         "osv_lookup: OSV advisories unreadable (ConnectionError); "
         "1 of 1 advisories without severity, CVE and fixed version"
@@ -300,6 +337,7 @@ def test_an_unreadable_catalog_is_told(repo, services, catalog):
         services.kev = catalog
     install(repo, lodash="1.0.0")
     result = run_checks("dependency")
+    assert "Priority: unknown (" in result["findings"][0]["message"]
     assert "CISA KEV not checked" in result["findings"][0]["message"]
     assert "CISA KEV catalog unreadable" in result["errors"][0]
 
@@ -341,6 +379,38 @@ def test_every_cve_gets_its_score(repo, services):
     assert services.calls.count("epss") == 3
 
 
+def test_an_answer_without_any_score_is_told(repo, services):
+    services.add(advisory("A-1", severity="LOW", aliases=["CVE-2020-1111"]))
+    install(repo, lodash="1.0.0")
+    assert run_checks("dependency")["errors"] == [
+        "osv_lookup: EPSS answered without any score; 1 of 1 CVEs without a score"
+    ]
+
+
+def test_unlikely_vulnerabilities_do_not_hide_the_code():
+    def found(rule, epss=None, file="z"):
+        agent = "dependency" if rule.startswith("DEP") else "security"
+        return Finding(
+            agent=agent, rule_id=rule, severity="high", file=file, message=str(epss), epss=epss
+        )
+
+    wanted = [
+        found("DEP-013"),
+        found("DEP-001", 0.4),
+        found("SEC-001"),
+        found("DEP-001", 0.09, "a"),
+        found("DEP-001", None, "a"),
+    ]
+    mixed = [wanted[i] for i in (4, 2, 0, 3, 1)]
+    top = synthesize_report(mixed)["top_findings"]
+    assert [(f["rule_id"], f["message"]) for f in top] == [(f.rule_id, f.message) for f in wanted]
+
+
+@pytest.mark.parametrize("value", [12, -1, float("nan"), float("inf")])
+def test_a_number_that_is_no_probability_is_dropped(value):
+    assert Finding(agent="dependency", severity="low", message="m", epss=value).epss is None
+
+
 def test_epss_unreachable_is_told_and_never_shown_as_zero(repo, services):
     services.add(advisory("A-1", severity="LOW", aliases=["CVE-2020-1111"]))
     services.down.add("epss")
@@ -354,7 +424,8 @@ def test_epss_unreachable_is_told_and_never_shown_as_zero(repo, services):
 
 @given(st.floats(min_value=1e-6, max_value=1))
 def test_a_score_is_never_rounded_to_zero(score):
-    assert float(vulnerabilities._percent(score).strip("over %")) > 0
+    shown = float(vulnerabilities._percent(score).strip("over %"))
+    assert shown > 0 and (shown >= 10) == (score >= EPSS_FIX_NOW)
 
 
 # --- Cache ---
@@ -466,11 +537,15 @@ def test_hosted_mode_writes_nothing_to_disk(services, offline, monkeypatch):
 
     monkeypatch.setattr(sqlite3, "connect", refuse)
     services.add(advisory("A-1", severity="LOW", aliases=["CVE-2020-1111"]))
+    services.epss = {"CVE-2020-1111": ("0.2", "0.9")}
     files = [SentFile(path="package.json", content='{"dependencies": {"lodash": "1.0.0"}}')]
     for _ in range(2):
         result = check_sent_files("dependency", files)
         assert len(result["findings"]) == 1 and result["errors"] == []
-    assert not offline.exists() and services.calls.count("osv") == 2
+    assert not offline.exists()
+    # The packages sent are not kept; the public data is, in memory.
+    assert services.calls == ["osv", "advisory", "kev", "epss", "osv"]
+    assert {kind for kind, _ in cache_module._MEMORY} == {"advisory", "kev", "epss"}
 
 
 def test_the_cache_is_never_in_the_project(repo, services, monkeypatch):

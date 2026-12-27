@@ -93,7 +93,7 @@ Returns `id`, `task`, `agents`, `steps` and `attribution` (`title`, `author`, `s
 
 Returns `agent`, `checks` (names), `checked_files`, `findings`, `finding_count`, `errors` and `truncated`. For `qa_synthesis`, which has no checks, it also returns a `note`.
 
-- `findings` starts with the vulnerabilities used in attacks (DEP-013), then is sorted by severity, EPSS score, file and line, and capped at 200. A finding without a score comes after those of the same severity that have one. `finding_count` is the full count.
+- `findings` starts with the vulnerabilities used in attacks (DEP-013), then is sorted by severity and capped at 200. Within a severity come the vulnerabilities with an EPSS score of 10% or more, then the findings about anything else, by file and line, then the other vulnerabilities by score, those without one last. `finding_count` is the full count.
 - `checked_files` counts the files selected. `hidden_git_repository` also looks at the folders outside that selection (see [Agents](agents.md#what-each-check-reports)).
 - `truncated` is `true` when more than 500 files were in scope or the findings were capped.
 - A check that raises an error does not stop the others. Its message goes into `errors`. The `dependency` agent also reports there when a service cannot be reached, with what is missing or the age of the data used instead, or when there are more packages than it looks up.

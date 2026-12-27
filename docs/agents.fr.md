@@ -48,14 +48,15 @@ Certains contrôles ne voient que les fichiers que vous donnez. `circular_import
 
 Un paquet absent de tout fichier de verrouillage est cherché tel que le manifeste le déclare, comme une version exacte qui diffère de ce fichier et chaque version épinglée de `requirements.txt`, car pip ne lit aucun fichier de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` ou `==1.2.*` est ignorée, et un joker npm comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
 
-Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, et `high` quand aucun n'en donne ou que l'un d'eux n'a pas pu être lu. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
+Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, et un avis qui n'en donne pas, ou qui n'a pas pu être lu, compte comme `high`. Un paquet signalé comme malveillant est `critical`. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
 
 | Priorité | Quand |
 | --- | --- |
-| `fix now` (corriger maintenant) | Dans le catalogue KEV de la CISA, ou un score [EPSS](https://www.first.org/epss/) de 10 % ou plus |
+| `fix now` (corriger maintenant) | Paquet malveillant, dans le catalogue KEV de la CISA, ou un score [EPSS](https://www.first.org/epss/) de 10 % ou plus |
 | `plan` (planifier) | Toute autre vulnérabilité connue. Ce n'est pas une raison de l'ignorer |
+| `unknown` (inconnue) | Un avis, le catalogue ou un score n'a pas pu être lu. `errors` dit pourquoi |
 
-EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les constats de même gravité sont triés par score EPSS. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
+EPSS est la probabilité qu'une CVE soit exploitée dans les 30 prochains jours. Le seuil de 10 % (`EPSS_FIX_NOW`) a été choisi sur les fichiers de verrouillage de dix projets libres de 2021 à 2023, le 27 décembre 2026 : sur 1 249 paquets vulnérables, 78 l'atteignent, dont les 7 qui sont dans le catalogue KEV. Les vulnérabilités de même gravité sont triées par score EPSS, et les constats sur votre propre code passent avant celles sous 10 %. Un score bas ne baisse jamais une gravité, et un score absent est indiqué comme inconnu. Une CVE absente du catalogue peut quand même être exploitée : la CISA n'y met que ce qu'elle a confirmé.
 
 ## Quels playbooks s'appliquent
 

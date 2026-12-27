@@ -20,6 +20,12 @@ LOCK_SECONDS = 2
 _KEYS_PER_QUERY = 500
 FOLDER_VARIABLE = "AETHERIS_CACHE_DIR"
 
+# Hosted mode never writes to disk. It keeps in memory what is public, never the packages it was
+# asked about.
+PUBLIC_KINDS = ("advisory", "kev", "epss")
+MAX_IN_MEMORY = 20_000
+_MEMORY: dict[tuple[str, str], tuple[Any, float]] = {}
+
 _BAD_CACHE = (sqlite3.Error, OSError, ValueError, RecursionError)
 
 
@@ -50,17 +56,20 @@ def cache_folder(env: Mapping[str, str] = os.environ) -> Path | None:
 
 
 class Cache:
-    """path=None keeps nothing: hosted mode, or a cache turned off."""
+    """path=None writes nothing to disk: hosted mode, or a cache turned off."""
 
-    def __init__(self, path: Path | None) -> None:
+    def __init__(self, path: Path | None, in_memory: bool = False) -> None:
         self.path = path
+        self.in_memory = in_memory
 
     @classmethod
     def for_project(cls, root: Path | None) -> "Cache":
         """root=None is hosted mode, which never writes to disk. Never inside the project."""
-        folder = cache_folder() if root else None
+        if root is None:
+            return cls(None, in_memory=True)
+        folder = cache_folder()
         try:
-            if folder is None or root is None or folder.resolve().is_relative_to(root.resolve()):
+            if folder is None or folder.resolve().is_relative_to(root.resolve()):
                 return cls(None)
         except (OSError, RuntimeError):
             return cls(None)
@@ -78,6 +87,9 @@ class Cache:
     def read(self, kind: str, keys: Iterable[str]) -> dict[str, Entry]:
         found: dict[str, Entry] = {}
         wanted = list(keys)
+        if self.in_memory:
+            kept = {key: _MEMORY.get((kind, key)) for key in wanted}
+            return {k: Entry(e[0], time.time() - e[1]) for k, e in kept.items() if e}
         try:
             if self.path is None or not self.path.is_file():
                 return {}
@@ -98,9 +110,13 @@ class Cache:
         return found
 
     def write(self, kind: str, values: Mapping[str, Any]) -> None:
+        now = time.time()
+        if self.in_memory and kind in PUBLIC_KINDS:
+            if len(_MEMORY) + len(values) > MAX_IN_MEMORY:
+                _MEMORY.clear()
+            _MEMORY.update({(kind, key): (value, now) for key, value in values.items()})
         if self.path is None or not values:
             return
-        now = time.time()
         try:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with closing(sqlite3.connect(self.path, timeout=LOCK_SECONDS)) as db, db:

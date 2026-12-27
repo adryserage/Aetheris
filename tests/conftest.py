@@ -5,7 +5,7 @@ import pytest
 import requests
 from hypothesis import settings
 
-from aetheris import registry
+from aetheris import cache, registry
 from aetheris.domain import Agent, Playbook, Rule
 
 # The same examples on every run, and no time limit per example: a busy machine fails nothing.
@@ -37,6 +37,7 @@ def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         raise requests.ConnectionError("offline")
 
     monkeypatch.setattr(requests.Session, "request", refuse)
+    monkeypatch.setattr(cache, "_MEMORY", {})
     folder = tmp_path / "cache"
     monkeypatch.setenv("AETHERIS_CACHE_DIR", str(folder))
     return folder

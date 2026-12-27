@@ -14,5 +14,5 @@ Aetheris has two entry points that serve the same six tools. In local mode, the 
 - `registry.py`: loads the rules of the 10 agents and the playbooks when the package loads.
 - `files.py` and `changes.py`: pick the files to review in local mode (git diff, paths or the whole repository), and refuse a path outside the project.
 - `checks/`: the 14 checks that need no AI. Only `osv_lookup` uses the network: OSV for the vulnerabilities, then the CISA KEV catalog and the EPSS scores to rank them (`vulnerabilities.py`).
-- `cache.py`: keeps the answers of these services for 24 hours in the user's cache folder. Hosted mode has no cache.
+- `cache.py`: keeps the answers of these services for 24 hours in the user's cache folder. Hosted mode only keeps the public data, in memory.
 - `synthesis.py`: merges duplicate findings and computes the score from 0 to 100.

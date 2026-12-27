@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from aetheris.domain import EXPLOITED_RULE, AgentId, Finding, Severity
+from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
     MAX_LOCKFILE_BYTES,
@@ -115,7 +115,7 @@ RULE_IDS: dict[str, str | None] = {
     "orphan_call": "API-002",
     "circular_imports": "ARC-001",
     "manifest_parse": "DEP-011",
-    "osv_lookup": "DEP-001",
+    "osv_lookup": VULNERABLE_RULE,
     "known_exploited": EXPLOITED_RULE,
     "file_metrics": None,
     "complexity": "CQ-004",

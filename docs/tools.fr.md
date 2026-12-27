@@ -93,7 +93,7 @@ Rend `id`, `task`, `agents`, `steps` et `attribution` (`title`, `author`, `sourc
 
 Rend `agent`, `checks` (les noms), `checked_files`, `findings`, `finding_count`, `errors` et `truncated`. Pour `qa_synthesis`, qui n'a aucun contrôle, il rend aussi une `note`.
 
-- `findings` commence par les vulnérabilités utilisées dans des attaques (DEP-013), puis est trié par gravité, score EPSS, fichier et ligne, et limité à 200. Un résultat sans score vient après ceux de même gravité qui en ont un. `finding_count` donne le nombre total.
+- `findings` commence par les vulnérabilités utilisées dans des attaques (DEP-013), puis est trié par gravité et limité à 200. Dans une même gravité viennent les vulnérabilités dont le score EPSS est de 10 % ou plus, puis les résultats sur tout le reste, par fichier et ligne, puis les autres vulnérabilités par score, celles qui n'en ont pas à la fin. `finding_count` donne le nombre total.
 - `checked_files` compte les fichiers choisis. `hidden_git_repository` regarde aussi les dossiers hors de ce choix (voir [Agents](agents.md#ce-que-signale-chaque-controle)).
 - `truncated` vaut `true` quand plus de 500 fichiers étaient concernés ou que les résultats ont été limités.
 - Un contrôle qui échoue n'arrête pas les autres. Son message va dans `errors`. L'agent `dependency` y signale aussi qu'un service ne répond pas, avec ce qui manque ou l'âge des données utilisées à la place, ou qu'il y a plus de paquets qu'il n'en cherche.
