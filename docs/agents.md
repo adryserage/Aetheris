@@ -31,7 +31,7 @@ Each finding message starts with a finding name. When a rule is listed, the find
 | `code_quality` / `duplicate_blocks` | `duplicate_block` (CQ-007), blocks of 5 lines or more repeated within one file |
 | `metrics` / `file_metrics` | `file_metrics`: size and complexity numbers per file, severity `info`, no rule id |
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011): a manifest or a lockfile that could not be parsed |
-| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks |
+| `dependency` / `osv_lookup` | `osv_lookup` (DEP-001): an installed or pinned package with known vulnerabilities in [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`): the same, when one of them is in the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the vulnerabilities used in attacks. `malicious_package` (DEP-013, `critical`): a package OSV lists as malicious, to remove at once |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (no rule id) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, not reported for an inner loop over a literal, a constant or a part of the outer loop's item), `string_concat_in_loop` (PERF-004), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005) |
@@ -48,7 +48,7 @@ Some checks only see the files you pass. `circular_imports` and `orphan_endpoint
 
 A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
 
-Each vulnerable package gives one finding. Its severity is the highest of its advisories, and an advisory without one, or that could not be read, counts as `high`. A package reported as malicious is `critical`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
+Each vulnerable package gives one finding. Its severity is the highest of its advisories, and an advisory without one, or that could not be read, counts as `high`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
 
 | Priority | When |
 | --- | --- |

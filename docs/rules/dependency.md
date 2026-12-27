@@ -99,10 +99,10 @@ When the OSV lookup returns an error, or a manifest belongs to an ecosystem the 
 
 Look for CI steps that use a third-party action by branch (`uses: owner/action@main`), container base images on `latest` or with no tag (`FROM image:latest`), and `pull_request_target` workflows that check out and run code from the pull request. Actions pinned to a commit SHA and images pinned to a digest or an exact version are not violations.
 
-## DEP-013: Dependency with a vulnerability used in attacks
+## DEP-013: Malicious dependency, or one with a vulnerability used in attacks
 
 - Severity: critical
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.
+Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and each one affected by a CVE of the CISA Known Exploited Vulnerabilities catalog, whatever its CVSS score, with the CVE, the date it was added and the version that fixes it. It comes before every other finding and blocks a release. Never write that a CVE absent from the catalog is not exploited: the catalog only lists what CISA confirmed.

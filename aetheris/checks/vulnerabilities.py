@@ -317,8 +317,12 @@ def _flaw(ids: list[str], advisories: dict[str, dict[str, Any]], package: Packag
     )
     version = version_key(package[2])
     if version is not None and (fixes := _fixes(flaw.ranges, version)):
-        # The copies of an advisory can disagree: one without a fix is only behind the others.
-        flaw.ranges = [r for r in flaw.ranges if _status([r], version) != (True, None)]
+        # The copies of an advisory can disagree: one without an end is only behind the others.
+        flaw.ranges = [
+            events
+            for events in flaw.ranges
+            if not _status([events], version)[0] or any(event[0] >= version for event in events)
+        ]
         flaw.fixed = next((t for key, t in fixes if not _status(flaw.ranges, key)[0]), None)
     return flaw
 
@@ -354,7 +358,7 @@ class Risk:
     severity: Severity
     message: str
     epss: float | None
-    exploited: bool
+    finding: str  # its name, which gives the rule
 
 
 def _percent(score: float) -> str:
@@ -425,7 +429,8 @@ def _risk(package: Package, flaws: list[Flaw], has_kev: bool) -> Risk:
             )
         message = f"actively exploited (CISA KEV): {'; '.join(known)}. {message}"
         severity = "critical"
-    return Risk(severity, message, epss, bool(exploited))
+    kind = "malicious_package" if worst.malicious else "known_exploited" if exploited else ""
+    return Risk(severity, message, epss, kind or "osv_lookup")
 
 
 def rank_packages(

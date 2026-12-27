@@ -360,7 +360,7 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
     risks = rank_packages(_known_ids(packages, cache, ctx.errors), cache, ctx.errors)
     return [
         make_finding(
-            "known_exploited" if risk.exploited else "osv_lookup",
+            risk.finding,
             "dependency",
             risk.severity,
             risk.message,

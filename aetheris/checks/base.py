@@ -117,6 +117,7 @@ RULE_IDS: dict[str, str | None] = {
     "manifest_parse": "DEP-011",
     "osv_lookup": VULNERABLE_RULE,
     "known_exploited": EXPLOITED_RULE,
+    "malicious_package": EXPLOITED_RULE,
     "file_metrics": None,
     "complexity": "CQ-004",
     "nesting": "CQ-005",

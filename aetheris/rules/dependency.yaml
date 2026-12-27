@@ -126,10 +126,11 @@ rules:
     languages: []
     references: [CWE-829, "OWASP A08:2021", "OWASP A08:2025"]
   - id: DEP-013
-    title: Dependency with a vulnerability used in attacks
+    title: Malicious dependency, or one with a vulnerability used in attacks
     severity: critical
     check: >-
-      Report each package version affected by a CVE of the CISA Known Exploited Vulnerabilities
+      Report each package version that OSV lists as malicious (a `MAL-` id), to remove at once, and
+      each one affected by a CVE of the CISA Known Exploited Vulnerabilities
       catalog, whatever its CVSS score, with the CVE, the date it was added and the version that
       fixes it. It comes before every other finding and blocks a release. Never write that a CVE
       absent from the catalog is not exploited: the catalog only lists what CISA confirmed.

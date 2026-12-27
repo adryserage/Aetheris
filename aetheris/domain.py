@@ -32,7 +32,7 @@ SEVERITY_PENALTY: dict[Severity, int] = {
 
 
 VULNERABLE_RULE = "DEP-001"  # a dependency with a known vulnerability
-EXPLOITED_RULE = "DEP-013"  # the same, already used in attacks
+EXPLOITED_RULE = "DEP-013"  # the same, already used in attacks, or a malicious package
 # At or above this probability of exploitation, a vulnerability is to fix now. docs/agents.md says
 # how it was chosen.
 EPSS_FIX_NOW = 0.1

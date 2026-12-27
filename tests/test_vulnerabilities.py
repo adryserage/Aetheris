@@ -205,12 +205,27 @@ def test_the_copies_of_an_advisory_can_disagree(repo, services):
     assert "CVE-2022-1111 (low, fixed in 3.2.5)" in message and "Upgrade to 3.2.5" in message
 
 
+def test_a_fix_another_copy_still_calls_vulnerable_is_not_given(repo, services):
+    aliases = ["CVE-2022-1111"]
+    ends = [{"last_affected": "4.0.0"}, {"fixed": "3.2.5"}]
+    services.add(
+        *(
+            advisory(f"A-{i}", events=[{"introduced": "0"}, end], aliases=aliases)
+            for i, end in enumerate(ends)
+        )
+    )
+    install(repo, lodash="3.2.0")
+    message = only_finding()["message"]
+    assert "no fixed version listed" in message and "Upgrade" not in message
+
+
 def test_a_malicious_package_is_to_remove_now(repo, services):
     services.add(advisory("MAL-2024-1"), advisory("A-1", severity="LOW"))
     services.add(advisory("GHSA-a", severity="LOW", aliases=["MAL-2024-2"]), package="other")
     install(repo, lodash="1.0.0", other="1.0.0")
     for number, finding in enumerate(run_checks("dependency")["findings"], start=1):
-        assert finding["severity"] == "critical"
+        assert (finding["rule_id"], finding["severity"]) == ("DEP-013", "critical")
+        assert finding["message"].startswith("malicious_package: ")
         assert f"MAL-2024-{number} (malicious package)" in finding["message"]
         assert "Priority: fix now (malicious package: remove it" in finding["message"]
         assert "Upgrade" not in finding["message"]
