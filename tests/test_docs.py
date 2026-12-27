@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from aetheris.checks import CHECK_NAMES
 from aetheris.registry import AGENTS, PLAYBOOKS
@@ -125,3 +126,29 @@ def test_written_pages_give_the_current_numbers(suffix):
     assert f"{sum(len(a.rules) for a in AGENTS.values())} " in page("index")
     checks = sum(map(len, CHECK_NAMES.values()))
     assert re.search(rf"`checks/` ?: \w+ {checks} ", page("architecture"))
+
+
+def home(name: str) -> dict:
+    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    return yaml.safe_load(text.split("---")[1])["t"]
+
+
+def shape(value):
+    """Keys and list lengths, without the words: both languages must fill the same template."""
+    if isinstance(value, dict):
+        return {key: shape(item) for key, item in value.items()}
+    return [shape(item) for item in value] if isinstance(value, list) else type(value)
+
+
+def test_the_home_page_says_the_same_in_both_languages():
+    english, french = home("index.md"), home("index.fr.md")
+    assert shape(french) == shape(english)
+    for page in (english, french):
+        listed = {(check, agent) for check, agent, _ in page["proof"]["list"]}
+        assert listed == {(c, agent) for agent, checks in CHECK_NAMES.items() for c in checks}
+        assert set(page["agents"]["names"]) == set(AGENTS)
+        assert len(page["playbooks"]["list"]) == len(PLAYBOOKS)
+        rules = {rule.id for agent in AGENTS.values() for rule in agent.rules}
+        assert all(f["rule"] in rules for f in page["checks"]["findings"])
+        numbers = f"{sum(len(a.rules) for a in AGENTS.values())}.* {len(listed)} "
+        assert re.search(numbers, page["hero"]["lead"])

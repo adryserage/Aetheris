@@ -17,7 +17,7 @@ Votre assistant choisit les outils à appeler, lit votre code et écrit la revue
 
 ![L'assistant appelle Aetheris par MCP ; Aetheris lit le projet, et son seul appel réseau va à OSV](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.fr.svg)
 
-La [page Architecture](https://adryserage.github.io/Aetheris/fr/architecture/) montre comment le paquet est construit.
+Le [site](https://adryserage.github.io/Aetheris/fr/) déroule une vraie revue et contient toute la documentation. La [page Architecture](https://adryserage.github.io/Aetheris/fr/architecture/) montre comment le paquet est construit.
 
 ## Installation
 

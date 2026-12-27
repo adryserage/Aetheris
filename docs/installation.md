@@ -78,6 +78,20 @@ In a JSON client, add an `env` table to the entry:
 }
 ```
 
+## Updating, and running a version not released yet
+
+`uvx` keeps the version it downloaded first. To move to the latest release, run this once, then restart your client:
+
+```bash
+uvx adryserage-aetheris@latest </dev/null
+```
+
+This documentation follows the `main` branch, which can be ahead of the last release. What is merged and not released yet is listed under `[Unreleased]` in the [changelog](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md). To use it now, make your client run `main`:
+
+```bash
+claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+```
+
 ## Running from a local checkout
 
 To try a clone of the repository, point `uvx` at the folder with `--from`:
@@ -95,3 +109,13 @@ claude mcp add aetheris -- uvx --from /path/to/aetheris adryserage-aetheris
 ## Check that it works
 
 Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a terminal. The server exposes six tools, described in [Tools](tools.md).
+
+## Common problems
+
+| What you see | What to do |
+| --- | --- |
+| The client does not list Aetheris | Restart it: clients read their configuration when they start. A desktop app may not find `uvx`; `aetheris install` stores its absolute path. |
+| `No supported client found` | Nothing was detected. Name the client with `--client`, or add `uvx adryserage-aetheris` by hand as a stdio server. |
+| `plan_review` answers that git failed | The project root is not a git repository. Ask for a review of the whole repository or of given paths, or set `AETHERIS_ROOT`. |
+| A path is refused | It is outside the project root. See [Choosing the project directory](#choosing-the-project-directory). |
+| `osv_lookup` reports an error | The OSV service could not be reached. The other checks still ran; run the `dependency` agent again later. |

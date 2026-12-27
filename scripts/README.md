@@ -28,6 +28,10 @@ Writes the rule reference pages, `docs/rules/`, from `aetheris/rules/*.yaml`. Ru
 python scripts/gen_rules_docs.py
 ```
 
+## docs_home.py
+
+A MkDocs hook, run by `mkdocs build` and not by hand. It gives the home page of the site the agents and rules of `aetheris/rules/*.yaml`.
+
 ## gen_diagrams.py
 
 Draws two diagrams, how Aetheris works and the review flow, in `docs/assets/diagrams/`, in English and in French. The agent names and the numbers of rules and playbooks come from the registry. Run it again when they change.

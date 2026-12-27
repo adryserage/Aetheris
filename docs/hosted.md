@@ -63,6 +63,16 @@ The session check does not say which account the token belongs to: any active se
 
 A request without a valid token gets a 401 response with `WWW-Authenticate: Bearer resource_metadata="<base>/.well-known/oauth-protected-resource"` (plus `error="invalid_token"` when a token was sent), so an MCP client can discover where to sign in.
 
+## Connecting a client
+
+Give your client the public URL followed by `/mcp`. With the service key:
+
+```bash
+claude mcp add --transport http aetheris https://mcp.example.com/aetheris/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+```
+
+Without the header, a client that supports OAuth finds the authorization server from the 401 response and opens the sign-in page.
+
 ## Tools in hosted mode
 
 The six tools keep their names, and the [review flow](review-flow.md) stays the same. Two tools take file contents instead of paths on disk:

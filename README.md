@@ -17,7 +17,7 @@ Your assistant chooses which tools to call, reads your code and writes the revie
 
 ![Your assistant calls Aetheris over MCP; Aetheris reads your project, and its only network call goes to OSV](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.en.svg)
 
-The [architecture page](https://adryserage.github.io/Aetheris/architecture/) shows how the package is built.
+The [website](https://adryserage.github.io/Aetheris/) walks through a real review and holds the full documentation. The [architecture page](https://adryserage.github.io/Aetheris/architecture/) shows how the package is built.
 
 ## Install
 

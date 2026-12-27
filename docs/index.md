@@ -1,34 +1,122 @@
-# Aetheris
+---
+template: home.html
+title: Code review rules and checks for your AI assistant
+description: Aetheris is an MCP server that gives Claude Code, Cursor and any MCP client 153 code review rules and 14 checks that need no AI. No API key.
+hide: [navigation, toc]
+t:
+  hero:
+    title: Your AI reviews the code. Aetheris gives it the rules.
+    lead: An MCP server for Claude Code, Cursor and any MCP client. It holds 153 review rules and 14 checks that need no AI, free and without an API key.
+    docs: Read the documentation
+    copy: Copy
+    copied: Copied
+    ring: A ring of 153 ticks, one per review rule, in ten arcs, one per agent, around the file under review.
+  plan:
+    title: It starts with what you changed
+    text: You ask for a review. Your assistant calls `plan_review`, which reads the git diff and picks the agents that fit it, each with its reason. Here, nine of the ten. No route changed, so the API contract agent stays out.
+    said: Review my changes with Aetheris.
+  rules:
+    title: Each agent brings its rules
+    text: "`get_rules` says what to look for, how severe it is and, just as useful, what is fine and must not be reported. Your assistant reads your code against that text instead of its own habits."
+  checks:
+    title: The mechanical part needs no AI
+    text: "`run_checks` runs plain code. Same files, same findings, every time."
+    findings:
+      - {rule: SEC-005, severity: critical, text: AWS access key in the source}
+      - {rule: SEC-006, severity: medium, text: Password hashed with MD5}
+      - {rule: SEC-001, severity: high, text: SQL built by joining strings}
+      - {rule: DEP-001, severity: high, text: "requests 2.19.0 has 10 known vulnerabilities"}
+  report:
+    title: One report, one score
+    text: "`synthesize_report` merges duplicates, sorts by severity and scores the change. One critical finding costs 15 points, two high ones 16, one medium 3. The change is at 66."
+    outro: This is a real run on a small file, from the package you install. The findings your assistant adds by reading the code count in the same way.
+  agents:
+    title: Ten agents, 153 rules
+    text: Each bar is a rule. The taller it is, the more severe. Point at one to read it, open it for the full text.
+    count: rules
+    names:
+      security: [Security, "Injection, broken access control, leaked secrets, weak cryptography."]
+      code_quality: [Code quality, "Swallowed errors, dead code, functions that do too much."]
+      metrics: [Metrics, "Size and complexity, file by file."]
+      data_privacy: [Data privacy, "Personal data in logs, consent, retention."]
+      api_contract: [API contract, "Routes nobody calls, calls to routes that do not exist."]
+      dependency: [Dependencies, "Known vulnerabilities, pins and lockfiles."]
+      performance: [Performance, "Queries in loops, blocking calls."]
+      architecture: [Architecture, "Circular imports, layers that leak."]
+      type_safety: [Type safety, "Unsafe casts, silenced type errors."]
+      qa_synthesis: [QA synthesis, "Merges what the other nine found, and judges the whole."]
+  proof:
+    title: Fourteen checks that need no AI
+    text: They are plain Python that reads your files. Their findings carry the id of the rule they apply to, and your assistant confirms each one by reading the code.
+    more: What each check reports
+    list:
+      - [secret_scan, security, "Provider keys, tokens and private keys, masked in the result"]
+      - [security_patterns, security, "SQL injection, XSS, eval, weak cryptography, weak randomness"]
+      - [hidden_git_repository, security, "A git repository disguised as an ordinary folder"]
+      - [osv_lookup, dependency, "Known vulnerabilities, from the OSV database"]
+      - [manifest_parse, dependency, "Manifests that cannot be read"]
+      - [circular_imports, architecture, "Python, JavaScript and TypeScript files that import each other in a loop"]
+      - [metric_thresholds, code_quality, "Functions too long, too nested or too complex"]
+      - [duplicate_blocks, code_quality, "Blocks repeated within a file"]
+      - [file_metrics, metrics, "Lines, complexity and nesting of each file"]
+      - [type_patterns, type_safety, "Any, unsafe casts, silenced errors"]
+      - [performance_patterns, performance, "Queries in loops, blocking calls in async code"]
+      - [orphan_endpoints, api_contract, "Routes without a caller, calls without a route"]
+      - [api_patterns, api_contract, "Verbs in URLs"]
+      - [pii_patterns, data_privacy, "Card numbers, emails and personal data in logs"]
+  privacy:
+    title: Aetheris sends your code nowhere
+    text: "Aetheris never calls an AI model. In local mode it reads your project folder and makes a single kind of network call, to ask the public OSV database about your packages. This is all it sends:"
+    inside: Your machine
+    items: [Your source code, The secrets it finds, The findings and the report]
+    outside: OSV database
+    note: Your assistant's own provider still sees what your assistant reads, as it does without Aetheris.
+    more: Security and privacy in detail
+  playbooks:
+    title: Seven methods from security professionals
+    text: Rules say what to look for. A playbook says how to go about it, step by step. They are adapted from Trail of Bits Skills, under CC BY-SA 4.0, and the plan tells your assistant when one applies.
+    list:
+      - [Differential review, "Review a diff for the risk it adds"]
+      - [False positive check, "Prove a finding before reporting it"]
+      - [Variant analysis, "One bug confirmed, find its siblings"]
+      - [Insecure defaults, "Fallback secrets, switches that fail open"]
+      - [Sharp edges, "APIs that are easy to misuse"]
+      - [Agentic actions audit, "AI agents running in GitHub Actions"]
+      - [Vulnerability triage, "Decide whether a report deserves work"]
+    more: Read the playbooks
+  install:
+    title: One command, then just ask
+    text: Install uv, run this once and restart your assistant. It finds Claude Code, Cursor and Claude Desktop by itself.
+    by_hand: Or set it up by hand
+    other: Any MCP client
+    other_text: Run this command as a stdio server.
+    hosted: Share one instance with a team
+    hosted_text: The same six tools over HTTP, with a token or OAuth. The hosted server reads no disk and stores nothing.
+    hosted_link: Hosted mode
+  limits:
+    title: What it does not do
+    list:
+      - [It does not review by itself., "Your assistant reads the code and writes the review. A better model gives a better review."]
+      - [It does not prove your code is safe., "The checks are heuristics. They miss things, and some matches turn out to be fine."]
+      - [It does not fix anything., "It returns findings. Your assistant can fix them if you ask."]
+      - [It does not read every language as deeply., "Fourteen languages are recognized. The type checks cover TypeScript, Python and Java."]
+  docs:
+    title: Documentation
+  footer: Open source under the Apache License 2.0
+---
 
-Aetheris is an MCP server that gives your AI coding assistant review rules and checks that need no AI. Claude Code, Cursor or any MCP client calls it to review a change, a pull request or a whole repository. Your assistant does the reasoning, so Aetheris needs no API key and costs nothing to run.
-
-## What it provides
-
-- Review rules: 153 rules across 10 agents (security, architecture, code quality, metrics, dependencies, QA synthesis, type safety, performance, API contracts, data privacy). Each rule says what to look for and how severe a violation is. See the [rules reference](rules/index.md).
-- Deterministic checks: secret scanning, known vulnerabilities in your dependencies from the [OSV](https://osv.dev) database, hidden git repositories, code metrics, circular imports and code patterns. They return the same result for the same input. See [Agents](agents.md).
-- Playbooks: review methods adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills), such as a differential review of a diff. See [Playbooks](playbooks.md).
-
-Aetheris never calls a language model. Your assistant chooses which tools to call, reads your code and writes the review.
-
-## Where to start
-
-1. [Install](installation.md) the server in your client.
-2. Ask your assistant: "review my changes with Aetheris".
-3. Read [the review flow](review-flow.md) to see which tools it calls and in what order.
-
-## Pages
+Everything Aetheris does is written down here, in English and in French. The rule texts stay in English, as your assistant receives them. The 153 rules come from the same files the server reads.
 
 | Page | What it covers |
 | --- | --- |
-| [Installation](installation.md) | `aetheris install`, manual setup, running from a checkout |
-| [Hosted mode](hosted.md) | `aetheris serve --http` for a shared instance: configuration, authentication, limits |
-| [Review flow](review-flow.md) | The six tools in order, with a real example |
+| [Installation](installation.md) | Automatic and manual setup, project folder, running `main` or a checkout, common problems |
+| [Review flow](review-flow.md) | The six tools in order, on a real example |
 | [Tools](tools.md) | Arguments, defaults, results and limits of each tool |
-| [Agents](agents.md) | The 10 agents, their checks and their playbooks |
-| [Rules](rules/index.md) | Every rule, generated from the YAML files |
-| [Playbooks](playbooks.md) | The 7 playbooks and their attribution |
+| [Agents](agents.md) | The 10 agents, their checks, the presets and the languages |
+| [Rules](rules/index.md) | The full text of every rule |
+| [Playbooks](playbooks.md) | The 7 review methods and where they come from |
+| [Hosted mode](hosted.md) | One shared instance over HTTP: configuration, authentication, limits |
+| [Architecture](architecture.md) | How the package is built, with an interactive diagram |
 | [Security](security.md) | What the server reads and sends, and how to report a vulnerability |
-| [Contributing](contributing.md) | Bug reports, new rules, pull requests |
-| [Releasing](releasing.md) | Who can release, and the release steps |
-
-Aetheris is open source under the [Apache License 2.0](https://github.com/adryserage/aetheris/blob/main/LICENSE). The source is on [GitHub](https://github.com/adryserage/aetheris).
+| [Contributing](contributing.md) | Bugs, false positives, new rules |
+| [Releasing](releasing.md) | How a version is published |

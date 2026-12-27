@@ -5,9 +5,9 @@ Aetheris is mostly review rules and checks, so a better rule helps as much as be
 The full guide is [CONTRIBUTING.md](https://github.com/adryserage/aetheris/blob/main/CONTRIBUTING.md) on GitHub. It covers:
 
 - reporting a bug, a crash or a false positive;
-- proposing a new rule, with an issue form or a pull request;
+- proposing a new rule, with an issue form;
 - setting up a development environment and running the tests;
-- opening a pull request against the `main` branch.
+- opening a pull request against the `main` branch, which only collaborators can do, once the change is agreed in an issue or a discussion.
 
 Versions before 4.0 were proprietary while we built the foundation. Aetheris now needs new features, so it is open under the Apache License 2.0: developers and anyone else who wants to help can shape how it grows and make a real difference for the people who use it.
 
@@ -18,3 +18,10 @@ Only the repository administrator cuts releases, as described in [Releasing](rel
 English is the default language of the documentation, and each page has a French translation next to it, named `.fr.md`. Change both in the same pull request.
 
 The rule pages in this site are generated from `aetheris/rules/*.yaml`. After you change a rule, run `python scripts/gen_rules_docs.py` and commit the updated `docs/rules/` pages. The test suite fails when they are stale.
+
+The words of the home page are at the top of `docs/index.md` and `docs/index.fr.md`, and its layout is `overrides/home.html`. Its agents and rules are read from the YAML files at each build. To see the site while you edit it:
+
+```bash
+pip install -r requirements-docs.txt
+mkdocs serve
+```

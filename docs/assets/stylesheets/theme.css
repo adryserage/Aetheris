@@ -1,0 +1,23 @@
+/* Every page. Fonts under the SIL Open Font License, texts next to the files. */
+@font-face { font-family: Archivo; src: url(../fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "Martian Mono"; src: url(../fonts/martian-mono.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: swap; }
+
+:root {
+  --md-text-font: Archivo;
+  --md-code-font: "Martian Mono";
+  --ink: #17131f;
+  --ground: #edecf4;
+  --md-primary-fg-color: #17131f;
+  --md-primary-fg-color--light: #2d2740;
+  --md-primary-fg-color--dark: #0e0b14;
+  --md-primary-bg-color: #f4f2fb;
+  --md-primary-bg-color--light: #f4f2fbb3;
+  --md-accent-fg-color: #2b4bff;
+  --md-accent-fg-color--transparent: #2b4bff1a;
+}
+[data-md-color-scheme="default"] { --md-typeset-a-color: #2440dc; }
+[data-md-color-scheme="slate"] { --md-hue: 260; --md-typeset-a-color: #aab6ff; --md-accent-fg-color: #c9d0ff; }
+
+.md-typeset code, .md-typeset pre { font-stretch: 75%; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { font-weight: 700; letter-spacing: -.015em; font-stretch: 110%; color: inherit; }
+.md-typeset table:not([class]) code { white-space: nowrap; }

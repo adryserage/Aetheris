@@ -1,34 +1,122 @@
-# Aetheris
+---
+template: home.html
+title: Règles et contrôles de revue de code pour votre assistant IA
+description: Aetheris est un serveur MCP qui donne à Claude Code, Cursor et tout client MCP 153 règles de revue de code et 14 contrôles sans IA. Sans clé d'API.
+hide: [navigation, toc]
+t:
+  hero:
+    title: Votre IA relit le code. Aetheris lui donne les règles.
+    lead: Un serveur MCP pour Claude Code, Cursor et tout client MCP. Il réunit 153 règles de revue et 14 contrôles sans IA, gratuitement et sans clé d'API.
+    docs: Lire la documentation
+    copy: Copier
+    copied: Copié
+    ring: Un anneau de 153 traits, un par règle de revue, en dix arcs, un par agent, autour du fichier à relire.
+  plan:
+    title: Tout part de ce que vous avez changé
+    text: Vous demandez une revue. Votre assistant appelle `plan_review`, qui lit le diff git et choisit les agents utiles, chacun avec sa raison. Ici, neuf sur dix. Aucune route n'a changé, donc l'agent des contrats d'API reste à l'écart.
+    said: Relis mes changements avec Aetheris.
+  rules:
+    title: Chaque agent apporte ses règles
+    text: "`get_rules` dit quoi chercher, quelle est la gravité et, tout aussi utile, ce qui est correct et ne doit pas être signalé. Votre assistant lit votre code d'après ce texte, pas d'après ses habitudes."
+  checks:
+    title: La part mécanique se passe d'IA
+    text: "`run_checks` exécute du code ordinaire. Mêmes fichiers, mêmes constats, à chaque fois."
+    findings:
+      - {rule: SEC-005, severity: critical, text: Clé d'accès AWS dans le code}
+      - {rule: SEC-006, severity: medium, text: Mot de passe haché en MD5}
+      - {rule: SEC-001, severity: high, text: SQL construit en collant des chaînes}
+      - {rule: DEP-001, severity: high, text: "requests 2.19.0 a 10 vulnérabilités connues"}
+  report:
+    title: Un seul rapport, une seule note
+    text: "`synthesize_report` fusionne les doublons, trie par gravité et note le changement. Un constat critique coûte 15 points, deux élevés 16, un moyen 3. Le changement obtient 66."
+    outro: C'est une vraie exécution sur un petit fichier, avec le paquet que vous installez. Les constats que votre assistant ajoute en lisant le code comptent de la même façon.
+  agents:
+    title: Dix agents, 153 règles
+    text: Chaque barre est une règle. Plus elle est haute, plus l'écart est grave. Survolez-en une pour la lire, ouvrez-la pour le texte complet (en anglais).
+    count: règles
+    names:
+      security: [Sécurité, "Injections, contrôle d'accès défaillant, secrets exposés, cryptographie faible."]
+      code_quality: [Qualité du code, "Erreurs avalées, code mort, fonctions qui en font trop."]
+      metrics: [Métriques, "Taille et complexité, fichier par fichier."]
+      data_privacy: [Données personnelles, "Données dans les journaux, consentement, conservation."]
+      api_contract: [Contrat d'API, "Routes que rien n'appelle, appels vers des routes absentes."]
+      dependency: [Dépendances, "Vulnérabilités connues, versions et verrouillages."]
+      performance: [Performance, "Requêtes en boucle, appels bloquants."]
+      architecture: [Architecture, "Imports circulaires, couches qui débordent."]
+      type_safety: [Typage, "Conversions risquées, erreurs de type masquées."]
+      qa_synthesis: [Synthèse QA, "Réunit ce que les neuf autres ont trouvé et juge l'ensemble."]
+  proof:
+    title: Quatorze contrôles sans IA
+    text: C'est du Python ordinaire qui lit vos fichiers. Chaque constat porte l'identifiant de la règle concernée, et votre assistant le confirme en lisant le code.
+    more: Ce que signale chaque contrôle
+    list:
+      - [secret_scan, security, "Clés de fournisseurs, jetons et clés privées, masqués dans le résultat"]
+      - [security_patterns, security, "Injection SQL, XSS, eval, cryptographie et aléa faibles"]
+      - [hidden_git_repository, security, "Un dépôt git déguisé en dossier ordinaire"]
+      - [osv_lookup, dependency, "Vulnérabilités connues, d'après la base OSV"]
+      - [manifest_parse, dependency, "Manifestes illisibles"]
+      - [circular_imports, architecture, "Fichiers Python, JavaScript et TypeScript qui s'importent en boucle"]
+      - [metric_thresholds, code_quality, "Fonctions trop longues, trop imbriquées ou trop complexes"]
+      - [duplicate_blocks, code_quality, "Blocs répétés dans un fichier"]
+      - [file_metrics, metrics, "Lignes, complexité et imbrication de chaque fichier"]
+      - [type_patterns, type_safety, "Any, conversions risquées, erreurs masquées"]
+      - [performance_patterns, performance, "Requêtes en boucle, appels bloquants dans du code asynchrone"]
+      - [orphan_endpoints, api_contract, "Routes sans appelant, appels sans route"]
+      - [api_patterns, api_contract, "Verbes dans les URL"]
+      - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
+  privacy:
+    title: Aetheris n'envoie votre code nulle part
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et ne fait qu'un seul type d'appel réseau, pour interroger la base publique OSV sur vos paquets. Voici tout ce qu'il envoie :"
+    inside: Votre machine
+    items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
+    outside: Base OSV
+    note: Le fournisseur de votre assistant voit toujours ce que votre assistant lit, comme sans Aetheris.
+    more: Sécurité et confidentialité en détail
+  playbooks:
+    title: Sept méthodes de professionnels de la sécurité
+    text: Une règle dit quoi chercher. Un playbook dit comment s'y prendre, étape par étape. Ils sont adaptés des Trail of Bits Skills, sous licence CC BY-SA 4.0, et le plan indique à votre assistant quand en suivre un.
+    list:
+      - [Revue différentielle, "Mesurer le risque qu'ajoute un diff"]
+      - [Vérification des faux positifs, "Prouver un constat avant de le signaler"]
+      - [Analyse de variantes, "Un bogue confirmé, trouver les semblables"]
+      - [Réglages par défaut dangereux, "Secrets de secours, protections qui s'ouvrent en cas de panne"]
+      - [Pièges d'utilisation, "Les API faciles à mal utiliser"]
+      - [Audit des actions agentiques, "Les agents IA lancés dans GitHub Actions"]
+      - [Tri des vulnérabilités, "Décider si un signalement mérite du travail"]
+    more: Lire les playbooks
+  install:
+    title: Une commande, puis demandez
+    text: Installez uv, lancez ceci une fois et redémarrez votre assistant. La commande trouve seule Claude Code, Cursor et Claude Desktop.
+    by_hand: Ou configurez-le à la main
+    other: Tout client MCP
+    other_text: Lancez cette commande comme serveur stdio.
+    hosted: Partager une instance avec une équipe
+    hosted_text: Les six mêmes outils par HTTP, avec un jeton ou OAuth. Le serveur hébergé ne lit aucun disque et ne conserve rien.
+    hosted_link: Mode hébergé
+  limits:
+    title: Ce qu'il ne fait pas
+    list:
+      - [Il ne fait pas la revue seul., "Votre assistant lit le code et écrit la revue. Un meilleur modèle donne une meilleure revue."]
+      - [Il ne prouve pas que votre code est sûr., "Les contrôles sont des heuristiques. Ils manquent des choses, et certains constats sont sans gravité."]
+      - [Il ne corrige rien., "Il renvoie des constats. Votre assistant peut les corriger si vous le demandez."]
+      - [Il ne lit pas tous les langages aussi finement., "Quatorze langages sont reconnus. Les contrôles de typage couvrent TypeScript, Python et Java."]
+  docs:
+    title: Documentation
+  footer: Logiciel libre sous licence Apache 2.0
+---
 
-Aetheris est un serveur MCP qui donne à votre assistant de code IA des règles de revue et des contrôles sans IA. Claude Code, Cursor ou tout autre client MCP l'appelle pour relire un changement, une pull request ou un dépôt entier. C'est votre assistant qui raisonne : Aetheris n'a besoin d'aucune clé d'API et ne coûte rien à faire tourner.
-
-## Ce qu'il apporte
-
-- Des règles de revue : 153 règles réparties entre 10 agents (sécurité, architecture, qualité du code, métriques, dépendances, synthèse QA, typage, performance, contrats d'API, données personnelles). Chaque règle dit quoi chercher et quelle est la gravité d'un écart. Voir la [référence des règles](rules/index.md) (en anglais).
-- Des contrôles déterministes : recherche de secrets, vulnérabilités connues de vos dépendances d'après la base [OSV](https://osv.dev), dépôts git cachés, métriques du code, imports circulaires et motifs de code. Les mêmes fichiers donnent toujours le même résultat. Voir [Agents](agents.md).
-- Des playbooks : des méthodes de revue adaptées des [Trail of Bits Skills](https://github.com/trailofbits/skills), comme la revue différentielle d'un diff. Voir [Playbooks](playbooks.md).
-
-Aetheris n'appelle jamais de modèle de langage. Votre assistant choisit les outils à appeler, lit votre code et écrit la revue.
-
-## Par où commencer
-
-1. [Installez](installation.md) le serveur dans votre client.
-2. Demandez à votre assistant : « relis mes changements avec Aetheris ».
-3. Lisez [le déroulé d'une revue](review-flow.md) pour voir quels outils il appelle, et dans quel ordre.
-
-## Pages
+Tout ce que fait Aetheris est écrit ici, en anglais et en français. Le texte des règles reste en anglais, tel que votre assistant le reçoit. Les 153 règles viennent des fichiers que lit le serveur.
 
 | Page | Contenu |
 | --- | --- |
-| [Installation](installation.md) | `aetheris install`, configuration à la main, lancement depuis un clone |
-| [Mode hébergé](hosted.md) | `aetheris serve --http` pour une instance partagée : configuration, authentification, limites |
-| [Déroulé d'une revue](review-flow.md) | Les six outils dans l'ordre, avec un exemple réel |
+| [Installation](installation.md) | Installation automatique ou à la main, dossier du projet, lancer `main` ou un clone, problèmes courants |
+| [Déroulé d'une revue](review-flow.md) | Les six outils dans l'ordre, sur un exemple réel |
 | [Outils](tools.md) | Arguments, valeurs par défaut, résultats et limites de chaque outil |
-| [Agents](agents.md) | Les 10 agents, leurs contrôles et leurs playbooks |
-| [Règles](rules/index.md) | Toutes les règles, générées à partir des fichiers YAML (en anglais) |
-| [Playbooks](playbooks.md) | Les 7 playbooks et leur attribution |
+| [Agents](agents.md) | Les 10 agents, leurs contrôles, les préréglages et les langages |
+| [Règles](rules/index.md) | Le texte complet de chaque règle (en anglais) |
+| [Playbooks](playbooks.md) | Les 7 méthodes de revue et leur origine |
+| [Mode hébergé](hosted.md) | Une instance partagée par HTTP : configuration, authentification, limites |
+| [Architecture](architecture.md) | La construction du paquet, avec un schéma interactif |
 | [Sécurité](security.md) | Ce que le serveur lit et envoie, et comment signaler une vulnérabilité |
-| [Contribuer](contributing.md) | Bogues, nouvelles règles, pull requests |
-| [Publier une version](releasing.md) | Qui peut publier, et les étapes |
-
-Aetheris est un logiciel libre sous [licence Apache 2.0](https://github.com/adryserage/aetheris/blob/main/LICENSE). Le code est sur [GitHub](https://github.com/adryserage/aetheris).
+| [Contribuer](contributing.md) | Bogues, faux positifs, nouvelles règles |
+| [Publier une version](releasing.md) | Comment une version est publiée |
