@@ -51,7 +51,7 @@ t:
     more: Ce que signale chaque contrôle
     list:
       - [secret_scan, security, "Clés de fournisseurs, jetons et clés privées, masqués dans le résultat"]
-      - [security_patterns, security, "Injection SQL, XSS, eval, cryptographie et aléa faibles"]
+      - [security_patterns, security, "Injection SQL et de commandes, XSS, eval, cryptographie et aléa faibles"]
       - [hidden_git_repository, security, "Un dépôt git déguisé en dossier ordinaire"]
       - [osv_lookup, dependency, "Vulnérabilités connues, celles des attaques en premier"]
       - [manifest_parse, dependency, "Manifestes illisibles"]
@@ -62,7 +62,7 @@ t:
       - [type_patterns, type_safety, "Any, conversions risquées, erreurs masquées"]
       - [performance_patterns, performance, "Requêtes en boucle, appels bloquants dans du code asynchrone"]
       - [orphan_endpoints, api_contract, "Routes sans appelant, appels sans route"]
-      - [api_patterns, api_contract, "Verbes dans les URL"]
+      - [api_patterns, api_contract, "Valeurs reçues et utilisées sans contrôle, verbes dans les URL"]
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part

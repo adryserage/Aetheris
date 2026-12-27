@@ -87,6 +87,7 @@ class CheckContext:
 RULE_IDS: dict[str, str | None] = {
     "secret_scan": "SEC-005",
     "sql_injection": "SEC-001",
+    "command_injection": "SEC-002",
     "xss": "SEC-003",
     "dynamic_eval": "SEC-004",
     "weak_crypto": "SEC-006",
@@ -111,6 +112,7 @@ RULE_IDS: dict[str, str | None] = {
     "type_ignore": "TYP-003",
     "null_safety": None,
     "verb_in_url": "API-005",
+    "unvalidated_input": "API-013",
     "orphan_endpoint": "API-002",
     "orphan_call": "API-002",
     "circular_imports": "ARC-001",

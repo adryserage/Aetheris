@@ -34,7 +34,7 @@ Aucun argument. Rend :
 - `agents` : pour chaque agent, `id`, `name`, `summary`, `rule_count`, `checks` (les noms) et `playbook_count`.
 - `presets` : pour chaque préréglage, une `description` et ses `agents`.
 
-Les préréglages sont `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety` et `api-review`.
+Les préréglages sont `full`, `core`, `security-audit`, `performance-review`, `quick-scan`, `compliance-gdpr`, `compliance-hipaa`, `compliance-pci`, `type-safety`, `api-review` et `ai-generated-code`.
 
 ## plan_review
 
