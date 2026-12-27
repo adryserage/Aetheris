@@ -47,12 +47,12 @@ Les préréglages sont `full`, `core`, `security-audit`, `performance-review`, `
 | `agents` | liste d'identifiants d'agent | aucun | Choisit les agents. Passe avant `preset` |
 | `root` | chaîne | la racine du projet | Dossier principal d'un worktree git du projet. Les `paths` relatifs en partent, comme les `files` rendus |
 
-Rend `root`, `scope`, `base` (null sauf si `scope` vaut `diff`), `files`, `file_count`, `truncated`, `max_files`, `languages` (nombre de fichiers par langage), `agents` et `next_steps`. Chaque entrée de `agents` a un `id`, une raison (`reason`) et les `playbooks` qui s'appliquent (chacun avec `id`, `task` et `reason`).
+Rend `root`, `scope`, `base` (null sauf si `scope` vaut `diff`), `files`, `file_count`, `lockfiles`, `truncated`, `max_files`, `languages` (nombre de fichiers par langage), `agents` et `next_steps`. Chaque entrée de `agents` a un `id`, une raison (`reason`) et les `playbooks` qui s'appliquent (chacun avec `id`, `task` et `reason`).
 
-Les fichiers de code viennent d'abord, puis les manifestes de dépendances, puis les autres. Sans `agents` ni `preset`, les agents sont choisis d'après les fichiers :
+Les fichiers de code viennent d'abord, puis les manifestes de dépendances, puis les autres. Les fichiers de verrouillage sont donnés à part, dans `lockfiles` : seuls les contrôles de `dependency` les lisent, ajoutez-les donc aux `paths` de `run_checks` pour cet agent et pour aucun autre. Sans `agents` ni `preset`, les agents sont choisis d'après les fichiers :
 
 - Tout fichier de code (voir [Langages](agents.md#langages)) choisit `security`, `code_quality`, `metrics`, `architecture`, `data_privacy` et `performance`.
-- Un manifeste (`package.json`, `pubspec.yaml`, `requirements.txt` ou `pyproject.toml`) ajoute `dependency`.
+- Un manifeste (`package.json`, `pubspec.yaml`, `requirements.txt` ou `pyproject.toml`) ou un fichier de verrouillage ajoute `dependency`.
 - Des fichiers TypeScript, Python ou Java ajoutent `type_safety`.
 - Un chemin qui contient `api`, `route`, `controller`, `endpoint` ou `handler` ajoute `api_contract`. Un fichier de code qui déclare des routes HTTP ou répond selon la méthode l'ajoute aussi, comme un serveur Node qui teste `req.method`.
 - Sans aucune correspondance, seul `security` est lancé. `qa_synthesis` est toujours ajouté en dernier.
@@ -61,7 +61,7 @@ Limites et erreurs :
 
 - Avec la portée `diff`, les fichiers d'un sous-module, d'un dépôt situé dans le projet ou d'un dossier lié sont laissés de côté : git signale le dossier, pas ses fichiers.
 - 500 fichiers au plus (`max_files`). Au-delà, `truncated` vaut `true`.
-- Les fichiers de plus de 1 Mio, les fichiers binaires, les fichiers de verrouillage (seuls les contrôles de `dependency` les lisent), les fichiers minifiés et ceux qu'excluent `.gitignore` ou les exclusions par défaut (comme `node_modules`, `.git`, `dist`, `build`, `vendor`) sont ignorés.
+- Les fichiers de plus de 1 Mio, les fichiers binaires, les fichiers minifiés et ceux qu'excluent `.gitignore` ou les exclusions par défaut (comme `node_modules`, `.git`, `dist`, `build`, `vendor`) sont ignorés.
 - Un chemin hors de la racine du projet est refusé. Un `root` qui n'est pas le dossier principal d'un worktree git du projet, ou d'un dépôt rangé dans le projet, l'est aussi.
 - Dans un nom de fichier qui n'est pas en UTF-8 valide, les octets illisibles s'affichent « ? ».
 - Un `preset` inconnu, un `scope` `paths` sans `paths`, une révision que git refuse ou un dossier qui n'est pas un dépôt git rendent une erreur.

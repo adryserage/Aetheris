@@ -10,8 +10,15 @@ from aetheris.checks.dependency import (
     parse_pyproject,
     parse_requirements,
 )
-from aetheris.files import MAX_FILE_BYTES
-from aetheris.server import SentFile, check_sent_files, run_checks
+from aetheris.files import LOCKFILES, MAX_FILE_BYTES
+from aetheris.server import (
+    NamedFile,
+    SentFile,
+    check_sent_files,
+    plan_review,
+    plan_sent_files,
+    run_checks,
+)
 from tests.conftest import write
 
 
@@ -106,7 +113,7 @@ def test_a_package_is_looked_up_once_and_the_limit_is_told(repo, monkeypatch):
     assert result["errors"] == ["osv_lookup: 4 packages, only the first 3 were looked up"]
 
 
-LOCKFILES = {
+NPM_LOCKFILES = {
     "package-lock.json": json.dumps(
         {
             "lockfileVersion": 3,
@@ -171,7 +178,7 @@ PNPM_5 = (
 @pytest.mark.parametrize(
     "name, content",
     [
-        *LOCKFILES.items(),
+        *NPM_LOCKFILES.items(),
         ("yarn.lock", YARN_BERRY),
         *(("pnpm-lock.yaml", p) for p in (PNPM_5, PNPM_6)),
     ],
@@ -196,9 +203,21 @@ version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 """
 POETRY = '[[package]]\nname = "foo-bar"\nversion = "1.2.0"\ndescription = ""\n'
+SINGLE_QUOTES = (
+    "[[package]]\nname = 'foo-bar'\nversion = '1.2.0'\n\n[[package]]\nname = 'x\"\nversion = '2'\n"
+)
 
 
-@pytest.mark.parametrize("name, content", [("uv.lock", UV), ("poetry.lock", POETRY)])
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("uv.lock", UV),
+        ("poetry.lock", POETRY),
+        ("uv.lock", UV.replace('"', "'")),
+        ("poetry.lock", SINGLE_QUOTES),
+        ("pdm.lock", POETRY.replace('"1.2.0"', "'1.2.0'")),
+    ],
+)
 def test_python_lockfiles(repo, looked_up, name, content):
     write(repo, "pyproject.toml", 'dependencies = ["Foo_Bar==1.0.0"]')
     write(repo, "requirements.txt", "foo-bar==1.1.0\n")  # pip does not read the lockfile
@@ -220,6 +239,56 @@ def test_dart_lockfile(repo, looked_up):
     )
     run_checks("dependency")
     assert looked_up == [("http", "1.2.0")]
+
+
+def test_a_dart_lockfile_with_other_quotes_is_read(repo, looked_up):
+    write(repo, "pubspec.yaml", "dependencies:\n  a: ^1.0.0\n")
+    write(
+        repo,
+        "pubspec.lock",
+        "packages:\n  a:\n    source: hosted\n    version: 1.2.0\n"
+        "  b:\n    source: 'hosted'\n    version: '2.0.0' # kept\n"
+        '  c:\n    source: "hosted"\n    version: "3.0.0"\n'
+        "  d:\n    source: git\n    version: 4.0.0\n"
+        "  e:\n    source: hosted\n    version: \"5.0.0'\n",
+    )
+    run_checks("dependency")
+    assert looked_up == [("a", "1.2.0"), ("b", "2.0.0"), ("c", "3.0.0")]
+
+
+@pytest.mark.parametrize(
+    "source, version",
+    [
+        ("'hosted\"", '"1.2.0"'),
+        ("\"hosted'", '"1.2.0"'),
+        ("hosted'", '"1.2.0"'),
+        ("'hosted", '"1.2.0"'),
+        ("hosted", "'1.2.0'xyz"),
+        ("hosted", '"1.2.0"xyz'),
+        ("hosted", "1.2.0 xyz"),
+        ("hosted", "'1.2.0"),
+        ("hosted", "1.2.0'"),
+        ("hosted x", '"1.2.0"'),
+    ],
+)
+def test_a_dart_package_written_wrong_is_not_read(repo, looked_up, source, version):
+    write(repo, "pubspec.yaml", "dependencies:\n  a: ^1.0.0\n")
+    lock = "packages:\n  a:\n    source: %s\n    version: %s\n  b:\n    source: hosted # kept\n"
+    write(repo, "pubspec.lock", lock % (source, version) + '    version: "2.0.0" \t# kept\n')
+    run_checks("dependency")
+    assert sorted(looked_up) == [("a", "1.0.0"), ("b", "2.0.0")]
+
+
+def test_a_comment_does_not_end_the_packages_of_pnpm(repo, looked_up):
+    write(repo, "package.json", "{}")
+    write(
+        repo,
+        "pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\n# note\npackages:\n# note\n  a@1.0.0: {}\n#  c@3.0.0: {}\n\n"
+        "  b@2.0.0: {}\nsnapshots:\n  d@4.0.0: {}\n",
+    )
+    run_checks("dependency")
+    assert looked_up == [("a", "1.0.0"), ("b", "2.0.0")]
 
 
 def test_a_workspace_uses_the_closest_lockfile_even_when_only_it_is_reviewed(repo, looked_up):
@@ -298,6 +367,25 @@ def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, look
         ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
         ("pdm.lock", POETRY + 'path = "./foo"\n'),
         ("uv.lock", UV.replace("registry", "git")),
+        *(
+            (name, content.replace('"', "'"))
+            for name, content in [
+                (
+                    "poetry.lock",
+                    POETRY + '\n[package.source]\ntype = "directory"\nurl = "../foo"\n',
+                ),
+                ("poetry.lock", POETRY + '\n[package.source]\ntype = "git"\nurl = "https://x/y"\n'),
+                ("pdm.lock", POETRY + 'path = "./foo"\n'),
+                ("pdm.lock", POETRY + 'git = "https://x/y"\n'),
+                ("uv.lock", UV.replace("registry", "git")),
+                ("uv.lock", UV.replace("registry", "path")),
+            ]
+        ),
+        ("poetry.lock", POETRY.replace('"', "'") + '\n[package.source]\ntype = "git"\n'),
+        ("pdm.lock", POETRY + "path = './foo'\n"),
+        ("pdm.lock", POETRY + "path='../foo'\n"),
+        ("uv.lock", UV.replace("source = { registry", "source={git")),
+        ("poetry.lock", POETRY + "\n[package.source]\ntype='git'\n"),
         (
             "yarn.lock",
             '"a@file:../a":\n  version "1.0.0"\n\n"b@git+ssh://x/b":\n  version "1.0.0"\n',
@@ -313,10 +401,59 @@ def test_a_package_that_is_not_from_a_registry_is_not_looked_up(looked_up, name,
     assert looked_up == []
 
 
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_a_registry_written_with_either_quote_is_looked_up(looked_up, quote):
+    lock = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
+    files = [SentFile(path="poetry.lock", content=lock.replace('"', quote))]
+    check_sent_files("dependency", files)
+    assert looked_up == [("foo-bar", "1.2.0")]
+
+
 def test_a_private_index_is_a_registry(looked_up):
     content = POETRY + '\n[package.source]\ntype = "legacy"\nurl = "https://x/simple"\n'
     check_sent_files("dependency", [SentFile(path="poetry.lock", content=content)])
     assert looked_up == [("foo-bar", "1.2.0")]
+
+
+@pytest.mark.parametrize("answered", [0, 1, 150])
+def test_the_queries_osv_leaves_without_an_answer_are_told(repo, monkeypatch, answered):
+    write(repo, "requirements.txt", "".join(f"p{i}==1.0\n" for i in range(1200)))
+    asked = []
+
+    def fake_osv(payload):
+        asked.append(len(payload["queries"]))
+        results = [{"vulns": [{"id": "GHSA-xxxx"}]} for _ in payload["queries"]]
+        return {"results": results[:answered] if len(asked) == 1 else results}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    result = run_checks("dependency")
+    assert asked == [dependency.BATCH_SIZE]
+    found = [f["message"].split("@")[0] for f in result["findings"]]
+    assert found == [f"osv_lookup: p{i}" for i in range(answered)]
+    assert result["errors"] == [
+        f"osv_lookup: OSV answered {answered} of {dependency.BATCH_SIZE} queries; "
+        f"{1200 - answered} of 1200 packages not checked"
+    ]
+
+
+def test_an_answer_with_more_results_than_queries_is_refused(repo, monkeypatch):
+    write(repo, "requirements.txt", "".join(f"p{i}==1.0\n" for i in range(250)))
+    asked = []
+
+    def fake_osv(payload):
+        asked.append([q["package"]["name"] for q in payload["queries"]])
+        extra = len(asked) == 2
+        return {"results": [{"vulns": [{"id": "X"}]}] * (len(payload["queries"]) + extra)}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 100)
+    result = run_checks("dependency")
+    assert asked == [[f"p{i}" for i in range(100)], [f"p{i}" for i in range(100, 200)]]
+    found = [f["message"].split("@")[0] for f in result["findings"]]
+    assert found == [f"osv_lookup: p{i}" for i in range(100)]
+    assert result["errors"] == [
+        "osv_lookup: OSV answered 101 of 100 queries; 150 of 250 packages not checked"
+    ]
 
 
 def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
@@ -332,3 +469,83 @@ def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
     monkeypatch.setattr(dependency, "query_osv", fake_osv)
     assert "b@1.0 has known" in run_checks("dependency")["findings"][0]["message"]
     assert asked == [[("a", None), ("b", None)], [("b", "next")]]
+
+
+def test_an_answer_that_never_ends_stops(repo, monkeypatch):
+    write(repo, "requirements.txt", "a==1.0\nb==1.0\n")
+    monkeypatch.setattr(dependency, "MAX_PAGES", 3)
+    asked = []
+
+    def fake_osv(payload):
+        asked.append(len(payload["queries"]))
+        answers = {"a": {"vulns": [{"id": "GHSA-xxxx"}], "next_page_token": "same"}, "b": {}}
+        return {"results": [answers[q["package"]["name"]] for q in payload["queries"]]}
+
+    monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    result = run_checks("dependency")
+    assert asked == [2, 1, 1]
+    assert "a@1.0 has known" in result["findings"][0]["message"]
+    assert result["errors"] == [
+        "osv_lookup: the answer for 1 of 2 packages has over 3 pages, the rest was not read"
+    ]
+
+
+def test_every_lockfile_of_the_folder_is_read(repo, looked_up):
+    write(repo, "package.json", '{"dependencies": {"a": "^4.6.5", "b": "^1.0.0"}}')
+    write(
+        repo,
+        "package-lock.json",
+        json.dumps({"packages": {f"node_modules/{n}": {"version": "4.6.7"} for n in "ab"}}),
+    )
+    write(repo, "yarn.lock", 'a@^4.6.5:\n  version "4.7.0"\n')
+    run_checks("dependency", ["package.json"])
+    # Yarn's lockfile does not hold b: which version is installed is not known.
+    assert sorted(looked_up) == [("a", "4.6.7"), ("a", "4.7.0"), ("b", "1.0.0"), ("b", "4.6.7")]
+
+
+def test_the_lockfiles_left_out_of_the_other_checks_are_the_ones_read():
+    assert LOCKFILES == set(dependency._LOCK_PARSERS)
+
+
+@pytest.mark.parametrize("name", sorted(LOCKFILES))
+def test_a_lockfile_reviewed_alone_is_looked_up(git_repo, looked_up, name):
+    contents = {
+        **NPM_LOCKFILES,
+        "pubspec.lock": 'packages:\n  a:\n    source: hosted\n    version: "4.6.7"\n',
+        **dict.fromkeys(
+            ("uv.lock", "poetry.lock", "pdm.lock"), '[[package]]\nname = "a"\nversion = "4.6.7"\n'
+        ),
+    }
+    write(git_repo, f"app/{name}", contents[name])
+    plan = plan_review()
+    assert (plan["files"], plan["lockfiles"]) == ([], [f"app/{name}"])
+    assert [a["id"] for a in plan["agents"]] == ["dependency", "qa_synthesis"]
+    assert run_checks("dependency", plan["lockfiles"])["errors"] == []
+    assert ("a", "4.6.7") in looked_up
+
+
+def test_a_lockfile_stays_out_of_the_files_of_the_other_agents(repo):
+    secret = "AKIA" + "ABCDEFGHIJKLMNOP"
+    for name in LOCKFILES:
+        write(repo, name, f'key = "{secret}"\n')
+    write(repo, "a.py", "x = 1\n")
+    plan = plan_review("repo")
+    assert (plan["files"], plan["lockfiles"]) == (["a.py"], sorted(LOCKFILES))
+    assert "dependency" in [a["id"] for a in plan["agents"]]
+    assert run_checks("security")["findings"] == []
+    assert run_checks("security", ["package-lock.json"])["findings"] == []
+
+
+def test_a_lockfile_over_the_limit_is_told(repo, monkeypatch):
+    monkeypatch.setattr("aetheris.checks.base.MAX_LOCKFILE_BYTES", 10)
+    write(repo, "uv.lock", UV)
+    found = run_checks("dependency", ["uv.lock"])["findings"]
+    assert [f["message"] for f in found] == [
+        "manifest_parse: cannot parse uv.lock: binary, unreadable or too large"
+    ]
+
+
+def test_the_files_you_name_are_split_the_same_way():
+    plan = plan_sent_files([NamedFile(path="web/package-lock.json"), NamedFile(path="web/a.ts")])
+    assert (plan["files"], plan["lockfiles"]) == (["web/a.ts"], ["web/package-lock.json"])
+    assert "dependency" in [a["id"] for a in plan["agents"]]

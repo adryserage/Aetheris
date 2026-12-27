@@ -31,11 +31,11 @@ _OPEN_SINGLE = r"'(?:[^'\\\n]|\\.)*+"
 _C = (rf"{_COMMENT}|{_DOUBLE}|{_CHAR}", rf"{_OPEN_COMMENT}|{_OPEN_DOUBLE}")
 _JAVA = (rf"{_COMMENT}|{_LONG}|{_DOUBLE}|{_CHAR}", rf'{_OPEN_COMMENT}|""".*|{_OPEN_DOUBLE}')
 _JAVASCRIPT = (
-    "\"'`/",
+    "\"'`/(){}",  # what a `)` or a `}` closes tells whether the `/` after it divides
     # The text of a page is no literal: <p>Don't open https://a.b</p>
     rf"(?<!:){_COMMENT}|{_DOUBLE}|(?<![a-zA-Z0-9]){_SINGLE}",
     rf"{_OPEN_COMMENT}|{_OPEN_DOUBLE}|(?<![a-zA-Z0-9]){_OPEN_SINGLE}",
-    "[`{}/]",
+    "[`{}()/]",
 )
 
 # For each language: the characters a literal starts with, the literals, those that never close
@@ -117,17 +117,65 @@ _WORD_BEFORE_REGEX = re.compile(
 )
 
 
-def _regex_at(content: str, slash: int, comments: dict[int, int]) -> re.Match[str] | None:
-    return _REGEX.match(content, slash) if _starts_regex(content, slash, comments) else None
+_WORD = re.compile(r"(?<![\w$.])[\w$]++$")
+_ASYNC = re.compile(r"(?<![\w$.])async$")
+_WORD_BEFORE_VALUE = re.compile(
+    r"(?<![\w$.])(?:return|typeof|instanceof|case|in|of|delete|void|throw|new|await|yield)$"
+)
+_CONDITION = re.compile(r"(?<![\w$.])(?:if|while|with|for(?:\s+await)?)$")
+# Not after a `{`: the one of `${{a}}` opens a value.
+_BEFORE_BLOCK = re.compile(r"(?:^|[);}]|=>|(?<![\w$.])(?:else|do|try|finally))$")
 
 
-def _starts_regex(content: str, slash: int, comments: dict[int, int]) -> bool:
-    """Whether a `/` starts a regular expression: a division follows a value, `</a>` a `<`."""
-    end = slash
+def _code_end(content: str, position: int, comments: dict[int, int]) -> int:
+    """Where the code before a position ends, without the blanks and the comments."""
+    end = position
     while end and (end in comments or content[end - 1].isspace()):
         end = comments.get(end, end - 1)
+    return end
+
+
+def _function_start(content: str, end: int, comments: dict[int, int]) -> int | None:
+    """Where the function starts whose parameters open after the code that ends there."""
+    for _ in range(3):  # its name, a `*`, `function`
+        word = _WORD.search(content, max(0, end - 80), end)
+        if word and word.group() == "function":
+            before = _code_end(content, word.start(), comments)
+            is_async = _ASYNC.search(content, max(0, before - 5), before)
+            return (is_async or word).start()
+        if not word and content[end - 1 : end] != "*":
+            return None
+        end = _code_end(content, word.start() if word else end - 1, comments)
+    return None
+
+
+_LINE_BREAK = re.compile(r"[\n\r\u2028\u2029]")
+
+
+def _is_value(content: str, end: int, start: int) -> bool:
+    """Whether a function that starts there, after the code that ends at end, is a value.
+
+    Not when it is a statement, nor after a `return` or a `yield` that a line break ends, be it
+    in a comment.
+    """
     if not end:
+        return False
+    if content[end - 1] in "(,=:[&|?*%~^!+-<>":
         return True
+    word = _WORD_BEFORE_VALUE.search(content, max(0, end - 12), end)
+    if word and word.group() in ("return", "yield"):
+        return not _LINE_BREAK.search(content, end, start)
+    return bool(word)
+
+
+def _starts_regex(content: str, end: int, known: dict[int, bool]) -> bool:
+    """Whether a `/` after the code that ends there starts a regular expression.
+
+    A division follows a value, `</a>` a `<`. known: the ends of a regular expression, after
+    which a `/` divides, and of a condition or a block, after which it does not.
+    """
+    if not end or end in known:
+        return known.get(end, True)
     last, before = content[end - 1], content[end - 2 : end - 1]
     if last == "!":  # `a! / b` divides, in TypeScript
         return not (before.isalnum() or before in ("_", "$", ")", "]"))
@@ -135,7 +183,7 @@ def _starts_regex(content: str, slash: int, comments: dict[int, int]) -> bool:
         return before == "="
     if last in "+-":  # `a++ / b` divides
         return before != last
-    return last in "(,=:[&|?{;*%~^" or bool(
+    return last in "(,=:[&|?{;*%~^/" or bool(
         _WORD_BEFORE_REGEX.search(content[max(0, end - 12) : end])
     )
 
@@ -149,6 +197,12 @@ def literals(content: str, language: str | None) -> list[Literal]:
     comments: dict[int, int] = {}  # end -> start
     # For each `${` being read: the text it interrupts, where that opened, the braces open in it.
     holes: list[tuple[re.Pattern[str], int, int]] = []
+    # For JavaScript: whether each open `(` is the one of a condition, or of the parameters of a
+    # function that is a value, and whether each open `{` is a block.
+    conditions: list[bool | None] = []
+    values: set[int] = set()  # where the parameters of such a function end: its body is no block
+    blocks: list[bool] = []
+    known: dict[int, bool] = {}  # see _starts_regex
     position = 0
     while candidate := (starts_in_hole if holes else starts).search(content, position):
         start = candidate.start()
@@ -165,19 +219,46 @@ def literals(content: str, language: str | None) -> list[Literal]:
         if token["open"]:
             continue
         sign = token.group()
+        if sign in "/({":
+            before = _code_end(content, start, comments)
         if sign == "/":
-            regex = _regex_at(content, start, comments)
+            regex = _REGEX.match(content, start) if _starts_regex(content, before, known) else None
             if regex:
                 position = regex.end()
+                known[position] = False
             if regex and regex[1]:
                 found.append(Literal(start, position, start))
             continue
+        if sign == "(":
+            function = _function_start(content, before, comments)
+            if function is not None and _is_value(
+                content, _code_end(content, function, comments), function
+            ):
+                conditions.append(None)
+            else:
+                conditions.append(bool(_CONDITION.search(content, max(0, before - 12), before)))
+            continue
+        if sign == ")":
+            kind = conditions.pop() if conditions else False
+            if kind:
+                known[position] = True
+            elif kind is None:
+                values.add(position)
+            continue
         if sign in "{}":
-            text, opening, depth = holes[-1]
-            if sign == "{" or depth:
-                holes[-1] = (text, opening, depth + (1 if sign == "{" else -1))
+            if sign == "{" or not holes or holes[-1][2]:
+                if sign == "{":
+                    block = before not in values and _BEFORE_BLOCK.search(
+                        content, max(0, before - 8), before
+                    )
+                    blocks.append(bool(block))
+                elif blocks and blocks.pop():
+                    known[position] = True
+                if holes:
+                    text, opening, depth = holes[-1]
+                    holes[-1] = (text, opening, depth + (1 if sign == "{" else -1))
                 continue
-            holes.pop()
+            text, opening, _ = holes.pop()
         else:
             text, opening = _TEXTS[sign], start
             if sign == '"""' and language == "kotlin":

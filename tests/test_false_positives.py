@@ -170,7 +170,25 @@ def sql_lines(repo, code: str) -> list[int]:
 
 
 @pytest.mark.parametrize(
-    "tag", ["sql", "Prisma.sql", "tx.sql", "sql<Row[]>", "sql<{\n  a: number;\n}>", "SQL"]
+    "tag",
+    [
+        "sql",
+        "Prisma.sql",
+        "tx.sql",
+        "sql<Row[]>",
+        "sql<{\n  a: number;\n}>",
+        "SQL",
+        "sql ",
+        "sql\t",
+        "sql<Row >\t ",
+        "sql  <Row>",
+        "sql \t< Map<string, () => void> > \t",
+        "sql<'&&' | \"||\" | `a || b` | A & B>",
+        "sql<'it\\'s &&'>",
+        "sql<'it\\'s ||'>",
+        'sql<"a \\" || b" | `a \\` && b`>',
+        "sql<'a\\\\' | '&&'>",
+    ],
 )
 def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
     assert sql_lines(repo, f"const q = {tag}`SELECT * FROM t WHERE id = ${{x}}`;\n") == []
@@ -197,6 +215,16 @@ def test_a_template_tagged_sql_is_not_an_injection(repo, tag):
         "db.run(Prisma.sql`SELECT * FROM t ORDER BY ${ Prisma.raw(sort) } LIMIT ${n}`)",
         "const f = (w: SQL<unknown>, id: string) => `SELECT * FROM t WHERE id = ${id}`;",
         "sql<Row>(text); f<Row>`SELECT * FROM t WHERE id = ${id}`;",
+        "mysql \t<Row> \t`SELECT * FROM t WHERE id = ${id}`;",
+        "if (a > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "sql <Row> >\t`SELECT * FROM t WHERE id = ${id}`;",
+        "f(sql) \t<string>`SELECT * FROM t WHERE id = ${id}`;",
+        "if (sql < b && c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < b || c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql<b&&c>`SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < b('&&') || c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < 'a\\\\' && b || c > `SELECT * FROM t WHERE id = ${id}`) f();",
+        "if (sql < 'it\\'s' && c > `SELECT * FROM t WHERE id = ${id}`) f();",
         "sql`SELECT a FROM t`; const q = 'SELECT * FROM t WHERE id = ' + x;",
     ],
 )

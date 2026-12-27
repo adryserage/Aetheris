@@ -42,6 +42,19 @@ LANGUAGES: dict[str, str] = {
 }
 
 MANIFESTS = ("package.json", "pubspec.yaml", "requirements.txt", "pyproject.toml")
+LOCKFILES = frozenset(
+    {
+        "npm-shrinkwrap.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "pubspec.lock",
+        "uv.lock",
+        "poetry.lock",
+        "pdm.lock",
+    }
+)
 
 EXCLUDED_DIRS = frozenset(
     {
@@ -73,7 +86,7 @@ EXCLUDED_DIRS = frozenset(
 )
 
 EXCLUDED_FILE_SUFFIXES = (".min.js", ".min.css", ".map", ".lock", ".egg", ".whl")
-EXCLUDED_FILE_NAMES = frozenset({"package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".DS_Store"})
+EXCLUDED_FILE_NAMES = frozenset({".DS_Store"})
 
 BINARY_SUFFIXES = frozenset(
     {
@@ -304,6 +317,10 @@ def is_manifest(rel: str) -> bool:
     return Path(rel).name in MANIFESTS
 
 
+def is_lockfile(rel: str) -> bool:
+    return Path(rel).name in LOCKFILES
+
+
 def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     """File content, or None when it is missing, too large or binary."""
     try:
@@ -318,8 +335,10 @@ def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
-def _is_candidate(path: str) -> bool:
+def _is_candidate(path: str, lockfiles: bool) -> bool:
     name = os.path.basename(path)
+    if name in LOCKFILES:  # whatever its size: the check says when it is too large
+        return lockfiles and os.path.isfile(path)
     if name in EXCLUDED_FILE_NAMES or name.endswith(EXCLUDED_FILE_SUFFIXES):
         return False
     if os.path.splitext(name)[1].lower() in BINARY_SUFFIXES:
@@ -374,7 +393,7 @@ def _ignored(rel: str, specs: _Specs) -> bool:
     return False
 
 
-def _walk(root: Path, start: str, limit: int, out: dict[str, None]) -> bool:
+def _walk(root: Path, start: str, limit: int, out: dict[str, None], lockfiles: bool) -> bool:
     """Collect candidate files under start into out. Return True when the limit cut the walk.
 
     start and the paths below are relative to root, with "/", and a folder ends with "/".
@@ -416,7 +435,7 @@ def _walk(root: Path, start: str, limit: int, out: dict[str, None]) -> bool:
                 real = os.path.realpath(real)
                 if not Path(real).is_relative_to(root):
                     continue
-            if not _is_candidate(real):
+            if not _is_candidate(real, lockfiles):
                 continue
             if len(out) >= limit:
                 return True
@@ -426,17 +445,23 @@ def _walk(root: Path, start: str, limit: int, out: dict[str, None]) -> bool:
 
 
 def select_files(
-    root: Path, paths: list[str] | None = None, limit: int = MAX_FILES
+    root: Path,
+    paths: list[str] | None = None,
+    limit: int = MAX_FILES,
+    lockfiles: bool = False,
 ) -> FileSelection:
-    """Files to inspect. paths=None means the whole repo. Raises PathOutsideRootError."""
+    """Files to inspect. paths=None means the whole repo. Raises PathOutsideRootError.
+
+    lockfiles: keep them too. Only the dependency checks read them.
+    """
     out: dict[str, None] = {}  # an ordered set: the paths can overlap
     truncated = False
     for raw in ["."] if paths is None else paths:
         resolved = resolve_in_root(root, raw)
         if os.path.isdir(resolved):
             start = "" if resolved == root else to_rel(root, resolved) + "/"
-            truncated = _walk(root, start, limit, out)
-        elif _is_candidate(str(resolved)) and (rel := to_rel(root, resolved)) not in out:
+            truncated = _walk(root, start, limit, out, lockfiles)
+        elif _is_candidate(str(resolved), lockfiles) and (rel := to_rel(root, resolved)) not in out:
             truncated = len(out) >= limit
             if not truncated:
                 out[rel] = None

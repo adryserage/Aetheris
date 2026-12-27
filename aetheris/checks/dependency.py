@@ -3,7 +3,7 @@
 import functools
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,7 @@ from aetheris.domain import Finding
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 15
 BATCH_SIZE = 1000  # the most OSV takes in one request
+MAX_PAGES = 20  # of the answer for one package
 MAX_PACKAGES = 10_000
 
 _EXACT = re.compile(r"^[0-9][\w.+\-]*$")
@@ -105,13 +106,20 @@ _YARN_CLASSIC = re.compile(
 )
 _YARN_BERRY = re.compile(rf"^  resolution: \"({_NPM_NAME})@npm:([^\"\s:]+)", re.M)
 _BUN_PACKAGE = re.compile(rf"^ +\"[^\"\n]+\": \[\"({_NPM_NAME})@(\d[^\"\n]*)\"", re.M)
+_YAML_END = r"[ \t]*(?:#.*)?$"  # after a value: blanks and a comment
+# Pub writes `version: "1.2.3"`. The same without quotes, or between single ones, is the same YAML.
 _PUB_PACKAGE = re.compile(
-    r"^  (\w+):\n(?:    (?!source:).*\n)*+    source: hosted\n    version: \"([^\"\n]+)\"", re.M
+    r"^  (\w+):\n(?:    (?!source:).*\n)*+"
+    rf"    source: (?:\"hosted\"|'hosted'|hosted){_YAML_END}\n    version: "
+    rf"(?:\"(?=[^\"'\s]+\"{_YAML_END})|'(?=[^\"'\s]+'{_YAML_END})|(?=[^\"'\s#]+{_YAML_END}))"
+    r"([^\"'\s#]+)",
+    re.M,
 )
-_TOML_PACKAGE = re.compile(r"name = \"([^\"\n]+)\"\nversion = \"([^\"\n]+)\"\n")
+_TOML_STRING = r"(?:\"([^\"'\n]+)\"|'([^\"'\n]+)')"  # a name or a version: nothing to escape
+_TOML_PACKAGE = re.compile(rf"name = {_TOML_STRING}\nversion = {_TOML_STRING}\n")
 # The project itself, a folder or a git repository, as uv, PDM and Poetry write it.
-_TOML_LOCAL = re.compile(r"^(?:source = \{ (?!registry\b)|(?:path|git) = \")", re.M)
-_POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype = \"(?!legacy\b)", re.M)
+_TOML_LOCAL = re.compile(r"^(?:source *= *\{ *(?! |registry\b)|(?:path|git) *= *[\"'])", re.M)
+_POETRY_LOCAL = re.compile(r"^\[package\.source\]\ntype *= *[\"'](?!legacy\b)", re.M)
 
 
 def parse_python_lock(text: str) -> list[Package]:
@@ -120,7 +128,7 @@ def parse_python_lock(text: str) -> list[Package]:
         match = _TOML_PACKAGE.match(block)
         own_keys = block.partition("\n[")[0]
         if match and not _TOML_LOCAL.search(own_keys) and not _POETRY_LOCAL.search(block):
-            out.append(("PyPI", match[1], match[2]))
+            out.append(("PyPI", match[1] or match[2], match[3] or match[4]))
     return out
 
 
@@ -129,7 +137,7 @@ def parse_pnpm_lock(text: str) -> list[Package]:
     out: list[Package] = []
     inside = False
     for line in text.split("\n"):
-        if line[:1] not in ("", " "):
+        if line[:1] not in ("", " ", "#"):  # a comment ends no section
             inside = line.startswith("packages:")
         elif inside and (match := _PNPM_PACKAGE.match(line)):
             out.append(("npm", match[1], match[2]))
@@ -175,18 +183,18 @@ _LOCKS_OF = {
 _MAX_PARENTS = 64  # a path sent in hosted mode can have a million folders
 
 
-def _lockfile_of(ctx: CheckContext, manifest: str) -> str | None:
-    """The closest one, in the manifest's folder or above: a workspace shares the root's."""
+def _lockfiles_of(ctx: CheckContext, manifest: str) -> list[str]:
+    """Those of the closest folder, from the manifest's up: a workspace shares the root's."""
     folder, _, base = manifest.rpartition("/")
     names = _LOCKS_OF.get(base, ())
     for _ in range(_MAX_PARENTS):
-        for name in names:
-            if ctx.has_file(lock := f"{folder}/{name}" if folder else name):
-                return lock
+        paths = (f"{folder}/{name}" if folder else name for name in names)
+        if found := [lock for lock in paths if ctx.has_file(lock)]:
+            return found
         if not (folder and names):
             break
         folder = folder.rpartition("/")[0]
-    return None
+    return []
 
 
 _Versions = dict[str, set[str]]  # of each package a lockfile holds
@@ -199,16 +207,18 @@ def _key(package: Package) -> str:
 
 
 def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
-    """(path, its packages, or why it cannot be parsed) of each manifest and its lockfile.
+    """(path, its packages, or why it cannot be parsed) of each manifest and its lockfiles.
 
-    A range the lockfile resolves is left out: the version installed is known. An exact version is
+    A range every lockfile resolves is left out: the version installed is known. An exact version is
     not, when it differs: the lockfile is then out of date, or not the one of this manifest.
     """
     locked: dict[str, _Versions] = {}
     for rel in ctx.files:
         name = Path(rel).name
-        lock = rel if name in _LOCK_PARSERS else _lockfile_of(ctx, rel)
-        if lock and lock not in locked:
+        locks = [rel] if name in _LOCK_PARSERS else _lockfiles_of(ctx, rel)
+        for lock in locks:
+            if lock in locked:
+                continue
             found = _parse_lockfile(ctx, lock)
             locked[lock] = defaultdict(set)
             for package in [] if isinstance(found, Exception) else found:
@@ -218,9 +228,13 @@ def _manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Excepti
         content = ctx.read(rel) if parser else None
         if parser and content is not None:
             declared = _parse(parser, content)
-            if lock and not isinstance(declared, Exception):
+            if locks and not isinstance(declared, Exception):
                 exact = set(parser(content, operators=_EXACT_ONLY))
-                declared = [p for p in declared if not _resolved(p, p in exact, locked[lock])]
+                declared = [
+                    p
+                    for p in declared
+                    if not all(_resolved(p, p in exact, locked[lock]) for lock in locks)
+                ]
             yield rel, declared
 
 
@@ -269,7 +283,13 @@ def query_osv(payload: dict[str, Any]) -> dict[str, Any]:
 def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list[str]]:
     """The ids OSV has for each package. What could not be asked goes to the errors."""
     found: dict[Package, list[str]] = defaultdict(list)
+    pages: Counter[Package] = Counter()
     pending = [(package, "") for package in packages]
+
+    def not_checked(reason: str) -> None:
+        left = len({package for package, _ in pending})
+        ctx.errors.append(f"osv_lookup: {reason}; {left} of {len(packages)} packages not checked")
+
     while pending:
         batch = pending[:BATCH_SIZE]
         queries = [
@@ -280,17 +300,27 @@ def _known_ids(ctx: CheckContext, packages: list[Package]) -> dict[Package, list
         try:
             results = query_osv({"queries": queries}).get("results", [])
         except (requests.RequestException, ValueError) as exc:
-            ctx.errors.append(
-                f"osv_lookup: OSV unreachable ({type(exc).__name__}); "
-                f"{len(pending)} of {len(packages)} packages not checked"
-            )
+            not_checked(f"OSV unreachable ({type(exc).__name__})")
             break
-        del pending[:BATCH_SIZE]
+        if len(results) > len(batch):  # which result answers which query is not known
+            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
+            break
+        del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
             result = result or {}
             found[package] += [v.get("id", "?") for v in result.get("vulns", [])]
             if token := result.get("next_page_token"):  # OSV cuts an answer that is too long
-                pending.append((package, token))
+                pages[package] += 1
+                if pages[package] < MAX_PAGES:
+                    pending.append((package, token))
+        if len(results) < len(batch):
+            not_checked(f"OSV answered {len(results)} of {len(batch)} queries")
+            break
+    if cut := sum(count >= MAX_PAGES for count in pages.values()):
+        ctx.errors.append(
+            f"osv_lookup: the answer for {cut} of {len(packages)} packages has over {MAX_PAGES} "
+            "pages, the rest was not read"
+        )
     return found
 
 
