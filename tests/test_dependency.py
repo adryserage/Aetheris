@@ -683,3 +683,22 @@ def test_another_package_manager_changes_no_package(git_repo, looked_up, folder)
     write(git_repo, folder + "package-lock.json", npm_lock(a="1.2.0", new="1.0.0"))
     assert run_checks("dependency", base="HEAD")["errors"] == []
     assert looked_up == [("new", "1.0.0")]
+
+
+@pytest.mark.parametrize("manifest", [True, False])
+def test_a_new_project_does_not_take_the_packages_of_the_lockfile_above(
+    git_repo, looked_up, manifest
+):
+    """web was not there at the base: the lockfile of the root never was its own."""
+    write(git_repo, "package.json", '{"dependencies": {"a": "^1.0.0"}}')
+    write(git_repo, "package-lock.json", npm_lock(a="1.0.0"))
+    commit(git_repo)
+    if manifest:
+        write(git_repo, "web/package.json", '{"dependencies": {"a": "^1.0.0"}}')
+    write(git_repo, "web/package-lock.json", npm_lock(a="1.0.0"))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert looked_up == [("a", "1.0.0")]
+    commit(git_repo)
+    looked_up.clear()
+    run_checks("dependency", base="HEAD")
+    assert looked_up == []

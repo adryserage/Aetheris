@@ -415,16 +415,18 @@ class Before:
     def _sources(self, rel: str) -> list[str]:
         """Where the packages of a file were: in it, and in the lockfiles of a manifest.
 
-        For a lockfile that is new, in the closest ones of that time: a project can change its
-        package manager without changing its packages.
+        For a lockfile that is new, in the closest ones its manifest had: a project can change its
+        package manager without changing its packages. A project that was not there had none.
         """
         if self.ctx is None:
             return []
         if self.ctx.has_file(rel):
             return [rel, *lockfiles_of(self.ctx, rel)]
         folder, slash, name = rel.rpartition("/")
-        manifest = next((m for m, locks in _LOCKS_OF.items() if name in locks), None)
-        return lockfiles_of(self.ctx, f"{folder}{slash}{manifest}") if manifest else []
+        for manifest, locks in _LOCKS_OF.items():
+            if name in locks and self.ctx.has_file(path := f"{folder}{slash}{manifest}"):
+                return lockfiles_of(self.ctx, path)
+        return []
 
     def held(self, rel: str) -> dict[str, list[Package]]:
         """The packages of a file, by the file that had them."""

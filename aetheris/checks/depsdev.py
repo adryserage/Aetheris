@@ -582,7 +582,8 @@ def _newly_installed(
         for_development = development_packages(before.ctx, path, held)
         served |= {version_of(p) for p in for_development}
         installed -= {version_of(p) for p in held if p not in for_development}
-    return [p for p in packages if version_of(p) in installed & served]
+    moved = installed & served
+    return [p for p in packages if version_of(p) in moved]
 
 
 def depsdev_lookup(ctx: CheckContext) -> list[Finding]:

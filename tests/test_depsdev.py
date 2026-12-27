@@ -1239,6 +1239,22 @@ def test_the_unchanged_packages_of_a_dart_lockfile_are_not_named(git_repo, deps)
     )
 
 
+def test_a_new_project_is_checked_even_when_the_root_locks_the_same_package(git_repo, deps):
+    deps.answers["a"] = {"licenses": ["GPL-3.0-only"]}
+    policy(git_repo, refused=["GPL-3.0"])
+    package_json(git_repo, a="^1.0.0")
+    write(git_repo, "package-lock.json", dev_lock(False))
+    commit(git_repo)
+    assert run_checks("dependency", base="HEAD")["findings"] == []
+    package_json(git_repo, "web/", a="^1.0.0")
+    write(git_repo, "web/package-lock.json", dev_lock(False))
+    result = run_checks("dependency", base="HEAD")
+    assert result["errors"] == []
+    [finding] = result["findings"]
+    assert finding["file"] == "web/package-lock.json"
+    assert finding["message"].startswith("refused_license: a@1.0.0 ")
+
+
 def dev_lock(is_dev):
     entry = {"version": "1.0.0"} | ({"dev": True} if is_dev else {})
     return json.dumps({"packages": {"node_modules/a": entry}})
