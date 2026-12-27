@@ -343,7 +343,7 @@ def _unzip(data: bytes) -> bytes:
 def _read_vulncheck(token: str) -> tuple[dict[str, Any], str]:
     try:
         answer = _download(VULNCHECK_URL, headers={"Authorization": f"Bearer {token}"})
-        url = _dicts(_dict(json.loads(answer)).get("data"))[0].get("url")
+        url = dicts(_dict(json.loads(answer)).get("data"))[0].get("url")
         if not isinstance(url, str) or not url.startswith("https://"):
             raise ValueError("no https address")
         listed = {
@@ -351,7 +351,7 @@ def _read_vulncheck(token: str) -> tuple[dict[str, Any], str]:
                 "dateAdded": str(entry.get("date_added"))[:10],
                 "ransomware": entry.get("knownRansomwareCampaignUse") == "Known",
             }
-            for entry in _dicts(json.loads(_unzip(_download(url))))
+            for entry in dicts(json.loads(_unzip(_download(url))))
             for cve in _ids(entry.get("cve"))
             if _CVE.fullmatch(cve)
         }
