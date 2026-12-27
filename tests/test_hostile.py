@@ -140,6 +140,16 @@ HOSTILE = {
     "one route": "app.post('/a', (req) => {"
     + "const a = req.body;db.find(a);" * (SIZE // 30)
     + "})",
+    "conditions in conditions": "app.post('/a', (req) => {"
+    + "if(" * (SIZE // 4)
+    + ")" * (SIZE // 4)
+    + "db.find(req.body)})",
+    "promisified commands": "const {exec} = require('child_process');"
+    + "".join(f"a{i}=promisify(exec);" for i in range(SIZE // 25)),
+    "one command name": "const {exec} = require('child_process');"
+    + ("const x = " + "b + " * 100 + "c;") * 20
+    + "exec(y);exec(x);" * (SIZE // 16),
+    "python code from a file": "c = read() + b\n" * (SIZE // 30) + "exec(c)\n" * (SIZE // 16),
     "python commands": "import os\n" + "os.system('a' + b)\n" * (SIZE // 19),
     "python route": "@app.post('/a')\ndef a():\n"
     + "    a = request.json; db.find(a)\n" * (SIZE // 33),

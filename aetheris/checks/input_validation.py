@@ -105,26 +105,35 @@ def _python(content: str) -> Iterator[int]:
         if any(_VALIDATED.search(word) for word in words):
             continue
         tests = [n.test for n in nodes if isinstance(n, (ast.If, ast.Assert, ast.IfExp))]
-        tainted: set[str] = set()
-        for node in sorted(nodes, key=lambda n: getattr(n, "lineno", 0)):
-            if isinstance(node, ast.Assign) and reads_request(node.value, tainted):
-                tainted |= {
+        steps = [n for n in nodes if isinstance(n, (ast.Assign, ast.Call))]
+        steps.sort(  # a call runs before the assignment of its result
+            key=lambda n: (n.end_lineno or 0, 1) if isinstance(n, ast.Assign) else (n.lineno, 0)
+        )
+        tainted: set[str] = set()  # at this point of the function
+        ever: set[str] = set()
+        places: list[int] = []
+        for node in steps:
+            if isinstance(node, ast.Assign):
+                stored = {
                     n.id
                     for target in node.targets
                     for n in ast.walk(target)
                     if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
                 }
-        if any(reads_request(test, tainted) for test in tests):  # it looks at its input
-            continue
-        for node in nodes:
-            if not isinstance(node, ast.Call):
+                if reads_request(node.value, tainted):
+                    tainted |= stored
+                    ever |= stored
+                else:
+                    tainted -= stored
                 continue
             called = dotted(node.func, names)
             is_database = isinstance(node.func, ast.Attribute) and node.func.attr in _DATABASE
             if is_database or called in _FILES or runs_shell(node, names):
                 values = [*node.args, *(k.value for k in node.keywords)]
                 if any(reads_request(value, tainted) for value in values):
-                    yield node.lineno
+                    places.append(node.lineno)
+        if not any(reads_request(test, ever) for test in tests):  # else it looks at its input
+            yield from places
 
 
 # --- JavaScript and TypeScript ---
@@ -145,6 +154,9 @@ _CONDITION = re.compile(r"\b(?:if|assert|while)\s*(\()")
 _CONVERSION = re.compile(
     r"(?:\b(?:Number|parseInt|parseFloat|BigInt|Boolean|String|ObjectId|basename|escape\w*)"
     r"\s*\(|[(,=:?&|\[]\s*\+|!)\s*$"
+)
+_CONVERTED_AGAIN = re.compile(  # id = Number(id)
+    r"(?<![\w$.])([\w$]+)\s*=\s*(?:Number|parseInt|parseFloat|BigInt|Boolean|String)\s*\("
 )
 _SINK = re.compile(
     r"(?:(?<!\))\.(?:find|findOne|findMany|findUnique|findFirst|findById|findByPk|findAll|"
@@ -183,15 +195,19 @@ def _javascript(content: str, language: str) -> Iterator[int]:
         handler = code[start:end]
         if _VALIDATED.search(handler) or not _VALUE.search(handler):
             continue
-        conditions = " ".join(
-            code[c.start(1) : script.ends.get(c.start(1), c.end())]
-            for c in _CONDITION.finditer(code, start, end)
-        )
+        tests: list[str] = []
+        tested = start
+        for condition in _CONDITION.finditer(code, start, end):
+            if condition.start() >= tested:  # else it is inside the last one
+                tested = script.ends.get(condition.start(1), condition.end())
+                tests.append(code[condition.start(1) : tested])
+        conditions = " ".join(tests)
         tainted: set[str] = set()
         for taken in _FROM_REQUEST.finditer(handler):
             for part in taken[1].strip("{}").split(","):
                 if name := re.search(r"([\w$]+)\s*$", part):
                     tainted.add(name[1])
+        tainted -= set(_CONVERTED_AGAIN.findall(handler))
         if _VALUE.search(conditions) or tainted & set(IDENTIFIER.findall(conditions)):
             continue  # it looks at its input
         sinks = [

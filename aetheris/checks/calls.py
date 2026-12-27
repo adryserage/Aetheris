@@ -44,6 +44,9 @@ def dotted(node: ast.AST, names: dict[str, str]) -> str:
     return ".".join([names.get(node.id, node.id), *reversed(parts)])
 
 
+LISTS = (ast.List, ast.Tuple, ast.ListComp)
+
+
 def scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, list[ast.AST]]]:
     """(the module or a function, its nodes without those of the functions inside)."""
     waiting: list[ast.AST] = [tree]
@@ -62,9 +65,14 @@ def scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, list[ast.AST]]]:
 
 
 def assigned(nodes: list[ast.AST]) -> dict[str, list[ast.expr]]:
-    """The values each name of a scope receives by a plain assignment."""
+    """The values each name of a scope receives by an assignment. What `+=` adds counts as an addition."""
     values: dict[str, list[ast.expr]] = {}
     for node in nodes:
+        if isinstance(node, ast.AugAssign):
+            if isinstance(node.target, ast.Name) and not isinstance(node.value, LISTS):
+                added = ast.BinOp(ast.Constant(""), node.op, node.value)
+                values.setdefault(node.target.id, []).append(added)
+            continue
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             target: ast.expr = node.targets[0]
         elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
@@ -93,6 +101,7 @@ _DECLARED = re.compile(
     r"\b(const|let|var)\s+([\w$]{1,80})(?:\s*:[^=;\n]{1,80})?\s*=(?![=>])([^;\n]{0,500})"
 )
 IDENTIFIER = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*(?!\s*:)")
+_TEST = re.compile(r"^[^?+`(\[{]*\?(?![.?])")  # `test ? "a" : "b"` is one of two constants
 _WORDS = frozenset(
     "await async new typeof void null undefined true false this function return if else in of "
     "instanceof String".split()
@@ -108,6 +117,7 @@ class Script:
     ends: dict[int, int] = field(default_factory=dict)  # opening bracket -> closing one
     values: dict[str, list[tuple[str, int, int]]] = field(default_factory=dict)
     breaks: list[int] = field(default_factory=list)  # where the lines end
+    built: dict[str, bool] = field(default_factory=dict)  # name -> whether its value is built
 
     @classmethod
     def read(cls, content: str, language: str) -> "Script | None":
@@ -171,11 +181,14 @@ class Script:
         if not code:
             return False
         if code == self.source[start:end].strip() and re.fullmatch(r"[\w$]+", code):
-            return follow and any(
-                self.is_built(a, b, follow=False)
-                for _, a, b in self.values.get(code, [])[:MAX_VALUES]
-            )
+            if follow and code not in self.built:
+                self.built[code] = any(
+                    self.is_built(a, b, follow=False)
+                    for _, a, b in self.values.get(code, [])[:MAX_VALUES]
+                )
+            return follow and self.built[code]
         if code.startswith(("[", "{", "(", "function", "async")) or "=>" in code:
             return False
+        code = _TEST.sub("", code)
         names = [n for n in IDENTIFIER.findall(code) if n not in _WORDS]
         return any(not self.is_constant(name) for name in names)

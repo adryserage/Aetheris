@@ -13,6 +13,7 @@ from aetheris.checks.base import (
     split_lines,
 )
 from aetheris.checks.calls import (
+    LISTS,
     Script,
     argument,
     assigned,
@@ -46,6 +47,7 @@ _SHELL_IF_ASKED = {
     f"subprocess.{name}" for name in ("run", "call", "check_call", "check_output", "Popen")
 }
 _QUOTED = {"shlex.quote", "shlex.join", "pipes.quote", "int", "float", "len"}
+_OF_THE_MACHINE = {"sys.executable", "sys.platform", "os.sep", "os.linesep", "os.name"}
 _READS_A_FILE = {"read", "read_text", "read_bytes"}
 
 
@@ -66,6 +68,9 @@ def _varies(node: ast.AST, constants: set[str], names: dict[str, str]) -> bool:
         part = todo.pop()
         if isinstance(part, ast.Call) and dotted(part.func, names) in _QUOTED:
             continue
+        if isinstance(part, ast.Attribute) and isinstance(part.value, ast.Name):
+            if dotted(part, names) in _OF_THE_MACHINE:
+                continue
         if isinstance(part, ast.Name) and part.id not in constants:
             return True
         todo.extend(ast.iter_child_nodes(part))
@@ -78,42 +83,35 @@ def _python(content: str) -> Iterator[Place]:
         return
     names, constants = imported_names(tree), module_constants(tree)
 
-    def is_built(value: ast.expr | None, values: dict[str, list[ast.expr]]) -> bool:
-        if isinstance(value, ast.Name):
-            return any(
-                not isinstance(v, ast.Name) and is_built(v, {}) for v in values.get(value.id, [])
-            )
-        if value is None or isinstance(value, (ast.Constant, ast.List, ast.Tuple, ast.ListComp)):
+    def is_built(value: ast.expr | None) -> bool:
+        if value is None or isinstance(value, (ast.Name, ast.Constant, *LISTS)):
             return False
         return _varies(value, constants, names)
 
-    def from_file(value: ast.expr, values: dict[str, list[ast.expr]]) -> bool:
+    def from_file(value: ast.expr) -> bool:
         """Whether the code is the content of a file, as setup scripts and settings do."""
-        found = [value, *(v for name in free_names(value) for v in values.get(name, []))]
-        return any(
+        return "request" not in free_names(value) and any(
             isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute)
             and n.func.attr in _READS_A_FILE
-            and "request" not in free_names(n)
-            for one in found
-            for n in ast.walk(one)
+            for n in ast.walk(value)
         )
 
     for _, nodes in scopes(tree):
         values = assigned(nodes)
+        built = {name for name, given in values.items() if any(map(is_built, given))}
+        read = {name for name, given in values.items() if any(map(from_file, given))}
         for node in nodes:
             if not isinstance(node, ast.Call):
                 continue
             if runs_shell(node, names):
-                if is_built(argument(node, "args", "cmd", "command"), values):
+                command = argument(node, "args", "cmd", "command")
+                if is_built(command) or isinstance(command, ast.Name) and command.id in built:
                     yield "command_injection", node.lineno
             elif isinstance(node.func, ast.Name) and node.func.id == "exec":
                 code = argument(node)
-                if (
-                    code is not None
-                    and not free_names(code) <= constants
-                    and not from_file(code, values)
-                ):
+                used = free_names(code) if code is not None else set()
+                if code is not None and not (used <= constants or used & read or from_file(code)):
                     yield "dynamic_eval", node.lineno
 
 
@@ -134,6 +132,7 @@ _COMMANDS = {
     "execFile": False,
     "execFileSync": False,
 }
+_CALLED = re.compile(r"(?<![\w$.])([\w$]+(?:\.[\w$]+)?)\s*\(")
 _SHELL_TRUE = re.compile(r"\bshell\s*:\s*true\b")
 
 
@@ -156,13 +155,12 @@ def shell_calls(script: Script) -> Iterator[tuple[int, list[tuple[int, int]]]]:
             known[made[1]] = known[made[2]]
     if not known:
         return
-    names = "|".join(re.escape(name) for name in sorted(known, key=len, reverse=True))
     done = 0
-    for call in re.finditer(rf"(?<![\w$.])({names})\s*\(", script.code):
+    for call in _CALLED.finditer(script.code):
         opening = call.end() - 1
-        if opening < done or re.search(
-            r"\bfunction\s*$", script.code[max(0, call.start() - 20) : call.start()]
-        ):
+        if call[1] not in known or opening < done:
+            continue
+        if re.search(r"\bfunction\s*$", script.code[max(0, call.start() - 20) : call.start()]):
             continue
         done = script.ends.get(opening, opening)
         arguments = script.arguments(opening)
