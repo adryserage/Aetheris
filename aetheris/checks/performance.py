@@ -77,7 +77,10 @@ _IN_LOOP: list[tuple[str, re.Pattern[str], Severity, str]] = [
     ),
     (
         "string_concat_in_loop",
-        re.compile(r"\+=\s*(?:f?[\"']|str\()"),
+        # Not `size += "scope".length;`, which adds a number.
+        re.compile(
+            r"\+=\s*(?!([\"'])(?:(?!\1)[^\\])*+\1\.length\s*(?:[;})]|//|$))(?:f?[\"']|str\()"
+        ),
         "low",
         "string built by repeated concatenation; collect and join",
     ),

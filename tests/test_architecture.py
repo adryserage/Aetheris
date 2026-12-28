@@ -1,3 +1,5 @@
+import pytest
+
 from aetheris.server import run_checks
 from tests.conftest import write
 
@@ -38,3 +40,31 @@ def test_typescript_cycle(repo):
     write(repo, "src/index.ts", "import { a } from './a';\n")
     findings = run_checks("architecture")["findings"]
     assert len(findings) == 1 and "src/a.ts" in findings[0]["message"]
+
+
+@pytest.mark.parametrize(
+    "line, is_cycle",
+    [
+        ("import type { B } from './b';", False),
+        ("import type {\n  B,\n  C,\n} from './b';", False),
+        ("import type B from './b';", False),
+        ("import type * as b from './b';", False),
+        ("import type b = require('./b');", False),
+        ("export type { B } from './b';", False),
+        ("export type * from './b';", False),
+        ("const b = await import('./b');", False),
+        ("import type { B } from './b'; import { b } from './b';", True),
+        ("import type from './b';", True),  # a value named type
+        ("import type, { b } from './b';", True),
+        ("import { type B, b } from './b';", True),
+        ("export type B = string;\nimport { b } from './b';", True),
+        ("export type { B }\nimport { b } from './b';", True),
+        ("export * from './b';", True),
+        ("import './b';", True),
+        ("const b = require('./b');", True),
+    ],
+)
+def test_only_imports_that_run_when_the_file_loads_make_a_cycle(repo, line, is_cycle):
+    write(repo, "a.ts", line + "\n")
+    write(repo, "b.ts", "import { a } from './a';\n")
+    assert bool(run_checks("architecture")["findings"]) == is_cycle

@@ -18,6 +18,10 @@ def _call_with(call: str, inside: str) -> str:
     return rf"(?:^|\))(?:(?!{call})[^)])*+{call}[^)]*(?:{inside})"
 
 
+# A call whose only argument is a plain string prints no data: `log("card removed")`. Not one that
+# may hold a value: `${email}`, `$email`, `#{email}`, `{email}` or `\(email)`.
+_FIXED_TEXT = r"""\s*(["'`])(?:(?!\1)[^\\${]|\\[^(])*+\1\s*,?\s*\)"""
+
 # Domains nobody can own (RFC 2606), for documentation and tests.
 _RESERVED = (
     r"(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|[a-z0-9-]+\.(?:example|test|invalid))"
@@ -44,7 +48,7 @@ PATTERNS = [
     pattern(
         "pii_logging",
         _call_with(
-            r"(?:console\.log|print|logger?\.\w+|log\.\w+)\s*\(",
+            rf"(?:console\.log|print|logger?\.\w+|log\.\w+)\s*\((?!{_FIXED_TEXT})",
             r"email|ssn|password|phone|card|user\.",
         ),
         "medium",

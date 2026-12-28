@@ -9,8 +9,12 @@ from aetheris.domain import Finding
 from aetheris.files import language_of
 
 _JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
+# The group is empty for `import type ... from`, which is gone once compiled. `import("./b")` does not
+# match: like an import inside a Python function, it runs later.
 _JS_IMPORT = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*+(?:\(\s*+)?|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]*|\.{1,2})['"]"""
+    r"""\b(?:import|export)\s++type\s++"""
+    r"""(?:\{[^{}]*\}|\*(?:\s*as\s+[\w$]+)?|[\w$]+)\s*(?:from\s*|=\s*require\s*\(\s*)['"]"""
+    r"""|(?:\bfrom\s*|\bimport\s*+|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]*|\.{1,2})['"]"""
 )
 MAX_CYCLE_FILES_SHOWN = 6
 
@@ -84,7 +88,9 @@ def _js_edges(rel: str, content: str, known: set[str]) -> set[str]:
     directory = PurePosixPath(rel).parent
     for match in _JS_IMPORT.finditer(content):
         raw = match.group(1)
-        base = PurePosixPath(*directory.parts, raw) if raw else directory
+        if raw is None:
+            continue
+        base = PurePosixPath(*directory.parts, raw)
         parts: list[str] = []
         for part in base.parts:
             if part == "..":
