@@ -1,4 +1,4 @@
-from aetheris.server import main
+from aetheris.cli import start
 
 if __name__ == "__main__":
-    main()
+    start()

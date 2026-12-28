@@ -1,5 +1,8 @@
 import json
 import os
+import subprocess
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -158,3 +161,33 @@ def test_a_private_or_linked_configuration_stays_so(home: Path, command: str) ->
     assert real.stat().st_mode & 0o777 == 0o600
     servers = json.loads(real.read_text())["mcpServers"]
     assert servers.get("aetheris") == (cli.server_entry() if command == "install" else None)
+
+
+@pytest.mark.parametrize("arguments, expected", [([], 0), (["check", "no-such-file.py"], 2)])
+def test_the_module_serves_unless_it_has_arguments(tmp_path: Path, arguments, expected) -> None:
+    message = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        },
+    }
+    done = subprocess.run(
+        [sys.executable, "-m", "aetheris", *arguments],
+        input=json.dumps(message) + "\n",
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(Path(cli.__file__).parents[1])},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == expected, done.stderr
+    assert ('"serverInfo"' in done.stdout) == (not arguments)
+
+
+def test_both_names_of_the_package_take_arguments() -> None:
+    project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
+    assert project["scripts"]["adryserage-aetheris"] == "aetheris.cli:start"
