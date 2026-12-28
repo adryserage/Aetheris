@@ -95,6 +95,13 @@ def read_toml(text: str) -> dict[str, Any]:
     return tomllib.loads(text)
 
 
+def toml_at(table: dict[str, Any], *path: str) -> Any:
+    """What a file holds there, or {} for nothing."""
+    for key in path:
+        table = table.get(key) or {}
+    return table
+
+
 def table_of(value: object) -> dict[str, Any]:
     """A table of a manifest, or an empty one for anything else written in its place."""
     return value if isinstance(value, dict) else {}
@@ -314,30 +321,34 @@ def manifests(
         name = Path(rel).name
         locks = [rel] if name in _LOCK_PARSERS else lockfiles_of(ctx, rel)
         for lock in locks:
-            if lock in locked:
-                continue
-            found = parse_lockfile(ctx, lock)
-            locked[lock] = defaultdict(set)
-            for package in [] if isinstance(found, Exception) else found:
-                locked[lock][package_key(package)].add(package[2])
-            yield lock, found
+            if lock not in locked:
+                found = parse_lockfile(ctx, lock)
+                locked[lock] = _versions([] if isinstance(found, Exception) else found)
+                yield lock, found
         parser = _PARSERS.get(name)
         content = ctx.read(rel) if parser else None
         if parser and content is not None:
             declared = _parse(parser, content)
             if locks and not isinstance(declared, Exception):
                 exact = set(parser(content, operators=EXACT_ONLY))
-                declared = [
-                    p
-                    for p in declared
-                    if not all(_resolved(p, p in exact, locked[lock]) for lock in locks)
-                ]
+                resolved = [locked[lock] for lock in locks]
+                declared = [p for p in declared if not _is_resolved(p, p in exact, resolved)]
             yield rel, declared
 
 
-def _resolved(package: Package, is_exact: bool, versions: _Versions) -> bool:
+def _versions(packages: list[Package]) -> _Versions:
+    versions: _Versions = defaultdict(set)
+    for package in packages:
+        versions[package_key(package)].add(package[2])
+    return versions
+
+
+def _is_resolved(package: Package, is_exact: bool, locked: list[_Versions]) -> bool:
+    """Whether every lockfile gives the version of a package a manifest declares."""
     key = package_key(package)
-    return key in versions and (not is_exact or package[2] in versions[key])
+    return all(
+        key in versions and (not is_exact or package[2] in versions[key]) for versions in locked
+    )
 
 
 def parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
@@ -472,24 +483,12 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
     """(ids of each package, those of an answer that was cut, why the others have none)."""
     found: _Ids = defaultdict(list)
     pages: Counter[Package] = Counter()
+    endless: set[Package] = set()
     pending = [(package, "") for package in packages]
     problem = ""
     while pending and not problem:
         batch = pending[:BATCH_SIZE]
-        queries = [
-            {"package": {"name": name, "ecosystem": eco}, "version": version}
-            | ({"page_token": token} if token else {})
-            for (eco, name, version), token in batch
-        ]
-        try:
-            results = query_osv({"queries": queries}).get("results", [])
-        except (requests.RequestException, ValueError) as exc:
-            problem = f"osv_lookup: OSV unreachable ({type(exc).__name__})"
-            break
-        if len(results) != len(batch):
-            problem = f"osv_lookup: OSV answered {len(results)} of {len(batch)} queries"
-            if len(results) > len(batch):  # which result answers which query is not known
-                break
+        results, problem = _ask_batch(batch)
         del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
             result = result or {}
@@ -498,15 +497,34 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
                 pages[package] += 1
                 if pages[package] < MAX_PAGES:
                     pending.append((package, token))
-    endless = {package for package, count in pages.items() if count >= MAX_PAGES}
+                else:
+                    endless.add(package)
     if endless:
         errors.append(
             f"osv_lookup: the answer for {len(endless)} of {len(packages)} packages has over "
             f"{MAX_PAGES} pages, the rest was not read"
         )
-    cut = endless | {package for package, _ in pending}
-    whole = {package: ids for package, ids in found.items() if package not in cut}
-    return whole, {package: found[package] for package in cut if package in found}, problem
+    cut = endless.union(package for package, _ in pending)
+    partial = {package: found.pop(package) for package in cut if package in found}
+    return found, partial, problem
+
+
+def _ask_batch(batch: list[tuple[Package, str]]) -> tuple[list[dict[str, Any] | None], str]:
+    """(the answers to the first queries, why the others have none). Each query: package, page."""
+    queries = [
+        {"package": {"name": name, "ecosystem": eco}, "version": version}
+        | ({"page_token": token} if token else {})
+        for (eco, name, version), token in batch
+    ]
+    try:
+        results: list[dict[str, Any] | None] = query_osv({"queries": queries}).get("results", [])
+    except (requests.RequestException, ValueError) as exc:
+        return [], f"osv_lookup: OSV unreachable ({type(exc).__name__})"
+    if len(results) == len(batch):
+        return results, ""
+    problem = f"osv_lookup: OSV answered {len(results)} of {len(batch)} queries"
+    # With too many of them, which result answers which query is not known.
+    return results if len(results) < len(batch) else [], problem
 
 
 def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:

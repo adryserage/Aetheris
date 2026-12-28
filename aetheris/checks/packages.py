@@ -513,7 +513,7 @@ def _fetch(keys: list[str]) -> tuple[dict[str, Any], str]:
     return answers, f"{CHECK}: {', '.join(problems)}" if problems else ""
 
 
-def _is_lasting(answer: Any) -> bool:
+def _is_lasting(answer: dict[str, Any]) -> bool:
     """Whether to keep an answer: a missing package can be published within the hour."""
     return bool(answer["exists"] and answer["complete"])
 
@@ -529,75 +529,59 @@ def _judge(key: Name, answer: dict[Any, Any]) -> tuple[Severity, str] | None:
     ecosystem, name = key
     popular_name = resembles(ecosystem, name)
     close = f"one letter away from the popular package {popular_name}"
-    registry = ecosystem
     if answer.get("exists") is False:
-        message = f"{name} does not exist on {registry}"
-        message += f", and is {close}" if popular_name else ""
-        if ecosystem == "npm" and name.startswith("@"):
-            message += "; it may also be a private package, which npm does not tell apart"
-        return "high", f"{message}. Anyone could register this name: check it before installing"
+        return "high", _missing(key, f", and is {close}" if popular_name else "")
     if answer.get("complete") is not True:  # a service failed: only a 404 says something
         return None
-    used = _count(answer.get("downloads"))
-    try:
-        age = (_today() - date.fromisoformat(str(answer.get("created")))).days
-    except ValueError:
-        age = None
+    downloads, age = _count(answer.get("downloads")), _days_since(answer.get("created"))
+    measured = _measured(downloads, age)
+    # A number that is not known never makes a package suspect.
     is_new = age is not None and age < NEW_DAYS
-    measured = (
-        f"first published {'on an unknown date' if age is None else f'{max(age, 0)} days ago'}, "
-        f"{'unknown' if used is None else f'{used:,}'} downloads last month"
-    )
-    if popular_name and len(name) >= SHORTEST_TYPO:
-        if is_new or (used is not None and used < FEW_FOR_A_TYPO):
-            return "high", f"{name} is {close}: {measured}. Check that it is the package you want"
-    if (is_new and (used or 0) < WELL_USED) or (used is not None and used < ALMOST_NONE):
-        return "low", f"{name} is new or almost unused on {registry}: {measured}"
+    used = WELL_USED if downloads is None else downloads
+    if popular_name and len(name) >= SHORTEST_TYPO and (is_new or used < FEW_FOR_A_TYPO):
+        return "high", f"{name} is {close}: {measured}. Check that it is the package you want"
+    if used < (WELL_USED if is_new else ALMOST_NONE) or (is_new and downloads is None):
+        return "low", f"{name} is new or almost unused on {ecosystem}: {measured}"
     return None
+
+
+def _measured(downloads: int | None, age: int | None) -> str:
+    published = "on an unknown date" if age is None else f"{max(age, 0)} days ago"
+    counted = "unknown" if downloads is None else f"{downloads:,}"
+    return f"first published {published}, {counted} downloads last month"
+
+
+def _missing(key: Name, also: str) -> str:
+    ecosystem, name = key
+    message = f"{name} does not exist on {ecosystem}{also}"
+    if ecosystem == "npm" and name.startswith("@"):
+        message += "; it may also be a private package, which npm does not tell apart"
+    return f"{message}. Anyone could register this name: check it before installing"
+
+
+def _days_since(day: object) -> int | None:
+    try:
+        return (_today() - date.fromisoformat(str(day))).days
+    except ValueError:
+        return None
 
 
 def unverified_package(ctx: CheckContext) -> list[Finding]:
     added = _added(ctx)
-    unknown = {
-        key: None for names in added.values() for key in names if key[1] not in popular(key[0])
-    }
-    if unknown:
-        own, unreadable = _own_names(ctx)
-        added = {
-            rel: [k for k in names if k in unknown and k not in own] for rel, names in added.items()
-        }
-    else:
+    unknown = {key for key in _each(added) if key[1] not in popular(key[0])}
+    if not unknown:
         return []
+    own, unreadable = _own_names(ctx)
+    added = _without(added, set(_each(added)) - unknown | own)
     if ctx.root is None:
-        if left := len({key for names in added.values() for key in names}):
+        if left := len(_each(added)):
             ctx.errors.append(
                 f"{CHECK}: not run in hosted mode, which cannot see the settings of your private "
                 f"registries; {left} packages are not in the lists of popular packages"
             )
         return []
-    left_out: set[Name] = set()
-    for ecosystem, rel in unreadable.items():
-        if hidden := {key for names in added.values() for key in names if key[0] == ecosystem}:
-            left_out |= hidden
-            ctx.errors.append(
-                f"{CHECK}: {len(hidden)} packages not checked: {printable(rel)} cannot be read, "
-                "and they can be packages of the project"
-            )
-    registries = Registries(ctx)
-    private = {
-        key
-        for rel, names in added.items()
-        for key in names
-        if key not in left_out and registries.of(rel).holds(*key)
-    }
-    left_out |= private
-    if private:
-        ctx.errors.append(
-            f"{CHECK}: {len(private)} packages not checked: they can come from a private registry"
-        )
-    asked = list(
-        dict.fromkeys(key for names in added.values() for key in names if key not in left_out)
-    )
+    added = _without(added, _not_told(ctx, added, unreadable))
+    asked = _each(added)
     answers = lookup(
         Cache.for_project(ctx.root),
         "package",
@@ -614,5 +598,40 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
         make_finding(CHECK, "dependency", *verdict, rel)
         for rel, names in added.items()
         for key in names
-        if key not in left_out and (verdict := _judge(key, _dict(answers.get("/".join(key)))))
+        if (verdict := _judge(key, _dict(answers.get("/".join(key)))))
     ]
+
+
+def _each(added: dict[str, list[Name]]) -> list[Name]:
+    """Every name once, in order."""
+    return list(dict.fromkeys(key for names in added.values() for key in names))
+
+
+def _without(added: dict[str, list[Name]], left_out: set[Name]) -> dict[str, list[Name]]:
+    return {rel: [key for key in names if key not in left_out] for rel, names in added.items()}
+
+
+def _not_told(
+    ctx: CheckContext, added: dict[str, list[Name]], unreadable: dict[str, str]
+) -> set[Name]:
+    """The names no registry gets: they can be private. The errors say how many."""
+    left_out: set[Name] = set()
+    for ecosystem, rel in unreadable.items():
+        if hidden := {key for key in _each(added) if key[0] == ecosystem}:
+            left_out |= hidden
+            ctx.errors.append(
+                f"{CHECK}: {len(hidden)} packages not checked: {printable(rel)} cannot be read, "
+                "and they can be packages of the project"
+            )
+    registries = Registries(ctx)
+    private = {
+        key
+        for rel, names in _without(added, left_out).items()
+        for key in names
+        if registries.of(rel).holds(*key)
+    }
+    if private:
+        ctx.errors.append(
+            f"{CHECK}: {len(private)} packages not checked: they can come from a private registry"
+        )
+    return left_out | private

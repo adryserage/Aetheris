@@ -203,7 +203,7 @@ class LocalPackages:
 
     def _patterns(self, root: str, base: str) -> list[str]:
         prefix = f"{root}/" if root else ""
-        found: Any
+        found: object
         try:
             if base == "pyproject.toml":
                 tool = self._toml(prefix + base).get("tool") or {}
@@ -376,70 +376,96 @@ def _slash_of(text: str, start: int, groups: dict[int, int], commas: set[int]) -
 def _compile(pattern: str) -> Glob:
     """The automaton of a pattern. It reads the path of a folder, each name after a slash."""
     text = "".join(f"/{part}" for part in pattern.split("/") if part not in ("", "."))
-    groups, commas, ranges = _braces(text)
-    closes = set(groups.values())
-    edges: list[list[Edge]] = [[]]
+    return _Compiler(text).read()
 
-    def link(state: int, kind: int = _FREE, taken: Any = None, target: int = -1) -> int:
+
+class _Compiler:
+    """The reading of a pattern, and the automaton of what was read."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.groups, self.commas, self.ranges = _braces(text)
+        self.closes = set(self.groups.values())
+        self.edges: list[list[Edge]] = [[]]
+        self.state = 0
+        self.inside: list[tuple[int, int]] = []  # where each open group starts and ends
+        self.slashes: dict[int, int] = {}  # the state before each slash
+
+    def read(self) -> Glob:
+        at = 0
+        while at < len(self.text):
+            at = self._read(at) + 1
+        return self.edges, self.state
+
+    def _link(self, state: int, kind: int = _FREE, taken: object = None, target: int = -1) -> int:
         if target < 0:
-            edges.append([])
-            target = len(edges) - 1
-        edges[state].append((kind, taken, target))
+            self.edges.append([])
+            target = len(self.edges) - 1
+        self.edges[state].append((kind, taken, target))
         return target
 
-    state = 0
-    inside: list[tuple[int, int]] = []  # where each open group starts and ends
-    slashes: dict[int, int] = {}  # the state before each slash
-    at = 0
-    while at < len(text):
-        char = text[at]
-        if at in groups:
-            edges.append([])
-            inside.append((state, len(edges) - 1))
-            state = link(state)
-        elif at in commas:
-            link(state, target=inside[-1][1])
-            state = link(inside[-1][0])
-        elif at in closes:
-            link(state, target=inside[-1][1])
-            state = inside.pop()[1]
-        elif at in ranges:
-            at, allowed = ranges[at]
-            state = link(state, _RANGE, allowed)
-        elif text.startswith("/**", at) and _slash_of(text, at + 1, groups, commas) == at:
+    def _read(self, at: int) -> int:
+        """Add what starts there. Gives its last character."""
+        text, groups, commas = self.text, self.groups, self.commas
+        if at in groups or at in commas or at in self.closes:
+            self._read_group(at)
+            return at
+        if at in self.ranges:
+            end, allowed = self.ranges[at]
+            self.state = self._link(self.state, _RANGE, allowed)
+            return end
+        if text.startswith("/**", at) and _slash_of(text, at + 1, groups, commas) == at:
             # Any number of folders: `/name`, again and again.
-            name = link(link(state, _CHAR, "/"), _ANY)
-            link(name, _ANY, target=name)
-            link(name, target=state)
-            at += 2
-        elif (
-            text.startswith("**", at)
-            and (at - 1 in groups or at - 1 in commas)
-            and (slash := _slash_of(text, at, groups, commas)) is not None
-        ):
-            name = link(state, _ANY)
-            link(name, _ANY, target=name)
-            if text.startswith("/", at + 2):  # `name/`, again and again
-                link(name, _CHAR, "/", target=state)
-                at += 2
-            else:  # the slashes are out of the group: one folder or more, or not even the slash
-                link(link(name, _CHAR, "/"), _ANY, target=name)
-                state = link(name)
-                link(slashes[slash], target=state)
-                at += 1
-        elif char == "*":
-            link(state, _ANY, target=state)
+            name = self._link(self._link(self.state, _CHAR, "/"), _ANY)
+            self._link(name, _ANY, target=name)
+            self._link(name, target=self.state)
+            return at + 2
+        if text.startswith("**", at) and (at - 1 in groups or at - 1 in commas):
+            slash = _slash_of(text, at, groups, commas)
+            if slash is not None:
+                return self._read_folders_in_group(at, slash)
+        return self._read_sign(at)
+
+    def _read_group(self, at: int) -> None:
+        if at in self.groups:
+            self.edges.append([])
+            self.inside.append((self.state, len(self.edges) - 1))
+            self.state = self._link(self.state)
+            return
+        start, end = self.inside[-1]
+        self._link(self.state, target=end)
+        if at in self.commas:
+            self.state = self._link(start)
+        else:
+            self.inside.pop()
+            self.state = end
+
+    def _read_folders_in_group(self, at: int, slash: int) -> int:
+        name = self._link(self.state, _ANY)
+        self._link(name, _ANY, target=name)
+        if self.text.startswith("/", at + 2):  # `name/`, again and again
+            self._link(name, _CHAR, "/", target=self.state)
+            return at + 2
+        # The slashes are out of the group: one folder or more, or not even the slash.
+        self._link(self._link(name, _CHAR, "/"), _ANY, target=name)
+        self.state = self._link(name)
+        self._link(self.slashes[slash], target=self.state)
+        return at + 1
+
+    def _read_sign(self, at: int) -> int:
+        char = self.text[at]
+        if char == "*":
+            self._link(self.state, _ANY, target=self.state)
         elif char == "?":
-            state = link(state, _ANY)
-        elif char == "[" and (end := _class_end(text, at)) > 0:
-            state = link(state, _CLASS, text[at : end + 1])
-            at = end
+            self.state = self._link(self.state, _ANY)
+        elif char == "[" and (end := _class_end(self.text, at)) > 0:
+            self.state = self._link(self.state, _CLASS, self.text[at : end + 1])
+            return end
         else:
             if char == "/":
-                slashes[at] = state
-            state = link(state, _CHAR, char)
-        at += 1
-    return edges, state
+                self.slashes[at] = self.state
+            self.state = self._link(self.state, _CHAR, char)
+        return at
 
 
 def _range_ends(allowed: tuple[bool, int, int, int, int, int], path: str, at: int) -> list[int]:
@@ -462,6 +488,20 @@ def _range_ends(allowed: tuple[bool, int, int, int, int, int], path: str, at: in
     return ends
 
 
+def _ends(kind: int, taken: Any, path: str, at: int) -> list[int]:
+    """Where what an edge takes can end, when it starts here."""
+    if kind == _FREE:
+        return [at]
+    if at == len(path):
+        return []
+    if kind == _RANGE:
+        return _range_ends(taken, path, at)
+    if kind == _CHAR:
+        return [at + 1] if path[at] == taken else []
+    is_taken = path[at] != "/" and (kind == _ANY or fnmatchcase(path[at], taken))
+    return [at + 1] if is_taken else []
+
+
 def _matches(glob: Glob, path: str, limit: int) -> tuple[bool, int]:
     """Whether the pattern finds the path, and the steps it took. Over the limit, it stops."""
     edges, last = glob
@@ -472,18 +512,7 @@ def _matches(glob: Glob, path: str, limit: int) -> tuple[bool, int]:
         if state == last and at == len(path):
             return True, len(seen)
         for kind, taken, target in edges[state]:
-            ends: list[int] = []
-            if kind == _FREE:
-                ends = [at]
-            elif at == len(path):
-                continue
-            elif kind == _RANGE:
-                ends = _range_ends(taken, path, at)
-            elif kind == _CHAR:
-                ends = [at + 1] if path[at] == taken else []
-            elif path[at] != "/" and (kind == _ANY or fnmatchcase(path[at], taken)):
-                ends = [at + 1]
-            for end in ends:
+            for end in _ends(kind, taken, path, at):
                 if (target, end) not in seen:
                     seen.add((target, end))
                     todo.append((target, end))

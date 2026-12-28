@@ -66,7 +66,7 @@ class _Yaml(yaml.SafeLoader):
     yaml_implicit_resolvers = {"<": yaml.SafeLoader.yaml_implicit_resolvers["<"]}
 
 
-def _as_text(loader: Any, node: Any) -> Any:
+def _as_text(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> object:
     return loader.construct_scalar(node)
 
 
@@ -368,47 +368,64 @@ def _machine_files(env: Mapping[str, str]) -> Iterator[tuple[str, _Reader, Path]
         home = ETC
     config = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
     shared = [Path(p) for p in (env.get("XDG_CONFIG_DIRS") or str(ETC / "xdg")).split(os.pathsep)]
+    folders = [config, *shared]
+    pnpm = [config / "pnpm"]
+    if sys.platform == "darwin":
+        pnpm.append(home / "Library" / "Preferences" / "pnpm")
     npm = [home / ".npmrc", ETC / "npmrc"]
     npm += [prefix / "etc" / "npmrc" for prefix in _npm_prefixes(env, home)]
-    pnpm = [config / "pnpm"]
-    pip = [home / ".pip" / "pip.conf", ETC / "pip.conf"]
-    pip += [folder / "pip" / "pip.conf" for folder in (config, *shared)]
-    uv = [folder / "uv" / "uv.toml" for folder in (config, *shared, ETC)]
-    pdm = [folder / "pdm" / "config.toml" for folder in (config, *shared)]
-    if sys.platform == "darwin":
-        support = Path("Library") / "Application Support"
-        pnpm.append(home / "Library" / "Preferences" / "pnpm")
-        pip.append(home / support / "pip" / "pip.conf")
-        pdm += [folder / support / "pdm" / "config.toml" for folder in (home, Path("/"))]
-    for variable in ("APPDATA", "PROGRAMDATA"):  # Windows
-        if folder := env.get(variable):
-            pip.append(Path(folder) / "pip" / "pip.ini")
-            uv.append(Path(folder) / "uv" / "uv.toml")
-    if sys.platform == "win32":
-        pip.append(home / "pip" / "pip.ini")
-        pdm.append(home / "AppData" / "Local" / "pdm" / "pdm" / "config.toml")
-        pdm.append(Path(env.get("PROGRAMDATA") or home) / "pdm" / "pdm" / "config.toml")
-    for variable in ("VIRTUAL_ENV", "CONDA_PREFIX"):
-        if folder := env.get(variable):
-            pip += [Path(folder) / "pip.conf", Path(folder) / "pip.ini"]
-    for name, value in env.items():
-        if value and name.lower() in ("npm_config_userconfig", "npm_config_globalconfig"):
-            npm.append(Path(value))
-        elif value and name.lower() == "pip_config_file":
-            pip.append(Path(value))
-        elif value and name.lower() == "uv_config_file":
-            uv.append(Path(value))
-        elif value and name.lower() == "pdm_config_file":
-            pdm.append(Path(value))
-    yield from (("npm", _npmrc, path) for path in (*npm, *(folder / "rc" for folder in pnpm)))
+    npm += _named(env, "npm_config_userconfig", "npm_config_globalconfig")
+    npm += [folder / "rc" for folder in pnpm]
+    yield from (("npm", _npmrc, path) for path in npm)
     yield from (("npm", _pnpm_workspace, folder / "config.yaml") for folder in pnpm)
     yield "npm", _yarnrc, home / ".yarnrc"
     yield "npm", _yarnrc_yml, home / ".yarnrc.yml"
     yield "npm", _bunfig, home / ".bunfig.toml"
     yield "npm", _bunfig, config / ".bunfig.toml"
-    yield from (("PyPI", _pip_conf, path) for path in pip)
-    yield from (("PyPI", _uv_toml, path) for path in uv)
-    yield from (("PyPI", _pdm_toml, path) for path in pdm)
+    yield from (("PyPI", _pip_conf, path) for path in _pip_files(env, home, folders))
+    yield from (("PyPI", _uv_toml, path) for path in _uv_files(env, folders))
+    yield from (("PyPI", _pdm_toml, path) for path in _pdm_files(env, home, folders))
+
+
+def _named(env: Mapping[str, str], *variables: str) -> list[Path]:
+    """The files these variables name, in capitals or not."""
+    return [Path(value) for name, value in env.items() if value and name.lower() in variables]
+
+
+def _windows(env: Mapping[str, str]) -> list[Path]:
+    return [Path(folder) for name in ("APPDATA", "PROGRAMDATA") if (folder := env.get(name))]
+
+
+_MAC = Path("Library") / "Application Support"
+
+
+def _pip_files(env: Mapping[str, str], home: Path, folders: list[Path]) -> list[Path]:
+    pip = [home / ".pip" / "pip.conf", ETC / "pip.conf"]
+    pip += [folder / "pip" / "pip.conf" for folder in folders]
+    pip += [folder / "pip" / "pip.ini" for folder in _windows(env)]
+    if sys.platform == "darwin":
+        pip.append(home / _MAC / "pip" / "pip.conf")
+    if sys.platform == "win32":
+        pip.append(home / "pip" / "pip.ini")
+    for variable in ("VIRTUAL_ENV", "CONDA_PREFIX"):
+        if folder := env.get(variable):
+            pip += [Path(folder) / "pip.conf", Path(folder) / "pip.ini"]
+    return pip + _named(env, "pip_config_file")
+
+
+def _uv_files(env: Mapping[str, str], folders: list[Path]) -> list[Path]:
+    uv = [folder / "uv" / "uv.toml" for folder in (*folders, ETC, *_windows(env))]
+    return uv + _named(env, "uv_config_file")
+
+
+def _pdm_files(env: Mapping[str, str], home: Path, folders: list[Path]) -> list[Path]:
+    pdm = [folder / "pdm" / "config.toml" for folder in folders]
+    if sys.platform == "darwin":
+        pdm += [folder / _MAC / "pdm" / "config.toml" for folder in (home, Path("/"))]
+    if sys.platform == "win32":
+        pdm.append(home / "AppData" / "Local" / "pdm" / "pdm" / "config.toml")
+        pdm.append(Path(env.get("PROGRAMDATA") or home) / "pdm" / "pdm" / "config.toml")
+    return pdm + _named(env, "pdm_config_file")
 
 
 _NPM_VARIABLES = (

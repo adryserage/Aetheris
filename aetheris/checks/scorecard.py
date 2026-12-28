@@ -9,6 +9,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime
+from itertools import chain
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
@@ -27,6 +28,7 @@ from aetheris.checks.dependency import (
     parse_requirements,
     poetry_tables,
     read_toml,
+    toml_at,
 )
 from aetheris.checks.depsdev import MAX_NAMES, NAMES, SYSTEMS, VERSION_URL, unchecked
 from aetheris.checks.vulnerabilities import (
@@ -118,15 +120,13 @@ def _npm(text: str) -> Iterator[Declared]:
 
 def _pyproject(text: str) -> Iterator[Declared]:
     data = read_toml(text)
-    project = data.get("project") or {}
-    tool = data.get("tool") or {}
     lists = [
-        project.get("dependencies") or [],
-        *(project.get("optional-dependencies") or {}).values(),
-        *(data.get("dependency-groups") or {}).values(),
-        (tool.get("uv") or {}).get("dev-dependencies") or [],
+        toml_at(data, "project", "dependencies"),
+        *toml_at(data, "project", "optional-dependencies").values(),
+        *toml_at(data, "dependency-groups").values(),
+        toml_at(data, "tool", "uv", "dev-dependencies"),
     ]
-    requirements = [item for items in lists for item in items if isinstance(item, str)]
+    requirements = [item for item in chain(*lists) if isinstance(item, str)]
     # A source, or an address, holds for the name wherever else the file declares it.
     local = local_sources(data)
     local |= {_python_key(m[1]) for r in requirements if (m := _REQUIREMENT.match(r)) and m[2]}
@@ -136,14 +136,17 @@ def _pyproject(text: str) -> Iterator[Declared]:
             pins = parse_requirements(requirement)
             version = pins[0][2] if pins else None
             yield Declared("PyPI", match[1], version, version)
+    for table, _ in poetry_tables(data):
+        for name, specs in table.items():
+            if name != "python" and _python_key(name) not in local:
+                yield from _poetry(name, specs if isinstance(specs, list) else [specs])
 
-    for name, specs in (item for table, _ in poetry_tables(data) for item in table.items()):
-        if name == "python" or _python_key(name) in local:
-            continue
-        for spec in specs if isinstance(specs, list) else [specs]:
-            # `1.2.3` is an exact version for Poetry
-            version = clean_version(spec.get("version") if isinstance(spec, dict) else spec, "= ")
-            yield Declared("PyPI", name, version, version)
+
+def _poetry(name: str, specs: list[Any]) -> Iterator[Declared]:
+    for spec in specs:
+        # `1.2.3` is an exact version for Poetry
+        version = clean_version(spec.get("version") if isinstance(spec, dict) else spec, "= ")
+        yield Declared("PyPI", name, version, version)
 
 
 def _python_key(name: str) -> str:
@@ -292,7 +295,7 @@ def _declared_repository(answer: object, ecosystem: str) -> str | None:
     return next((name for name in found if name), None)
 
 
-def _get(url: str, session: Any) -> Any:
+def _get(url: str, session: requests.Session) -> Any:
     """The answer, or None for a 404: the service does not know it."""
     try:
         answer = get_json(url, session=session)
@@ -314,7 +317,7 @@ def _repositories(
     """
     by_key = {f"{eco}/{name}@{version}": (eco, name, version) for eco, name, version in packages}
 
-    def read(key: str, session: Any) -> str | None:
+    def read(key: str, session: requests.Session) -> str | None:
         ecosystem, name, version = by_key[key]
         parts = (SYSTEMS[ecosystem], quote(name, safe=""), quote(version, safe=""))
         answer = _get(VERSION_URL.format(*parts), session)
@@ -393,7 +396,7 @@ def _is_scored(value: object) -> bool:
 
 
 def _scores(repositories: list[str], cache: Cache, errors: list[str]) -> dict[str, Any]:
-    def read(repository: str, session: Any) -> dict[str, Any] | None:
+    def read(repository: str, session: requests.Session) -> dict[str, Any] | None:
         answer = _get(SCORE_URL + repository, session)
         return None if answer is None else _score(answer, repository)
 

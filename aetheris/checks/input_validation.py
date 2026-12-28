@@ -6,6 +6,7 @@ looks like a check. Validation can happen elsewhere, so the assistant judges the
 
 import ast
 import re
+from bisect import bisect_left
 from collections.abc import Iterator
 
 from aetheris.checks.base import (
@@ -73,29 +74,29 @@ def _is_route(function: Function) -> bool:
     return False
 
 
+def _reads_request(node: ast.AST, tainted: set[str], names: dict[str, str]) -> bool:
+    """Whether a value of the request is in an expression, neither converted nor cleaned."""
+    todo: list[ast.AST] = [node]
+    while todo:
+        part = todo.pop()
+        if isinstance(part, ast.Call):
+            typed = any(k.arg == "type" for k in part.keywords)  # args.get("page", type=int)
+            if typed or dotted(part.func, names) in _CONVERTED | _CLEANED:
+                continue
+        if isinstance(part, ast.Attribute) and part.attr in _REQUEST_PARTS:
+            if dotted(part.value, names) in ("request", "flask.request"):
+                return True
+        if isinstance(part, ast.Name) and part.id in tainted:
+            return True
+        todo.extend(ast.iter_child_nodes(part))
+    return False
+
+
 def _python(content: str) -> Iterator[int]:
     tree = parse_python(content)
     if tree is None:
         return
     names = imported_names(tree)
-
-    def reads_request(node: ast.AST, tainted: set[str]) -> bool:
-        """Whether a value of the request is in an expression, neither converted nor cleaned."""
-        todo: list[ast.AST] = [node]
-        while todo:
-            part = todo.pop()
-            if isinstance(part, ast.Call):
-                typed = any(k.arg == "type" for k in part.keywords)  # args.get("page", type=int)
-                if typed or dotted(part.func, names) in _CONVERTED | _CLEANED:
-                    continue
-            if isinstance(part, ast.Attribute) and part.attr in _REQUEST_PARTS:
-                if dotted(part.value, names) in ("request", "flask.request"):
-                    return True
-            if isinstance(part, ast.Name) and part.id in tainted:
-                return True
-            todo.extend(ast.iter_child_nodes(part))
-        return False
-
     for scope, nodes in scopes(tree):
         if not isinstance(scope, Function) or not _is_route(scope):
             continue
@@ -104,36 +105,47 @@ def _python(content: str) -> Iterator[int]:
         words |= {n.attr for n in used if isinstance(n, ast.Attribute)}
         if any(_VALIDATED.search(word) for word in words):
             continue
+        places, tainted = _python_calls(nodes, names)
         tests = [n.test for n in nodes if isinstance(n, (ast.If, ast.Assert, ast.IfExp))]
-        steps = [n for n in nodes if isinstance(n, (ast.Assign, ast.Call))]
-        steps.sort(  # a call runs before the assignment of its result
-            key=lambda n: (n.end_lineno or 0, 1) if isinstance(n, ast.Assign) else (n.lineno, 0)
-        )
-        tainted: set[str] = set()  # at this point of the function
-        ever: set[str] = set()
-        places: list[int] = []
-        for node in steps:
-            if isinstance(node, ast.Assign):
-                stored = {
-                    n.id
-                    for target in node.targets
-                    for n in ast.walk(target)
-                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
-                }
-                if reads_request(node.value, tainted):
-                    tainted |= stored
-                    ever |= stored
-                else:
-                    tainted -= stored
-                continue
-            called = dotted(node.func, names)
-            is_database = isinstance(node.func, ast.Attribute) and node.func.attr in _DATABASE
-            if is_database or called in _FILES or runs_shell(node, names):
-                values = [*node.args, *(k.value for k in node.keywords)]
-                if any(reads_request(value, tainted) for value in values):
-                    places.append(node.lineno)
-        if not any(reads_request(test, ever) for test in tests):  # else it looks at its input
-            yield from places
+        if not any(_reads_request(test, tainted, names) for test in tests):
+            yield from places  # else it looks at its input
+
+
+def _python_calls(nodes: list[ast.AST], names: dict[str, str]) -> tuple[list[int], set[str]]:
+    """(the lines that pass a request value on, the names that held one at some point)."""
+    steps = [n for n in nodes if isinstance(n, (ast.Assign, ast.Call))]
+    steps.sort(  # a call runs before the assignment of its result
+        key=lambda n: (n.end_lineno or 0, 1) if isinstance(n, ast.Assign) else (n.lineno, 0)
+    )
+    tainted: set[str] = set()  # at this point of the function
+    ever: set[str] = set()
+    places: list[int] = []
+    for node in steps:
+        if isinstance(node, ast.Call):
+            values = [*node.args, *(k.value for k in node.keywords)]
+            if _is_sink(node, names) and any(_reads_request(v, tainted, names) for v in values):
+                places.append(node.lineno)
+        elif _reads_request(node.value, tainted, names):
+            tainted |= _stored(node)
+            ever |= tainted
+        else:
+            tainted -= _stored(node)
+    return places, ever
+
+
+def _is_sink(call: ast.Call, names: dict[str, str]) -> bool:
+    if isinstance(call.func, ast.Attribute) and call.func.attr in _DATABASE:
+        return True
+    return dotted(call.func, names) in _FILES or runs_shell(call, names)
+
+
+def _stored(node: ast.Assign) -> set[str]:
+    return {
+        n.id
+        for target in node.targets
+        for n in ast.walk(target)
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+    }
 
 
 # --- JavaScript and TypeScript ---
@@ -178,10 +190,9 @@ def _javascript(content: str, language: str) -> Iterator[int]:
     script = Script.read(content, language)
     if script is None:
         return
-    code = script.code
     shells = [opening for opening, _ in shell_calls(script)]
     done = 0
-    for route in _ROUTE.finditer(code):
+    for route in _ROUTE.finditer(script.code):
         start = route.start(1)
         end = script.ends.get(start)
         # A route has a path first: `app.get(name)` reads a setting.
@@ -192,53 +203,73 @@ def _javascript(content: str, language: str) -> Iterator[int]:
         ):
             continue
         done = end
-        handler = code[start:end]
+        handler = script.code[start:end]
         if _VALIDATED.search(handler) or not _VALUE.search(handler):
             continue
-        tests: list[str] = []
-        tested = start
-        for condition in _CONDITION.finditer(code, start, end):
-            if condition.start() >= tested:  # else it is inside the last one
-                tested = script.ends.get(condition.start(1), condition.end())
-                tests.append(code[condition.start(1) : tested])
-        conditions = " ".join(tests)
-        tainted: set[str] = set()
-        for taken in _FROM_REQUEST.finditer(handler):
-            for part in taken[1].strip("{}").split(","):
-                if name := re.search(r"([\w$]+)\s*$", part):
-                    tainted.add(name[1])
-        tainted -= set(_CONVERTED_AGAIN.findall(handler))
+        conditions, tainted = _conditions(script, start, end), _tainted(handler)
         if _VALUE.search(conditions) or tainted & set(IDENTIFIER.findall(conditions)):
             continue  # it looks at its input
-        sinks = [
-            sink.start(1)
-            for sink in _SINK.finditer(code, start, end)
-            if not _NO_DATABASE.search(code[max(start, sink.start() - 12) : sink.start()])
+        inside = shells[bisect_left(shells, start) : bisect_left(shells, end)]
+        calls = sorted([*_sinks(script.code, start, end), *inside])
+        yield from map(script.line, _unchecked(script, calls, tainted))
+
+
+def _conditions(script: Script, start: int, end: int) -> str:
+    """What the code tests there."""
+    tests: list[str] = []
+    tested = start
+    for condition in _CONDITION.finditer(script.code, start, end):
+        if condition.start() >= tested:  # else it is inside the last one
+            tested = script.ends.get(condition.start(1), condition.end())
+            tests.append(script.code[condition.start(1) : tested])
+    return " ".join(tests)
+
+
+def _tainted(handler: str) -> set[str]:
+    """The names that hold a request value, not converted."""
+    tainted: set[str] = set()
+    for taken in _FROM_REQUEST.finditer(handler):
+        for part in taken[1].strip("{}").split(","):
+            if name := re.search(r"([\w$]+)\s*$", part):
+                tainted.add(name[1])
+    return tainted - set(_CONVERTED_AGAIN.findall(handler))
+
+
+def _sinks(code: str, start: int, end: int) -> list[int]:
+    """The opening parenthesis of each call to a database or to the files."""
+    return [
+        sink.start(1)
+        for sink in _SINK.finditer(code, start, end)
+        if not _NO_DATABASE.search(code[max(start, sink.start() - 12) : sink.start()])
+    ]
+
+
+def _unchecked(script: Script, calls: list[int], tainted: set[str]) -> Iterator[int]:
+    """The calls that get a request value as it came. One inside another is not read again."""
+    read = 0
+    for opening in calls:
+        closing = script.ends.get(opening)
+        if opening < read or closing is None:
+            continue
+        read = closing
+        arguments = [
+            (a, b)
+            for a, b in script.arguments(opening)
+            if not _FUNCTION.match(script.code, a, b)  # a callback uses the result, not the input
         ]
-        read = 0
-        for opening in sorted([*sinks, *(s for s in shells if start < s < end)]):
-            closing = script.ends.get(opening)
-            if opening < read or closing is None:
-                continue
-            arguments = [
-                (a, b)
-                for a, b in script.arguments(opening)
-                if not _FUNCTION.match(code, a, b)  # a callback uses the result, not the input
-            ]
-            read = closing
-            if any(_ROOT.search(code, a, b) for a, b in arguments):
-                continue
-            for a, b in arguments:
-                text, before = code[a:b], script.source[max(0, a - 30) : b]
-                shift = a - max(0, a - 30)
-                found = [m.start() for m in _VALUE.finditer(text)]
-                found += [m.start() for m in IDENTIFIER.finditer(text) if m.group() in tainted]
-                if any(
-                    not _CONVERSION.search(before[max(0, at + shift - 30) : at + shift])
-                    for at in found
-                ):
-                    yield script.line(opening)
-                    break
+        if any(_ROOT.search(script.code, a, b) for a, b in arguments):
+            continue
+        if any(_holds_request(script, a, b, tainted) for a, b in arguments):
+            yield opening
+
+
+def _holds_request(script: Script, start: int, end: int, tainted: set[str]) -> bool:
+    """Whether an argument holds a request value that nothing converts."""
+    text, around = script.code[start:end], script.source[max(0, start - 30) : end]
+    shift = start - max(0, start - 30)
+    found = [m.start() for m in _VALUE.finditer(text)]
+    found += [m.start() for m in IDENTIFIER.finditer(text) if m.group() in tainted]
+    return any(not _CONVERSION.search(around[max(0, at + shift - 30) : at + shift]) for at in found)
 
 
 def unvalidated_inputs(ctx: CheckContext) -> list[Finding]:

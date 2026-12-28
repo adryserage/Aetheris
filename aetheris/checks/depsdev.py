@@ -23,6 +23,7 @@ from aetheris.checks.dependency import (
     package_key,
     paths_up,
     read_toml,
+    toml_at,
     version_of,
 )
 from aetheris.checks.development import development_packages
@@ -216,25 +217,23 @@ def _npm_licence(text: str) -> Licence | None:
 
 def _python_licence(text: str) -> Licence | None:
     data = read_toml(text)
-    project, poetry = data.get("project") or {}, (data.get("tool") or {}).get("poetry") or {}
-    declared = project.get("license") or poetry.get("license")
-    if isinstance(declared, dict):
-        declared = declared.get("text")
+    project, poetry = toml_at(data, "project"), toml_at(data, "tool", "poetry")
+    given = project.get("license") or poetry.get("license")
+    declared = given.get("text") if isinstance(given, dict) else given
     if declared and (licence := _licence(declared)).level != UNKNOWN:
         return licence
     classifiers = [
         name.rpartition(" :: ")[2]
-        for name in [*(project.get("classifiers") or ()), *(poetry.get("classifiers") or ())]
+        for name in [*toml_at(project, "classifiers"), *toml_at(poetry, "classifiers")]
         if name.startswith("License :: ") and name != "License :: OSI Approved"
     ]
     if classifiers:
-        levels = [
-            next((level for level, known in _CLASSIFIERS.items() if known.fullmatch(name)), UNKNOWN)
-            for name in classifiers
-        ]
-        return Licence(", ".join(classifiers), _together(levels))
-    is_declared = project.get("license") or poetry.get("license")
-    return Licence("", UNKNOWN) if is_declared else None
+        return Licence(", ".join(classifiers), _together(map(_classifier_level, classifiers)))
+    return Licence("", UNKNOWN) if given else None
+
+
+def _classifier_level(name: str) -> int:
+    return next((level for level, known in _CLASSIFIERS.items() if known.fullmatch(name)), UNKNOWN)
 
 
 def _licence(declared: object) -> Licence:
@@ -372,34 +371,32 @@ def _trim(answer: object) -> dict[str, Any] | None:
     """The parts that are used, in the same places. None: deps.dev does not know the package."""
     if answer is None:
         return None
-    if not isinstance(answer, dict):
+    if not isinstance(answer, dict) or not isinstance(answer.get("isDeprecated"), bool):
         raise ValueError("not a version")
     licences, status = answer.get("licenses"), answer.get("projectStatus")
     if status is None:  # only PyPI has one
         status = {}
-    texts = [answer.get("deprecatedReason")]
-    if isinstance(status, dict):
-        texts += [status.get("status"), status.get("reason")]
-    if (
-        not isinstance(answer.get("isDeprecated"), bool)
-        or not isinstance(licences, list)
-        or not all(isinstance(licence, str) for licence in licences)
-        or not isinstance(status, dict)
-        or not all(text is None or isinstance(text, str) for text in texts)
-    ):
+    if not isinstance(licences, list) or not isinstance(status, dict):
         raise ValueError("not a version")
-    reason, state, why = (text or "" for text in texts)
+    if not all(isinstance(licence, str) for licence in licences):
+        raise ValueError("not a version")
     if len(licences) > _MAX_LICENCES or any(len(one) > MAX_LICENCE for one in licences):
         licences = ["non-standard"]  # cut, it could mean something else
     return {
         "isDeprecated": answer["isDeprecated"],
-        "deprecatedReason": _short(reason, MAX_REASON),
+        "deprecatedReason": _short(_text(answer.get("deprecatedReason")), MAX_REASON),
         "licenses": licences,
         "projectStatus": {
-            "status": state[:20],
-            "reason": _short(why, MAX_REASON),
+            "status": _text(status.get("status"))[:20],
+            "reason": _short(_text(status.get("reason")), MAX_REASON),
         },
     }
+
+
+def _text(value: object) -> str:
+    if value is not None and not isinstance(value, str):
+        raise ValueError("not a version")
+    return value or ""
 
 
 def _ask(package: Package, session: requests.Session) -> dict[str, Any] | None:
@@ -605,17 +602,24 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
     for rel, packages, moved in files:
         dart = _dart_names(ctx, rel, packages, names, before)
         covered = [package for package in [*packages, *moved] if package[0] in SYSTEMS]
-        unknown = [
-            f"{package[1]}@{package[2]}"
-            for package in covered
-            if not _is_supported(package) or known.get(_key(package), "") is None
-        ]
         if covered:
             project = licences.of(rel, covered[0][0])
             development = development_packages(ctx, rel, covered)
             findings += _file_findings(
                 rel, covered, known, project, development, policy, set(moved)
             )
-        groups = {"deps.dev does not cover Dart": dart, "deps.dev does not know": unknown}
+        groups = {
+            "deps.dev does not cover Dart": dart,
+            "deps.dev does not know": _not_known(covered, known),
+        }
         findings += unchecked(rel, "deprecation and licence", groups)
     return findings
+
+
+def _not_known(packages: list[Package], known: dict[str, dict[str, Any] | None]) -> list[str]:
+    """The packages deps.dev answered it does not have, or that it cannot be asked about."""
+    return [
+        f"{package[1]}@{package[2]}"
+        for package in packages
+        if not _is_supported(package) or known.get(_key(package), {}) is None
+    ]

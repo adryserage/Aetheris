@@ -8,7 +8,8 @@ are then the ones reached from the development dependencies and from nothing els
 import json
 import posixpath
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
 from typing import Any
 
 from aetheris.checks.base import CheckContext, unix_newlines
@@ -23,6 +24,7 @@ from aetheris.checks.dependency import (
     poetry_tables,
     python_entries,
     read_toml,
+    toml_at,
 )
 from aetheris.checks.vulnerabilities import Package, package_name
 
@@ -109,12 +111,7 @@ def _pnpm_name(name: str, version: str) -> str:
 
 def _pnpm_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
     """Line by line, like parse_pnpm_lock. Up to pnpm 8 the packages are marked, then linked."""
-    marks: list[tuple[Package, bool]] = []
-    graph: _Graph = {}
-    installed: _Names = set()
-    development: _Names = set()
-    section = field = name = ""
-    needs: _Names = set()
+    lock = _PnpmLock()
     for line in text.split("\n"):
         content = line.strip()
         if not content or content.startswith("#"):
@@ -123,26 +120,52 @@ def _pnpm_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
         key, _, value = content.partition(": ")
         key, value = key.removesuffix(":").strip("'\""), value.strip("'\"")
         if indent == 0:
-            section = key
-        elif section == "packages":
-            if match := PNPM_PACKAGE.match(line):
-                marks.append((("npm", match[1], match[2]), False))
-            elif indent == 4 and key == "dev" and value == "true" and marks:
-                marks[-1] = (marks[-1][0], True)
+            lock.section = key
+        elif lock.section == "packages":
+            lock.read_package(line, indent, key, value)
         elif indent == 4:
-            field = key
-        elif section == "snapshots":
-            if indent == 2 and (match := _NAMED.match(key)):
-                needs = graph.setdefault(match[1], set())
-            elif indent == 6 and field in _INSTALLED_SECTIONS:
-                needs.add(_pnpm_name(key, value))
-        elif section == "importers":
-            if indent == 6:
-                name = key
-            elif indent == 8 and key == "version":
-                roots = development if field == "devDependencies" else installed
-                roots.add(_pnpm_name(name, value))
-    return _walk(graph, installed, development) if graph else _marked(marks)
+            lock.group = key
+        elif lock.section == "snapshots":
+            lock.read_snapshot(indent, key, value)
+        elif lock.section == "importers":
+            lock.read_importer(indent, key, value)
+    if lock.graph:
+        return _walk(lock.graph, lock.installed, lock.development)
+    return _marked(lock.marks)
+
+
+@dataclass
+class _PnpmLock:
+    """What a pnpm-lock.yaml says, and where its reading is."""
+
+    marks: list[tuple[Package, bool]] = field(default_factory=list)
+    graph: _Graph = field(default_factory=dict)
+    installed: _Names = field(default_factory=set)
+    development: _Names = field(default_factory=set)
+    section: str = ""
+    group: str = ""
+    name: str = ""
+    needs: _Names = field(default_factory=set)
+    """What the package being read needs."""
+
+    def read_package(self, line: str, indent: int, key: str, value: str) -> None:
+        if match := PNPM_PACKAGE.match(line):
+            self.marks.append((("npm", match[1], match[2]), False))
+        elif indent == 4 and key == "dev" and value == "true" and self.marks:
+            self.marks[-1] = (self.marks[-1][0], True)
+
+    def read_snapshot(self, indent: int, key: str, value: str) -> None:
+        if indent == 2 and (match := _NAMED.match(key)):
+            self.needs = self.graph.setdefault(match[1], set())
+        elif indent == 6 and self.group in _INSTALLED_SECTIONS:
+            self.needs.add(_pnpm_name(key, value))
+
+    def read_importer(self, indent: int, key: str, value: str) -> None:
+        if indent == 6:
+            self.name = key
+        elif indent == 8 and key == "version":
+            roots = self.development if self.group == "devDependencies" else self.installed
+            roots.add(_pnpm_name(self.name, value))
 
 
 _YARN_RESOLUTION = re.compile(rf"^  resolution: \"({NPM_NAME})@(?:workspace:([^\"\n]+))?", re.M)
@@ -153,9 +176,11 @@ _YARN_NEED = re.compile(rf"    \"?({NPM_NAME})\"?:? \"?([^\"\n]*)")
 _WORKSPACE = re.compile(r"[\w.@*?\-]+(?:/[\w.@*?\-]+){0,5}")
 
 
-def _workspaces(ctx: CheckContext, folder: str, project: dict[str, Any]) -> set[str] | None:
+def _workspaces(ctx: CheckContext, folder: str, content: str | None) -> set[str] | None:
     """The package.json of each workspace of a project. None when one of them may be missing."""
-    declared = project.get("workspaces") or []
+    if not content:
+        return None
+    declared = json.loads(content).get("workspaces") or []
     patterns = declared.get("packages") if isinstance(declared, dict) else declared
     if not isinstance(patterns, list) or re.search(r"[*?\[]", folder):
         return None
@@ -175,22 +200,12 @@ def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
     """yarn.lock does not say what the project itself needs: its package.json files do."""
     folder = posixpath.dirname(rel)
     root = posixpath.join(folder, "package.json")
-    manifests = {root} | {
-        path
-        for path in ctx.files
-        if posixpath.basename(path) == "package.json" and rel in lockfiles_of(ctx, path)
-    }
+    manifests = {root, *_locked_by(ctx, rel)}
     graph: _Graph = {}
     installed: _Names = set()
     lists_workspaces = False
     for block in re.split(r"\n(?=[^\s#])", text):
-        needs: _Names = set()
-        section = ""
-        for line in block.split("\n"):
-            if line[:2] == "  " and line[2:3] not in ("", " "):
-                section = line.strip().removesuffix(":")
-            elif section in _INSTALLED_SECTIONS and (match := _YARN_NEED.match(line)):
-                needs.add(_real_name(match[1].removesuffix(":"), match[2]))
+        needs = _yarn_needs(block)
         resolution = _YARN_RESOLUTION.search(block)
         if resolution and resolution[2]:  # a workspace, whose dependencies are all together here
             lists_workspaces = True
@@ -202,19 +217,36 @@ def _yarn_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
         elif named := resolution or _YARN_KEY.match(block):
             graph.setdefault(named[2] or named[1], set()).update(needs)
     if not lists_workspaces:  # version 1: only the package.json next to it does
-        content = ctx.read(root)
-        workspaces = _workspaces(ctx, folder, json.loads(content)) if content else None
+        workspaces = _workspaces(ctx, folder, ctx.read(root))
         if workspaces is None:
             return set()
         manifests.update(workspaces)
-    projects = []
-    for path in manifests:
-        if (content := ctx.read(path)) is not None:
-            projects.append(json.loads(content))
-        elif not lists_workspaces:
-            return set()
-    declared, development = _roots(projects)
+    contents = [ctx.read(path) for path in manifests]
+    if None in contents and not lists_workspaces:
+        return set()
+    declared, development = _roots(
+        json.loads(content) for content in contents if content is not None
+    )
     return _walk(graph, installed | declared, development)
+
+
+def _locked_by(ctx: CheckContext, lock: str) -> Iterator[str]:
+    """The package.json of the review that a lockfile serves."""
+    for path in ctx.files:
+        if posixpath.basename(path) == "package.json" and lock in lockfiles_of(ctx, path):
+            yield path
+
+
+def _yarn_needs(block: str) -> _Names:
+    """What the package of a block needs."""
+    needs: _Names = set()
+    section = ""
+    for line in block.split("\n"):
+        if line[:2] == "  " and line[2:3] not in ("", " "):
+            section = line.strip().removesuffix(":")
+        elif section in _INSTALLED_SECTIONS and (match := _YARN_NEED.match(line)):
+            needs.add(_real_name(match[1].removesuffix(":"), match[2]))
+    return needs
 
 
 # A string, closed or not, or a comma before a closing bracket: Bun writes them, JSON has none.
@@ -248,27 +280,28 @@ def _required(*lists: Iterable[object]) -> _Names:
 
 def _pyproject(ctx: CheckContext, rel: str, text: str) -> _Names:
     data = read_toml(text)
-    project, tool = data.get("project") or {}, data.get("tool") or {}
+    tables = poetry_tables(data)
     installed = _required(
-        project.get("dependencies") or (),
-        *(table for table, for_development in poetry_tables(data) if not for_development),
+        toml_at(data, "project", "dependencies"),
+        *(table for table, for_development in tables if not for_development),
     )
     development = _required(
-        (data.get("build-system") or {}).get("requires") or (),
-        (tool.get("uv") or {}).get("dev-dependencies") or (),
+        toml_at(data, "build-system", "requires"),
+        toml_at(data, "tool", "uv", "dev-dependencies"),
         *(required for _, required in _development_groups(data)),
-        *(table for table, for_development in poetry_tables(data) if for_development),
+        *(table for table, for_development in tables if for_development),
     )
-    for extra, required in (project.get("optional-dependencies") or {}).items():
+    for extra, required in toml_at(data, "project", "optional-dependencies").items():
         names = development if _is_development_extra(extra) else installed
         names |= _required(required)
     return development - installed
 
 
 def _development_groups(data: dict[str, Any]) -> list[tuple[str, Any]]:
-    pdm = (data.get("tool") or {}).get("pdm") or {}
-    tables = (data.get("dependency-groups"), pdm.get("dev-dependencies"))
-    return [group for table in tables for group in (table or {}).items()]
+    return [
+        *toml_at(data, "dependency-groups").items(),
+        *toml_at(data, "tool", "pdm", "dev-dependencies").items(),
+    ]
 
 
 def _is_development_extra(name: str) -> bool:
@@ -331,17 +364,23 @@ def _uv_lock(ctx: CheckContext, rel: str, text: str) -> _Names:
             if title in ("package.dev-dependencies", "manifest.dependency-groups"):
                 development |= _uv_needs(body)
             elif title == "package.optional-dependencies":
-                extra = ""
-                for line in body.split("\n"):
-                    if key := _TOML_KEY.match(line):
-                        extra = key[1]
+                for extra, needed in _uv_extras(body):
                     for_development = is_project and _is_development_extra(extra)
-                    (development if for_development else needs).update(_uv_needs(line))
+                    (development if for_development else needs).update(needed)
         if is_project:
             installed |= needs
         elif name:
             graph.setdefault(package_name("PyPI", name[1] or name[2]), set()).update(needs)
     return _walk(graph, installed, development)
+
+
+def _uv_extras(body: str) -> Iterator[tuple[str, _Names]]:
+    """(the extra, what it needs) for each line of a table of extras."""
+    extra = ""
+    for line in body.split("\n"):
+        if key := _TOML_KEY.match(line):
+            extra = key[1]
+        yield extra, _uv_needs(line)
 
 
 # --------------------------------------------------------------------------------------------
