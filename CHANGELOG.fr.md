@@ -40,6 +40,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Dans la revue d'un diff, l'import d'un module absent de la revue n'est plus pris pour l'import de son paquet, ce qui donnait un faux import circulaire (#179).
 - Un fichier JavaScript avec des milliers de routes et de commandes shell est lu en temps linéaire (#170).
 - Trier ce qui reste de l'élément d'une boucle, comme `sorted(item - others)`, n'est plus signalé comme un tri à sortir de la boucle (#182).
+- `python -m aetheris` et `adryserage-aetheris` acceptent les mêmes arguments que `aetheris`, comme `check`. Avant, ces commandes les ignoraient et démarraient le serveur MCP ; sans argument, elles le démarrent toujours. Un argument inconnu les arrête maintenant avec une erreur (#185).
 
 ## [7.1.0] - 2026-12-27
 

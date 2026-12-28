@@ -40,6 +40,7 @@ and a small change raises the last number of the version, a security fix the mid
 - In the review of a diff, an import of a module left out of the review is no longer taken for an import of its package, which gave a false circular import (#179).
 - A JavaScript file with thousands of routes and shell commands is read in linear time (#170).
 - Sorting what is left of the item of a loop, as in `sorted(item - others)`, is no longer reported as a sort to move out of the loop (#182).
+- `python -m aetheris` and `adryserage-aetheris` take the same arguments as `aetheris`, such as `check`. They ignored them and started the MCP server, which they still do without arguments. An argument they do not know now stops them with an error (#185).
 
 ## [7.1.0] - 2026-12-27
 

@@ -299,3 +299,11 @@ def main(argv: list[str] | None = None) -> int:
 
 def entry() -> None:
     sys.exit(main())
+
+
+def start() -> None:
+    """`adryserage-aetheris` and `python -m aetheris`: the MCP server, unless there are arguments.
+
+    Without this, `adryserage-aetheris check` would start a server, and stop without a word in CI.
+    """
+    sys.exit(main(sys.argv[1:] or ["serve"]))
