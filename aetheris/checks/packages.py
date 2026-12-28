@@ -595,17 +595,21 @@ def unverified_package(ctx: CheckContext) -> list[Finding]:
         ctx.errors.append(
             f"{CHECK}: {len(private)} packages not checked: they can come from a private registry"
         )
-    asked = [key for names in added.values() for key in names if key not in left_out]
+    asked = list(
+        dict.fromkeys(key for names in added.values() for key in names if key not in left_out)
+    )
     answers = lookup(
         Cache.for_project(ctx.root),
         "package",
-        ["/".join(key) for key in dict.fromkeys(asked)],
+        ["/".join(key) for key in asked],
         _fetch,
         "{left} of {total} packages not checked",
         ctx.errors,
         is_lasting=_is_lasting,
         use_expired=False,  # a finding never rests on a registry that did not answer
     )
+    if len(answers) < len(asked):
+        ctx.failed.add(CHECK)
     return [
         make_finding(CHECK, "dependency", *verdict, rel)
         for rel, names in added.items()

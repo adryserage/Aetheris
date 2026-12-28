@@ -71,6 +71,9 @@ def run(paths: list[str], base: str | None, agents: list[AgentId]) -> Report:
     if paths and base:
         raise ValueError("give paths or --base, not both")
     top = review_root()
+    for path in paths:  # a folder that was renamed must not pass for a clean one
+        if not (top / path).exists():
+            raise ValueError(f"no such file or folder: {path}")
     selected: list[str] | None = reviewed_files(top, base) if base else (paths or None)
     selection = select_files(top, selected, MAX_CHECKED_FILES)
     shared = CheckContext(root=top, files=selection.files, base=base)

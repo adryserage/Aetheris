@@ -12,11 +12,11 @@ from hypothesis import strategies as st
 from jsonschema import Draft4Validator
 
 from aetheris import report
-from aetheris.checks import CHECKS, dependency
+from aetheris.checks import CHECKS, dependency, depsdev
 from aetheris.cli import main
 from aetheris.domain import AGENT_IDS, SEVERITIES, Finding
 from aetheris.server import run_checks
-from tests.conftest import FAKE_AWS_KEY, write
+from tests.conftest import FAKE_AWS_KEY, nothing_to_say, write
 
 SCHEMA = Path(__file__).parent / "data" / "sarif-schema-2.1.0.json"
 VALIDATOR = Draft4Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
@@ -150,6 +150,7 @@ def test_any_report_is_valid_and_each_finding_has_its_own_fingerprint(findings, 
         (["--agents", "nope"], 2),
         (["--agents", "qa_synthesis"], 2),
         (["../outside"], 2),
+        (["src/renamed"], 2),
         (["--base", "HEAD", "src"], 2),
         (["--output", "missing/a.sarif"], 2),
     ],
@@ -181,11 +182,37 @@ def test_no_answer_from_osv_is_not_a_clean_result(repo, capsys):
     assert "error: osv_lookup: OSV unreachable" in capsys.readouterr().err
 
 
-def test_a_service_that_only_adds_to_the_findings_does_not_fail(repo, capsys, monkeypatch):
+@pytest.fixture
+def osv(monkeypatch):
     monkeypatch.setattr(dependency, "query_osv", lambda p: {"results": [{}] * len(p["queries"])})
+
+
+def test_a_service_that_only_adds_to_the_findings_does_not_fail(repo, osv, capsys, monkeypatch):
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
     write(repo, "requirements.txt", "requests==2.19.0\n")
     assert main(["check", "--agents", "dependency"]) == 0
-    assert "warning: " in capsys.readouterr().err
+    assert "warning: scorecard_lookup: " in capsys.readouterr().err
+
+
+def test_no_answer_from_a_registry_is_not_a_clean_result(repo, osv, capsys, monkeypatch):
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
+    write(repo, "requirements.txt", "a-name-nobody-knows==1.0.0\n")
+    assert main(["check", "--agents", "dependency"]) == 2
+    assert "error: unverified_package: pypi.org did not answer" in capsys.readouterr().err
+
+
+def test_no_answer_from_deps_dev_is_not_a_clean_result(repo, osv, capsys):
+    write(repo, "requirements.txt", "requests==2.19.0\n")
+    assert main(["check", "--agents", "dependency"]) == 2
+    assert "error: depsdev_lookup: " in capsys.readouterr().err
+
+
+def test_a_licence_policy_that_cannot_be_read_is_not_a_clean_result(repo, osv, capsys, monkeypatch):
+    monkeypatch.setattr(depsdev, "get_json", nothing_to_say)
+    write(repo, "requirements.txt", "requests==2.19.0\n")
+    write(repo, "aetheris.toml", "[licences]\n")
+    assert main(["check", "--agents", "dependency"]) == 2
+    assert "The licence policy is not applied" in capsys.readouterr().err
 
 
 def test_a_list_of_files_that_was_cut_is_not_a_clean_result(project, capsys, monkeypatch):
