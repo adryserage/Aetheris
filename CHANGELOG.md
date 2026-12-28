@@ -5,7 +5,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and a small change raises the last number of the version, a security fix the middle one and a major change the first one, resetting the numbers after it.
+and a small change raises the last number of the version, new features or a security fix the middle one and a major change the first one, resetting the numbers after it.
 
 ## [Unreleased]
 

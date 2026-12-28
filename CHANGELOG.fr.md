@@ -5,7 +5,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 Tous les changements notables de ce projet sont documentés dans ce fichier.
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
-et la numérotation augmente le dernier chiffre pour un petit changement, celui du milieu pour un correctif de sécurité et le premier pour un changement majeur, en remettant à zéro ceux qui suivent.
+et la numérotation augmente le dernier chiffre pour un petit changement, celui du milieu pour des nouveautés ou un correctif de sécurité et le premier pour un changement majeur, en remettant à zéro ceux qui suivent.
 
 ## [Unreleased]
 
