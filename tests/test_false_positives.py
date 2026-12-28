@@ -399,6 +399,10 @@ def test_the_address_of_somebody_is_personal_data(repo, domain):
         ("sort_in_loop", "# rows = read(item)\n    x = sorted(rows)", True),
         ("sort_in_loop", "for y in others:\n        x = sorted(item)", True),
         # A string that starts over on each turn does not grow.
+        ("string_concat_in_loop", "n += 'scope'.length;", False),
+        ("string_concat_in_loop", 'n += "it\'s".length  // the prefix', False),
+        ("string_concat_in_loop", "s += 'x'.length + 'y'", True),
+        ("string_concat_in_loop", "s += 'x' + y.length;", True),
         ("string_concat_in_loop", "s = ''\n    if item:\n        s += 'x'", False),
         ("string_concat_in_loop", "s += 'x'", True),
         ("string_concat_in_loop", "if item:\n        s = ''\n    s += 'x'", True),
@@ -413,6 +417,31 @@ def test_the_address_of_somebody_is_personal_data(repo, domain):
 def test_work_that_depends_on_the_turn_is_not_reported(repo, name, inside, reported):
     write(repo, "a.py", f"for item in items:\n    {inside}\n")
     assert any(f["message"].startswith(name) for f in findings("performance")) == reported
+
+
+@pytest.mark.parametrize(
+    "line, reported",
+    [
+        ('console.log("ok: note deleted from the card")', False),
+        ("console.log('card', );", False),
+        ("print(`the card\\n`)", False),
+        ('console.log("the card"); console.log(total)', False),
+        ("console.log(card)", True),
+        ('console.log("card", card)', True),
+        ('console.log("the card"); console.log(card)', True),
+        ("console.log(`the card ${number}`)", True),
+        ('print(f"the card {number}")', True),
+        ('print("the card {}".format(number))', True),
+        ('print("the card %s" % number)', True),
+        ('print("the card " + number)', True),
+        ('print("the card $number")', True),  # Kotlin, Dart, PHP
+        ('logger.info("the card #{number}")', True),  # Ruby
+        (r'print("the card \(number)")', True),  # Swift
+    ],
+)
+def test_a_log_of_a_fixed_text_holds_no_personal_data(repo, line, reported):
+    write(repo, "a.js", line + "\n")
+    assert any(f["message"].startswith("pii_log") for f in findings("data_privacy")) == reported
 
 
 def test_only_the_code_quality_of_a_generated_page_is_left_out(repo):

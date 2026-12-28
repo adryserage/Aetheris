@@ -106,6 +106,8 @@ def test_every_card_of_a_line_is_masked():
 SIZE = 200_000
 HOSTILE = {
     "blanks after import": "import" + " " * SIZE,
+    "type imports": "import type {" * (SIZE // 13),
+    "blanks in type imports": "import type " + " " * SIZE,
     "unclosed function": "function a(){" * (SIZE // 13),
     "unfinished func": "func (a) b(" * (SIZE // 11),
     "ternaries": " ? a" * (SIZE // 4),
@@ -173,7 +175,16 @@ HOSTILE = {
     + "".join(" " * i + "x += 'a'; y.sort()\n" for i in range(int(SIZE**0.5 / 2), 0, -1)),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
-    for unit in ("a", "log.a(", "AK" + "IA", "eyJ.", "redis://:")
+    for unit in (
+        "a",
+        "log.a(",
+        "log.a('",
+        "log.a(''" + " " * 900,
+        "+='",
+        "AK" + "IA",
+        "eyJ.",
+        "redis://:",
+    )
 }
 
 
