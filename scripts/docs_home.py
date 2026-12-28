@@ -9,6 +9,10 @@ from typing import Any
 
 import yaml
 from markdown.extensions.toc import slugify
+from mkdocs.config.defaults import MkDocsConfig
+from mkdocs.structure.nav import Navigation
+from mkdocs.structure.pages import Page
+from mkdocs.utils.templates import TemplateContext
 
 RULES = Path(__file__).resolve().parent.parent / "aetheris" / "rules"
 
@@ -23,7 +27,9 @@ def load_agents(folder: Path = RULES) -> dict[str, dict[str, Any]]:
     return agents
 
 
-def on_page_context(context: Any, page: Any, config: Any, nav: Any) -> Any:
+def on_page_context(
+    context: TemplateContext, page: Page, config: MkDocsConfig, nav: Navigation
+) -> TemplateContext:
     if page.meta.get("template") == "home.html":
         agents = load_agents()
         context["agents"] = agents

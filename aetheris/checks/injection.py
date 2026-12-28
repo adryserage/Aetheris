@@ -2,7 +2,7 @@
 
 import ast
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from aetheris.checks.base import (
     MAX_LINE_CHARS,
@@ -77,6 +77,16 @@ def _varies(node: ast.AST, constants: set[str], names: dict[str, str]) -> bool:
     return False
 
 
+def _is_from_file(value: ast.expr) -> bool:
+    """Whether the code is the content of a file, as setup scripts and settings do."""
+    return "request" not in free_names(value) and any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr in _READS_A_FILE
+        for n in ast.walk(value)
+    )
+
+
 def _python(content: str) -> Iterator[Place]:
     tree = parse_python(content)
     if tree is None:
@@ -88,19 +98,9 @@ def _python(content: str) -> Iterator[Place]:
             return False
         return _varies(value, constants, names)
 
-    def from_file(value: ast.expr) -> bool:
-        """Whether the code is the content of a file, as setup scripts and settings do."""
-        return "request" not in free_names(value) and any(
-            isinstance(n, ast.Call)
-            and isinstance(n.func, ast.Attribute)
-            and n.func.attr in _READS_A_FILE
-            for n in ast.walk(value)
-        )
-
     for _, nodes in scopes(tree):
         values = assigned(nodes)
-        built = {name for name, given in values.items() if any(map(is_built, given))}
-        read = {name for name, given in values.items() if any(map(from_file, given))}
+        built, read = _where(values, is_built), _where(values, _is_from_file)
         for node in nodes:
             if not isinstance(node, ast.Call):
                 continue
@@ -109,10 +109,21 @@ def _python(content: str) -> Iterator[Place]:
                 if is_built(command) or isinstance(command, ast.Name) and command.id in built:
                     yield "command_injection", node.lineno
             elif isinstance(node.func, ast.Name) and node.func.id == "exec":
-                code = argument(node)
-                used = free_names(code) if code is not None else set()
-                if code is not None and not (used <= constants or used & read or from_file(code)):
+                if _runs_a_value(argument(node), constants, read):
                     yield "dynamic_eval", node.lineno
+
+
+def _where(values: dict[str, list[ast.expr]], is_wanted: Callable[[ast.expr], bool]) -> set[str]:
+    """The names that get such a value at least once."""
+    return {name for name, given in values.items() if any(map(is_wanted, given))}
+
+
+def _runs_a_value(code: ast.expr | None, constants: set[str], read: set[str]) -> bool:
+    """read: the names that hold the content of a file."""
+    if code is None:
+        return False
+    used = free_names(code)
+    return not (used <= constants or used & read or _is_from_file(code))
 
 
 # --- JavaScript and TypeScript ---
@@ -136,11 +147,9 @@ _CALLED = re.compile(r"(?<![\w$.])([\w$]+(?:\.[\w$]+)?)\s*\(")
 _SHELL_TRUE = re.compile(r"\bshell\s*:\s*true\b")
 
 
-def shell_calls(script: Script) -> Iterator[tuple[int, list[tuple[int, int]]]]:
-    """(opening parenthesis, arguments) of each call of `child_process` that uses a shell."""
-    if "child_process" not in script.source:
-        return
-    known: dict[str, bool] = {}  # what is called -> whether it always uses a shell
+def _commands(script: Script) -> dict[str, bool]:
+    """What a file calls to run a command -> whether it always uses a shell."""
+    known: dict[str, bool] = {}
     for found in _FROM_MODULE.finditer(script.source):
         names = found["a"] or found["b"]
         braces = names[names.find("{") + 1 : names.rfind("}")] if "{" in names else ""
@@ -153,6 +162,12 @@ def shell_calls(script: Script) -> Iterator[tuple[int, list[tuple[int, int]]]]:
     for made in _PROMISIFIED.finditer(script.code):
         if made[2] in known:
             known[made[1]] = known[made[2]]
+    return known
+
+
+def shell_calls(script: Script) -> Iterator[tuple[int, list[tuple[int, int]]]]:
+    """(opening parenthesis, arguments) of each call of `child_process` that uses a shell."""
+    known = _commands(script) if "child_process" in script.source else {}
     if not known:
         return
     done = 0

@@ -86,51 +86,15 @@ class CheckContext:
         in entries (MAX_MATCHING) and in characters (MAX_MATCHING_CHARS) before a path is built.
         A folder is checked before it is listed, so nothing outside the project is.
         """
+        search = _Search(self)
         found: set[str] = set()
         seen: set[str] = set()
-        left, chars = MAX_MATCHING, MAX_MATCHING_CHARS
         try:
             for pattern in patterns:  # read one by one: they may be built on demand
-                if (chars := chars - len(pattern)) < 0:
-                    return None
-                if pattern in seen:
-                    continue
-                seen.add(pattern)
-                paths = [""]
-                for part in pattern.split("/"):
-                    if len(part) > MAX_NAME_CHARS:
-                        return None
-                    if not _WILDCARD.search(part):
-                        chars -= sum(map(len, paths)) + len(paths) * (len(part) + 1)
-                        if chars < 0:
-                            return None
-                        paths = [posixpath.join(folder, part) for folder in paths]
-                        continue
-                    folders, paths = paths, []
-                    for folder in folders:
-                        if self.root is None or not is_in_root(self.root, folder):
-                            return None
-                        try:
-                            with os.scandir(self.root / folder) as entries:
-                                for entry in entries:
-                                    chars -= len(folder) + len(entry.name) + 1
-                                    if (left := left - 1) < 0 or chars < 0:
-                                        return None
-                                    if fnmatchcase(entry.name, part):
-                                        paths.append(posixpath.join(folder, entry.name))
-                        except (FileNotFoundError, NotADirectoryError):
-                            pass
-                if (left := left - 1 - len(paths)) < 0:
-                    return None
-                for path in paths:
-                    if self.root is None:
-                        if path not in self._cache:
-                            return None
-                    elif not is_in_root(self.root, path):
-                        return None
-                    elif not (self.root / path).is_file():
-                        continue
-                    found.add(path)
+                search.spend(0, len(pattern))
+                if pattern not in seen:
+                    seen.add(pattern)
+                    found.update(search.files(pattern))
         except (OSError, RuntimeError, ValueError):
             return None
         return found
@@ -149,6 +113,53 @@ class CheckContext:
         for rel in self.files:
             if language_of(rel) and (content := self.code(rel)) is not None:
                 yield rel, content
+
+
+class _Search:
+    """One CheckContext.matching. ValueError when the files cannot all be known."""
+
+    def __init__(self, ctx: CheckContext) -> None:
+        self.ctx = ctx
+        self.entries, self.chars = MAX_MATCHING, MAX_MATCHING_CHARS  # what is left to look at
+
+    def spend(self, entries: int, chars: int) -> None:
+        self.entries -= entries
+        self.chars -= chars
+        if self.entries < 0 or self.chars < 0:
+            raise ValueError("too much to look at")
+
+    def files(self, pattern: str) -> Iterator[str]:
+        paths = [""]
+        for part in pattern.split("/"):
+            if len(part) > MAX_NAME_CHARS:
+                raise ValueError("no file has such a name")
+            if _WILDCARD.search(part):
+                paths = [path for folder in paths for path in self._listed(folder, part)]
+            else:
+                self.spend(0, sum(map(len, paths)) + len(paths) * (len(part) + 1))
+                paths = [posixpath.join(folder, part) for folder in paths]
+        self.spend(1 + len(paths), 0)
+        return filter(self._is_file, paths)
+
+    def _listed(self, folder: str, part: str) -> Iterator[str]:
+        """The entries of a folder that a part of a pattern finds."""
+        root = self.ctx.root
+        if root is None or not is_in_root(root, folder):
+            raise ValueError("a folder outside the project")
+        try:
+            with os.scandir(root / folder) as entries:
+                for entry in entries:
+                    self.spend(1, len(folder) + len(entry.name) + 1)
+                    if fnmatchcase(entry.name, part):
+                        yield posixpath.join(folder, entry.name)
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+
+    def _is_file(self, path: str) -> bool:
+        root = self.ctx.root
+        if path not in self.ctx._cache if root is None else not is_in_root(root, path):
+            raise ValueError("a file that cannot be known")
+        return root is None or (root / path).is_file()
 
 
 RULE_IDS: dict[str, str | None] = {
