@@ -6,6 +6,7 @@ looks like a check. Validation can happen elsewhere, so the assistant judges the
 
 import ast
 import re
+from bisect import bisect_left
 from collections.abc import Iterator
 
 from aetheris.checks.base import (
@@ -208,8 +209,9 @@ def _javascript(content: str, language: str) -> Iterator[int]:
         conditions, tainted = _conditions(script, start, end), _tainted(handler)
         if _VALUE.search(conditions) or tainted & set(IDENTIFIER.findall(conditions)):
             continue  # it looks at its input
-        calls = [*_sinks(script.code, start, end), *(s for s in shells if start < s < end)]
-        yield from map(script.line, _unchecked(script, sorted(calls), tainted))
+        inside = shells[bisect_left(shells, start) : bisect_left(shells, end)]
+        calls = sorted([*_sinks(script.code, start, end), *inside])
+        yield from map(script.line, _unchecked(script, calls, tainted))
 
 
 def _conditions(script: Script, start: int, end: int) -> str:

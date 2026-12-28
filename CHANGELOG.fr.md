@@ -38,6 +38,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Moins de faux positifs : une variable ou le nom d'une variable d'environnement pris pour un secret, les adresses sur des domaines d'exemple, l'utilisateur d'une URL sans mot de passe ou `git@` pris pour un courriel, les boucles et les tris sur l'élément de la boucle externe, une chaîne qui repart de zéro à chaque tour, et la complexité et les blocs répétés des pages HTML générées (#168).
 - Trois de plus : `size += "scope".length`, qui ajoute un nombre ; `import type` et `import("./b")`, qui ne créent pas d'import circulaire ; et un journal dont le seul argument est un texte fixe, comme `console.log("card removed")` (#169).
 - Dans la revue d'un diff, l'import d'un module absent de la revue n'est plus pris pour l'import de son paquet, ce qui donnait un faux import circulaire (#179).
+- Un fichier JavaScript avec des milliers de routes et de commandes shell est lu en temps linéaire (#170).
 
 ## [7.1.0] - 2026-12-27
 

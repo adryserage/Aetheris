@@ -148,6 +148,8 @@ HOSTILE = {
     "constants": "const {exec} = require('child_process');" + "const a = b;exec(a);" * (SIZE // 21),
     "routes": "app.post('/a', (req) => { if (a) db.find(req.body) });" * (SIZE // 54),
     "routes in routes": "app.post('/a', db.find(req.body, " * (SIZE // 33),
+    "routes that run a command": "const {exec} = require('child_process');"
+    + "app.get('/a',()=>{exec(`a ${b}`)});" * (SIZE // 35),
     "one route": "app.post('/a', (req) => {"
     + "const a = req.body;db.find(a);" * (SIZE // 30)
     + "})",

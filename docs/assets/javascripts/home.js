@@ -35,6 +35,19 @@
 
   let W, H, X, Y, R, narrow, dark, ticks, arcs, floods;
 
+  // One state per step of a tick: angle, inner radius, outer radius (of R), color, opacity.
+  function states(id, own, fg, len, a, score, on) {
+    const skipped = id === SKIPPED, first = id === "security";
+    const found = { data_privacy: "#d0508f", qa_synthesis: "#8d86a3", architecture: "#6f86ff" }[id];
+    return [
+      { a, i: 1, o: 1.06 + len * 0.26, c: own, w: 1 },
+      skipped ? { a, i: 1, o: 1.03, c: fg, w: 0.3 } : { a, i: 1, o: 1.06 + len * 0.26, c: own, w: 1 },
+      first ? { a, i: 0.97, o: 1.1 + len * 0.42, c: rgb("#ffffff"), w: 1 } : { a, i: 1.06, o: 1.1, c: rgb("#2a0700"), w: 0.5 },
+      { a, i: 1, o: 1.05 + len * 0.2, c: found ? rgb(found) : own, w: skipped ? 0.15 : 1 },
+      { a: score, i: 1, o: on ? 1.24 : 1.07, c: rgb("#2d2100"), w: on ? 1 : 0.4 },
+    ];
+  }
+
   let born, shown = -1;
   function build() {
     const style = getComputedStyle(home);
@@ -53,18 +66,9 @@
       const own = color(`--${id}`), inside = color(`--${id}-in`), from = angle;
       for (const bar of bars) {
         const len = LENGTH[bar.className], score = -Math.PI / 2 + (k / total) * TAU;
-        const on = k / total < SCORE / 100, skipped = id === SKIPPED, first = id === "security";
-        // One state per step: angle, inner radius, outer radius (of R), color, opacity.
-        const a = angle + slot / 2;
         ticks.push({
           bar: bar.firstChild, id: bar.dataset.id, order: k / total, inside, slot,
-          at: [
-            { a, i: 1, o: 1.06 + len * 0.26, c: own, w: 1 },
-            { a, i: 1, o: skipped ? 1.03 : 1.06 + len * 0.26, c: skipped ? fg : own, w: skipped ? 0.3 : 1 },
-            { a, i: first ? 0.97 : 1.06, o: first ? 1.1 + len * 0.42 : 1.1, c: first ? rgb("#ffffff") : rgb("#2a0700"), w: first ? 1 : 0.5 },
-            { a, i: 1, o: 1.05 + len * 0.2, c: id === "data_privacy" ? rgb("#d0508f") : id === "qa_synthesis" ? rgb("#8d86a3") : id === "architecture" ? rgb("#6f86ff") : color(`--${id}`), w: skipped ? 0.15 : 1 },
-            { a: score, i: 1, o: on ? 1.24 : 1.07, c: rgb("#2d2100"), w: on ? 1 : 0.4 },
-          ],
+          at: states(id, own, fg, len, angle + slot / 2, score, k / total < SCORE / 100),
         });
         angle += slot; k++;
       }
@@ -111,12 +115,26 @@
     born ??= now;
     let s = progress();
     const box = mosaic.getBoundingClientRect(), top = stage.getBoundingClientRect().top;
-    let fly = clamp((H * 0.98 - box.top) / (H * 0.8));
-    if (calm.matches) { s = Math.round(s); fly = fly > 0.4 ? 1 : 0; }
-    const i = Math.min(3, Math.floor(s)), f = s - i;
-    const grow = calm.matches ? 1 : clamp((now - born) / 1500);
-    const turn = calm.matches ? 0 : (((now - born) * 0.00005) % TAU) * (1 - clamp(s * 1.4));
+    let fly = clamp((H * 0.98 - box.top) / (H * 0.8)), grow = clamp((now - born) / 1500);
+    let turn = (((now - born) * 0.00005) % TAU) * (1 - clamp(s * 1.4));
+    if (calm.matches) { s = Math.round(s); fly = fly > 0.4 ? 1 : 0; grow = 1; turn = 0; }
 
+    // Smaller for the names around the ring, larger on a phone to read the code.
+    const zoom = narrow ? 1 + 0.22 * clamp(1 - Math.abs(s - 3) * 2) : 1 - 0.2 * smooth(1.4 - Math.abs(s - 1) * 1.6);
+    paint(s, zoom, top > -H + 40); // then the header lies on the stage
+    ctx.clearRect(0, 0, W, H);
+    home.classList.toggle("flying", fly < 1);
+    if (fly >= 1) return;
+    const cy = Y + top, r = R * zoom;
+    for (const t of ticks) drawTick(t, s, fly, grow, turn, box, cy, r);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    drawNames(clamp(1 - Math.abs(s - 1) * 2.2), cy, r);
+    drawBeams(smooth((s - 2.55) / 0.45) * (1 - smooth((s - 3.15) / 0.35)), cy, r);
+  }
+
+  // The colors and sizes the page takes from the step.
+  function paint(s, zoom, over) {
+    const i = Math.min(3, Math.floor(s)), f = s - i;
     const back = blend(floods[i][0], floods[i + 1][0], f), text = blend(floods[i][1], floods[i + 1][1], smooth((f - 0.3) / 0.4));
     if (s !== shown) {
       shown = s;
@@ -125,76 +143,68 @@
       stage.style.setProperty("--file", 1 - 0.75 * clamp(1 - Math.abs(s - 2) * 1.6) - smooth((s - 3.3) / 0.4));
       stage.style.setProperty("--final", smooth((s - 3.6) / 0.4));
     }
-    // Smaller for the names around the ring, larger on a phone to read the code.
-    const zoom = narrow ? 1 + 0.22 * clamp(1 - Math.abs(s - 3) * 2) : 1 - 0.2 * smooth(1.4 - Math.abs(s - 1) * 1.6);
-    const r = R * zoom;
     stage.style.setProperty("--zoom", zoom);
     if (narrow) steps.forEach((step, n) => (step.style.opacity = clamp(1.6 - Math.abs(s - n) * 2.4)));
-    const over = top > -H + 40; // the header lies on the stage
     const bar = document.documentElement.style;
     if (over) { bar.setProperty("--bar", css(back)); bar.setProperty("--bar-ink", css(text)); }
     else { bar.removeProperty("--bar"); bar.removeProperty("--bar-ink"); }
+  }
 
-    ctx.clearRect(0, 0, W, H);
-    home.classList.toggle("flying", fly < 1);
-    const cy = Y + top;
-    const hit = smooth((s - 2.55) / 0.45) * (1 - smooth((s - 3.15) / 0.35));
-
-    if (fly < 1) {
-      for (const t of ticks) {
-        const p = t.at[i], q = t.at[i + 1];
-        const e = smooth(f * 1.35 - t.order * 0.35); // the change runs around the ring
-        const a = mix(p.a, q.a, e) + turn;
-        const born1 = 1 - Math.pow(1 - clamp(grow * 2.2 - t.order * 1.2), 4);
-        const r0 = mix(p.i, q.i, e) * r, r1 = mix(r0, mix(p.o, q.o, e) * r, born1);
-        let c = blend(p.c, q.c, e), alpha = mix(p.w, q.w, e) * born1;
-        const m = (r0 + r1) / 2;
-        let x = X + Math.cos(a) * m, y = cy + Math.sin(a) * m;
-        let len = r1 - r0, wide = Math.max(1.5, t.slot * r * 0.56), rot = a + Math.PI / 2;
-        if (fly > 0) {
-          const g = smooth(fly * 1.5 - t.order * 0.5), up = Math.round(rot / Math.PI) * Math.PI;
-          x = mix(x, box.left + t.to.x, g);
-          y = mix(y, box.top + t.to.y + t.to.h / 2, g) - Math.sin(g * Math.PI) * H * 0.06;
-          len = mix(len, t.to.h, g); wide = mix(wide, t.to.w, g); rot = mix(rot, up, g);
-          c = blend(c, t.inside, g); alpha = mix(alpha, 1, g);
-        }
-        if (y < -200 || y > H + 200 || alpha <= 0) continue;
-        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-        ctx.translate(x, y); ctx.rotate(rot);
-        ctx.fillStyle = css(c, alpha);
-        ctx.fillRect(-wide / 2, -len / 2, wide, len);
-      }
-      ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-
-      // The plan names the agents it chose.
-      const named = clamp(1 - Math.abs(s - 1) * 2.2);
-      if (named > 0 && !narrow) {
-        ctx.font = `650 ${Math.max(13, R * 0.05)}px Archivo`;
-        ctx.textBaseline = "middle";
-        for (const arc of arcs) {
-          const cos = Math.cos(arc.a), off = arc.id === SKIPPED;
-          ctx.fillStyle = css(floods[1][1], named * (off ? 0.5 : 1));
-          ctx.textAlign = cos > 0.25 ? "left" : cos < -0.25 ? "right" : "center";
-          const x = Math.min(X + cos * r * 1.42, W - 24 - (cos > 0.25 ? ctx.measureText(arc.name).width : 0)), y = cy + Math.sin(arc.a) * r * 1.42;
-          ctx.fillText(arc.name, x, y);
-          if (off) { const w = ctx.measureText(arc.name).width, l = cos > 0.25 ? x : cos < -0.25 ? x - w : x - w / 2; ctx.fillRect(l, y, w, 1.5); }
-        }
-      }
-
-      // The checks point at the lines.
-      lines.forEach((line, n) => {
-        const h = smooth(hit * 2.2 - n * 0.3);
-        line.style.setProperty("--hit", h);
-        line.classList.toggle("on", h > 0.5);
-        if (h <= 0) return;
-        const t = ticks.find((k) => k.id === line.dataset.rule), a = t.at[3].a, b = line.getBoundingClientRect();
-        const x0 = X + Math.cos(a) * r * 0.98, y0 = cy + Math.sin(a) * r * 0.98;
-        const x1 = b.right, y1 = b.top + b.height / 2, reach = 2 * Math.hypot(r, r);
-        ctx.strokeStyle = line.dataset.rule === "SEC-006" ? "#ffc928" : "#ff4b2b";
-        ctx.lineWidth = 2; ctx.setLineDash([reach * h, reach]); ctx.beginPath(); ctx.moveTo(x0, y0);
-        ctx.bezierCurveTo(mix(x0, X, 0.6), mix(y0, y1, 0.5), Math.max(x1, X) + r * 0.45, y1, x1 + 3, y1); ctx.stroke(); ctx.setLineDash([]);
-      });
+  function drawTick(t, s, fly, grow, turn, box, cy, r) {
+    const i = Math.min(3, Math.floor(s)), p = t.at[i], q = t.at[i + 1];
+    const e = smooth((s - i) * 1.35 - t.order * 0.35); // the change runs around the ring
+    const a = mix(p.a, q.a, e) + turn;
+    const born1 = 1 - Math.pow(1 - clamp(grow * 2.2 - t.order * 1.2), 4);
+    const r0 = mix(p.i, q.i, e) * r, r1 = mix(r0, mix(p.o, q.o, e) * r, born1);
+    let c = blend(p.c, q.c, e), alpha = mix(p.w, q.w, e) * born1;
+    const m = (r0 + r1) / 2;
+    let x = X + Math.cos(a) * m, y = cy + Math.sin(a) * m;
+    let len = r1 - r0, wide = Math.max(1.5, t.slot * r * 0.56), rot = a + Math.PI / 2;
+    if (fly > 0) {
+      const g = smooth(fly * 1.5 - t.order * 0.5), up = Math.round(rot / Math.PI) * Math.PI;
+      x = mix(x, box.left + t.to.x, g);
+      y = mix(y, box.top + t.to.y + t.to.h / 2, g) - Math.sin(g * Math.PI) * H * 0.06;
+      len = mix(len, t.to.h, g); wide = mix(wide, t.to.w, g); rot = mix(rot, up, g);
+      c = blend(c, t.inside, g); alpha = mix(alpha, 1, g);
     }
+    if (y < -200 || y > H + 200 || alpha <= 0) return;
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = css(c, alpha);
+    ctx.fillRect(-wide / 2, -len / 2, wide, len);
+  }
+
+  // The plan names the agents it chose.
+  function drawNames(alpha, cy, r) {
+    if (alpha <= 0 || narrow) return;
+    ctx.font = `650 ${Math.max(13, R * 0.05)}px Archivo`;
+    ctx.textBaseline = "middle";
+    for (const arc of arcs) {
+      const cos = Math.cos(arc.a), off = arc.id === SKIPPED, wide = ctx.measureText(arc.name).width;
+      // The part of the name on the left of its point.
+      const [align, before] = cos > 0.25 ? ["left", 0] : cos < -0.25 ? ["right", wide] : ["center", wide / 2];
+      ctx.fillStyle = css(floods[1][1], alpha * (off ? 0.5 : 1));
+      ctx.textAlign = align;
+      const x = Math.min(X + cos * r * 1.42, W - 24 - (before ? 0 : wide)), y = cy + Math.sin(arc.a) * r * 1.42;
+      ctx.fillText(arc.name, x, y);
+      if (off) ctx.fillRect(x - before, y, wide, 1.5);
+    }
+  }
+
+  // The checks point at the lines.
+  function drawBeams(hit, cy, r) {
+    lines.forEach((line, n) => {
+      const h = smooth(hit * 2.2 - n * 0.3);
+      line.style.setProperty("--hit", h);
+      line.classList.toggle("on", h > 0.5);
+      if (h <= 0) return;
+      const t = ticks.find((k) => k.id === line.dataset.rule), a = t.at[3].a, b = line.getBoundingClientRect();
+      const x0 = X + Math.cos(a) * r * 0.98, y0 = cy + Math.sin(a) * r * 0.98;
+      const x1 = b.right, y1 = b.top + b.height / 2, reach = 2 * Math.hypot(r, r);
+      ctx.strokeStyle = line.dataset.rule === "SEC-006" ? "#ffc928" : "#ff4b2b";
+      ctx.lineWidth = 2; ctx.setLineDash([reach * h, reach]); ctx.beginPath(); ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(mix(x0, X, 0.6), mix(y0, y1, 0.5), Math.max(x1, X) + r * 0.45, y1, x1 + 3, y1); ctx.stroke(); ctx.setLineDash([]);
+    });
   }
 
   const pitch = (tile, text) => (tile.querySelector("[data-pitch]").textContent = text);
