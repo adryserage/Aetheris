@@ -53,7 +53,7 @@ Lancez le serveur de votre clone dans n'importe quel client MCP avec `uvx --from
 
 ## Langue et documentation
 
-L'anglais est la langue par défaut : code, commentaires, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/tools.md` et `docs/tools.fr.md`). Changez les deux dans la même pull request : les tests comparent leur structure. `LICENSE`, `NOTICE`, les règles, les playbooks et les modèles GitHub n'existent qu'en anglais.
+L'anglais est la langue par défaut : code, commentaires, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/tools.md` et `docs/tools.fr.md`). Changez les deux dans la même pull request : les tests comparent leur structure. `LICENSE`, `NOTICE`, `CLAUDE.md`, les règles, les playbooks et les modèles GitHub n'existent qu'en anglais.
 
 Certains fichiers sont générés. Après avoir changé une règle, un contrôle ou un playbook, lancez ceci et commitez le résultat :
 

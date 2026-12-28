@@ -45,7 +45,7 @@ DOCUMENTS = [
     p
     for folder in (ROOT, ROOT / "docs", ROOT / "scripts")
     for p in sorted(folder.glob("*.md"))
-    if not p.name.endswith(".fr.md")
+    if not p.name.endswith(".fr.md") and p.name != "CLAUDE.md"
 ]
 FRENCH = re.compile(
     r"[àâçéèêëîïôûùœ«»]|\b(?:le|les|des|une|est|dans|pour|avec|qui|sont|cette|aux)\b",
