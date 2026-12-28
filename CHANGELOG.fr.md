@@ -39,6 +39,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Trois de plus : `size += "scope".length`, qui ajoute un nombre ; `import type` et `import("./b")`, qui ne créent pas d'import circulaire ; et un journal dont le seul argument est un texte fixe, comme `console.log("card removed")` (#169).
 - Dans la revue d'un diff, l'import d'un module absent de la revue n'est plus pris pour l'import de son paquet, ce qui donnait un faux import circulaire (#179).
 - Un fichier JavaScript avec des milliers de routes et de commandes shell est lu en temps linéaire (#170).
+- Trier ce qui reste de l'élément d'une boucle, comme `sorted(item - others)`, n'est plus signalé comme un tri à sortir de la boucle (#182).
 
 ## [7.1.0] - 2026-12-27
 

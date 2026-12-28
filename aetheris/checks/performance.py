@@ -43,8 +43,10 @@ _MADE_FROM = re.compile(
 # What looks like a name and is none: an attribute, a plain string.
 _NOT_READ = re.compile(r"""(?<=[\w$)\]])\.[\w$]+|(["'`])[\w$ .-]*\1""")
 _PART = r"[A-Za-z_$][\w$]*(?:\.[\w$]+)*(?:\[[^\[\]:\"'`]*\])?(?:\.\w+\(\))?"
+# `item - others` holds nothing more than the item, `item + others` does.
 _SORTED = re.compile(
-    rf"\bsorted\s*\(\s*(?P<given>{_PART})\s*[,)]|(?<![\w$.)\]])(?P<own>{_PART})\.sort\s*\("
+    rf"\bsorted\s*\(\s*(?P<given>{_PART})\s*(?:-\s*{_PART}\s*)?[,)]"
+    rf"|(?<![\w$.)\]])(?P<own>{_PART})\.sort\s*\("
 )
 _CONCAT = re.compile(r"(?<![\w$.\]])(?P<name>[A-Za-z_$][\w$]*)\s*\+=")
 
