@@ -53,7 +53,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
 
 ## Language and documentation
 
-English is the default language: code, comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/tools.md` and `docs/tools.fr.md`). Change both in the same pull request: the tests compare their structure. `LICENSE`, `NOTICE`, the rules, the playbooks and the GitHub templates exist in English only.
+English is the default language: code, comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/tools.md` and `docs/tools.fr.md`). Change both in the same pull request: the tests compare their structure. `LICENSE`, `NOTICE`, `CLAUDE.md`, the rules, the playbooks and the GitHub templates exist in English only.
 
 Some files are generated. After you change a rule, a check or a playbook, run these and commit the result:
 

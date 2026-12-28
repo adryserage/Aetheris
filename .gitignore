@@ -68,7 +68,6 @@ MANIFEST
 /docs/analyses/
 /docs/metrics/
 
-# Local assistant instructions, never committed
-CLAUDE.md
+# Local assistant folders, never committed
 .claude/
 .agents/
