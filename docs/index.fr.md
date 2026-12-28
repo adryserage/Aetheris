@@ -40,7 +40,7 @@ t:
       metrics: [Métriques, "Taille et complexité, fichier par fichier."]
       data_privacy: [Données personnelles, "Données dans les journaux, consentement, conservation."]
       api_contract: [Contrat d'API, "Routes que rien n'appelle, appels vers des routes absentes."]
-      dependency: [Dépendances, "Vulnérabilités connues, paquets dépréciés, licences, versions et verrouillages."]
+      dependency: [Dépendances, "Vulnérabilités connues, paquets dépréciés ou inactifs, licences que vous refusez, versions et verrouillages."]
       performance: [Performance, "Requêtes en boucle, appels bloquants."]
       architecture: [Architecture, "Imports circulaires, couches qui débordent."]
       type_safety: [Typage, "Conversions risquées, erreurs de type masquées."]
@@ -55,8 +55,8 @@ t:
       - [hidden_git_repository, security, "Un dépôt git déguisé en dossier ordinaire"]
       - [osv_lookup, dependency, "Vulnérabilités connues, celles des attaques en premier"]
       - [unverified_package, dependency, "Paquets qui n'existent pas ou en imitent un populaire"]
-      - [depsdev_lookup, dependency, "Paquets dépréciés, licences qui ne vont pas avec la vôtre"]
-      - [scorecard_lookup, dependency, "Dépendances directes au score OpenSSF Scorecard bas"]
+      - [depsdev_lookup, dependency, "Paquets dépréciés, licences que vous refusez ou qui ne vont pas avec la vôtre"]
+      - [scorecard_lookup, dependency, "Dépendances directes au score OpenSSF Scorecard bas ou sans activité récente"]
       - [manifest_parse, dependency, "Manifestes illisibles"]
       - [circular_imports, architecture, "Fichiers Python, JavaScript et TypeScript qui s'importent en boucle"]
       - [metric_thresholds, code_quality, "Fonctions trop longues, trop imbriquées ou trop complexes"]
@@ -69,7 +69,7 @@ t:
       - [pii_patterns, data_privacy, "Numéros de carte, courriels et données personnelles dans les journaux"]
   privacy:
     title: Aetheris n'envoie votre code nulle part
-    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour vérifier vos paquets : dans OSV, CISA KEV, EPSS et, si vous lui donnez un jeton, VulnCheck KEV pour les vulnérabilités, dans les registres npm et PyPI pour s'assurer qu'un paquet peu connu existe et sert, dans deps.dev pour les paquets dépréciés et les licences, et dans OpenSSF Scorecard pour la santé de vos dépendances directes. Les noms de vos registres privés ne sont jamais envoyés à npm ni à PyPI. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
+    text: "Aetheris n'appelle jamais de modèle d'IA. En mode local, il lit le dossier de votre projet et n'appelle le réseau que pour vérifier vos paquets : dans OSV, CISA KEV, EPSS et, si vous lui donnez un jeton, VulnCheck KEV pour les vulnérabilités, dans les registres npm et PyPI pour s'assurer qu'un paquet peu connu existe et sert, dans deps.dev pour les paquets dépréciés et les licences, et dans OpenSSF Scorecard pour la santé de vos dépendances directes. Pour la revue d'un diff, il ne vérifie que les paquets ajoutés ou changés. Les noms de vos registres privés ne sont jamais envoyés à npm ni à PyPI. Il envoie les identifiants des vulnérabilités trouvées, les noms `owner/repo` des dépôts, et ceci pour chaque paquet :"
     inside: Votre machine
     items: [Votre code source, Les secrets trouvés, Les constats et le rapport]
     outside: Bases publiques
@@ -108,7 +108,7 @@ t:
   footer: Logiciel libre sous licence Apache 2.0
 ---
 
-La documentation est en anglais et en français. Les 157 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur.
+La documentation est en anglais et en français. Les 157 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur. Ces pages suivent la branche `main` : le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md) liste sous `[Unreleased]` ce qui n'est pas encore publié, et la page [Installation](installation.md#mettre-a-jour-et-lancer-une-version-pas-encore-publiee) dit comment l'utiliser dès maintenant.
 
 | Page | Contenu |
 | --- | --- |
