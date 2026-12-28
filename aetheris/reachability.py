@@ -7,7 +7,6 @@ The assistant reads the code and gives the verdict.
 import ast
 import json
 import re
-import tomllib
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +15,7 @@ from typing import Any, Literal, get_args
 from aetheris.cache import Cache
 from aetheris.checks import CheckContext
 from aetheris.checks.base import parse_python, unix_newlines
-from aetheris.checks.dependency import known_ids, parse_lockfile
+from aetheris.checks.dependency import known_ids, parse_lockfile, read_toml, toml_at
 from aetheris.checks.literals import Literal as Span
 from aetheris.checks.literals import blank
 from aetheris.checks.vulnerabilities import Flaw, Package, known_flaws, package_name
@@ -181,80 +180,113 @@ def _shown_text(code: str) -> list[tuple[int, int]]:
 
     One pass, in linear time. Only inside a tag that closes: `<T>(a: T) => a` is a type.
     """
-    found: list[tuple[int, int]] = []
-    frames: list[_Frame] = []  # the code of the file is no frame
-    names: dict[str, int] = {}  # how many open tags have each name
-    position = 0
-    while True:
-        top = frames[-1] if frames else None
-        if top and top.kind == "tag":
-            end = _ATTRIBUTES.match(code, position).end()  # type: ignore[union-attr]
-            sign = code[end : end + 1]
-            position = end + 1
-            if sign == "{":
-                frames.append(_Frame("code"))
+    return _Page(code).read()
+
+
+class _Page:
+    """The reading of a code: what is open at a position, and the text found before it."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.position = 0
+        self.found: list[tuple[int, int]] = []
+        self.frames: list[_Frame] = []  # the code of the file is no frame
+        self.names: dict[str, int] = {}  # how many open tags have each name
+
+    def read(self) -> list[tuple[int, int]]:
+        while True:
+            top = self.frames[-1] if self.frames else None
+            if top and top.kind == "tag":
+                self._read_attributes(top.name)
                 continue
-            frames.pop()
-            if sign != ">":
-                position = end  # no tag: `a = <T,>(b: T) => b`
-            elif code[end - 1] != "/":
-                frames.append(_Frame("children", top.name))
-                names[top.name] = names.get(top.name, 0) + 1
-            if frames:
-                frames[-1].start = position
-            continue
-        mark = _MARK.search(code, position)
-        if mark is None:
-            return sorted(found)
-        start, sign = mark.start(), mark.group()
-        position = start + 1
-        if top and top.kind == "children" and sign in "}>":
-            # No text holds one: the tag was none, as in `<T>(a: T) => a`.
-            while frames and frames[-1].kind != "code":
-                frame = frames.pop()
-                if frame.kind == "children":
-                    names[frame.name] -= 1
-                if sign == ">":
+            mark = _MARK.search(self.code, self.position)
+            if mark is None:
+                return sorted(self.found)
+            self.position = mark.end()
+            if top and top.kind == "children":
+                self._read_in_children(top, mark.start(), mark.group())
+            else:
+                self._read_in_code(top, mark.start(), mark.group())
+
+    def _resume(self) -> None:
+        """What is open goes on from here."""
+        if self.frames:
+            self.frames[-1].start = self.position
+
+    def _close(self) -> _Frame:
+        frame = self.frames.pop()
+        if frame.kind == "children":
+            self.names[frame.name] -= 1
+        return frame
+
+    def _read_attributes(self, name: str) -> None:
+        attributes = _ATTRIBUTES.match(self.code, self.position)
+        end = attributes.end() if attributes else self.position
+        sign = self.code[end : end + 1]
+        self.position = end + 1
+        if sign == "{":
+            self.frames.append(_Frame("code"))
+            return
+        self.frames.pop()
+        if sign != ">":
+            self.position = end  # no tag: `a = <T,>(b: T) => b`
+        elif self.code[end - 1] != "/":
+            self.frames.append(_Frame("children", name))
+            self.names[name] = self.names.get(name, 0) + 1
+        self._resume()
+
+    def _read_in_code(self, top: _Frame | None, start: int, sign: str) -> None:
+        """top: the code between braces, or None for the code of the file."""
+        if sign == "<":
+            tag = _TAG.match(self.code, start) if _starts_tag(self.code, start) else None
+            if tag:
+                self.frames.append(_Frame("tag", tag[1] or ""))
+                self.position = tag.end()
+        elif top and sign == "{":
+            top.depth += 1
+        elif top and sign == "}" and top.depth:
+            top.depth -= 1
+        elif top and sign == "}":
+            self.frames.pop()
+            self._resume()
+
+    def _read_in_children(self, top: _Frame, start: int, sign: str) -> None:
+        if sign in "}>":
+            self._leave_text(start, sign)
+            return
+        closing = _CLOSING_TAG.match(self.code, start) if sign == "<" else None
+        if closing:
+            self.position = closing.end()
+            if self.names.get(closing[1]):
+                top.texts.append((top.start, start))
+                self._close_tag(closing[1])
+            return
+        tag = _TAG.match(self.code, start) if sign == "<" else None
+        if tag or sign == "{":
+            top.texts.append((top.start, start))
+            self.frames.append(_Frame("tag", tag[1] or "") if tag else _Frame("code"))
+            self.position = tag.end() if tag else self.position
+
+    def _leave_text(self, start: int, sign: str) -> None:
+        """No text holds a `}` or a `>`: the tag was none, as in `<T>(a: T) => a`."""
+        if sign == ">":
+            self._close()
+            self._resume()
+            return
+        while self.frames and self.frames[-1].kind != "code":
+            self._close()
+        self._resume()
+        self._read_in_code(self.frames[-1] if self.frames else None, start, sign)
+
+    def _close_tag(self, name: str) -> None:
+        """A tag left open inside lost its end: <p>a // b</p>"""
+        while True:
+            frame = self._close()
+            if frame.kind == "children":
+                self.found += frame.texts
+                if frame.name == name:
                     break
-            top = frames[-1] if frames else None
-            if top:
-                top.start = position
-            if sign == ">":
-                continue
-        if top is None or top.kind == "code":
-            if sign == "<":
-                tag = _TAG.match(code, start) if _starts_tag(code, start) else None
-                if tag:
-                    frames.append(_Frame("tag", tag[1] or ""))
-                    position = tag.end()
-            elif top and sign == "{":
-                top.depth += 1
-            elif top and sign == "}" and top.depth:
-                top.depth -= 1
-            elif top and sign == "}":
-                frames.pop()
-                frames[-1].start = position
-            continue
-        closing = _CLOSING_TAG.match(code, start) if sign == "<" else None
-        tag = _TAG.match(code, start) if sign == "<" and not closing else None
-        if closing and names.get(closing[1]):
-            top.texts.append((top.start, start))
-            while True:  # a tag left open inside lost its end: <p>a // b</p>
-                frame = frames.pop()
-                if frame.kind == "children":
-                    names[frame.name] -= 1
-                    found += frame.texts
-                    if frame.name == closing[1]:
-                        break
-            position = closing.end()
-            if frames:
-                frames[-1].start = position
-        elif closing:
-            position = closing.end()
-        elif tag or sign == "{":
-            top.texts.append((top.start, start))
-            frames.append(_Frame("tag", tag[1] or "") if tag else _Frame("code"))
-            position = tag.end() if tag else position
+        self._resume()
 
 
 def _script_imports(rel: str, content: str, regex: re.Pattern[str]) -> Found:
@@ -305,26 +337,30 @@ def _python_imports(tree: ast.Module, names: set[str]) -> Found:
         )
 
     for node in ast.walk(tree):
+        modules: list[tuple[int, str]] = []
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                if is_package(alias.name):
-                    yield alias.lineno, alias.name
+            modules = [(alias.lineno, alias.name) for alias in node.names]
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            if is_package(node.module):
-                yield node.lineno, node.module
-                continue
-            for alias in node.names:  # from google.cloud import storage
-                if is_package(module := f"{node.module}.{alias.name}"):
-                    yield alias.lineno, module
+            modules = [(node.lineno, node.module)]
+            if not is_package(node.module):  # from google.cloud import storage
+                modules = [(alias.lineno, f"{node.module}.{alias.name}") for alias in node.names]
         elif isinstance(node, ast.Call):
-            called = getattr(node.func, "attr", getattr(node.func, "id", ""))
-            if called not in _DYNAMIC_IMPORTS:
-                continue
-            given = node.args[:1] or [k.value for k in node.keywords if k.arg == "name"]
-            for value in given:
-                if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    if is_package(value.value):
-                        yield node.lineno, value.value
+            modules = _dynamic_imports(node)
+        for line, module in modules:
+            if is_package(module):
+                yield line, module
+
+
+def _dynamic_imports(call: ast.Call) -> list[tuple[int, str]]:
+    """The module a call such as `import_module("a")` loads."""
+    if getattr(call.func, "attr", getattr(call.func, "id", "")) not in _DYNAMIC_IMPORTS:
+        return []
+    given = call.args[:1] or [k.value for k in call.keywords if k.arg == "name"]
+    return [
+        (call.lineno, value.value)
+        for value in given
+        if isinstance(value, ast.Constant) and isinstance(value.value, str)
+    ]
 
 
 def _mentions(ecosystem: str, text: str, name: str) -> bool:
@@ -403,32 +439,22 @@ def _package_json(text: str) -> _Manifest:
     return _Manifest(names)
 
 
-# tomllib reads a key of n parts in quadratic time: 1 MiB of `a.a.a` takes over a minute.
-_ENDLESS_KEY = re.compile(
-    r"(?:(?:(?<![\w-])[\w-]++|\"[^\"\n]*+\"|'[^'\n]*+')[ \t]*+\.[ \t]*+){100}"
-)
-
-
 def _pyproject(text: str) -> _Manifest:
-    if _ENDLESS_KEY.search(text):
-        raise ValueError("a key has too many parts")
-    data = tomllib.loads(text)
-    project = data.get("project") or {}
-    tool = data.get("tool") or {}
-    poetry, uv, pdm = (tool.get(name) or {} for name in ("poetry", "uv", "pdm"))
+    data = read_toml(text)
+    poetry = toml_at(data, "tool", "poetry")
     lists = [
-        project.get("dependencies") or [],
-        *(project.get("optional-dependencies") or {}).values(),
-        *(data.get("dependency-groups") or {}).values(),
-        (data.get("build-system") or {}).get("requires") or [],
-        uv.get("dev-dependencies") or [],
-        *(pdm.get("dev-dependencies") or {}).values(),
-        poetry.get("dependencies") or {},
-        poetry.get("dev-dependencies") or {},
-        *(group.get("dependencies") or {} for group in (poetry.get("group") or {}).values()),
+        toml_at(data, "project", "dependencies"),
+        *toml_at(data, "project", "optional-dependencies").values(),
+        *toml_at(data, "dependency-groups").values(),
+        toml_at(data, "build-system", "requires"),
+        toml_at(data, "tool", "uv", "dev-dependencies"),
+        *toml_at(data, "tool", "pdm", "dev-dependencies").values(),
+        toml_at(poetry, "dependencies"),
+        toml_at(poetry, "dev-dependencies"),
+        *(toml_at(group, "dependencies") for group in toml_at(poetry, "group").values()),
     ]
     # A dynamic list is written elsewhere, often in setup.py.
-    dynamic = {"dependencies", "optional-dependencies"} & set(project.get("dynamic") or [])
+    dynamic = {"dependencies", "optional-dependencies"} & set(toml_at(data, "project", "dynamic"))
     return _Manifest(_requirements(r for one in lists for r in one), whole=not dynamic)
 
 
@@ -464,20 +490,7 @@ def _dependency(project: Project, ecosystem: str, name: str) -> _Dependency:
     result = _Dependency()
     wanted = package_name(ecosystem, name)
     whole: set[str] = set()  # the folders whose manifest was read and says all
-    for rel in project.ctx.files:
-        parser = _parser(ecosystem, rel)
-        if parser is None:
-            continue
-        text = project.read(rel)
-        try:
-            if text is None:
-                raise ValueError("binary or unreadable")
-            manifest = parser(text)
-        except _MANIFEST_ERRORS as exc:
-            # A manifest that does not name the package, such as a broken test file, says nothing.
-            if text is None or _mentions(ecosystem, text, name):
-                result.errors.append(f"cannot parse {rel}: {exc}"[:300])
-            continue
+    for rel, manifest in _manifests(project, ecosystem, name, result.errors):
         if manifest.whole:
             whole.add(rel.rpartition("/")[0])
         if wanted in manifest.names.values():
@@ -491,6 +504,27 @@ def _dependency(project: Project, ecosystem: str, name: str) -> _Dependency:
     ):
         result.kind = "transitive"
     return result
+
+
+def _manifests(
+    project: Project, ecosystem: str, name: str, errors: list[str]
+) -> Iterator[tuple[str, _Manifest]]:
+    """Those of the ecosystem. errors gets the ones that cannot be read and may name the package."""
+    for rel in project.ctx.files:
+        parser = _parser(ecosystem, rel)
+        if parser is None:
+            continue
+        text = project.read(rel)
+        try:
+            if text is None:
+                raise ValueError("binary or unreadable")
+            manifest = parser(text)
+        except _MANIFEST_ERRORS as exc:
+            # A manifest that does not name the package, such as a broken test file, says nothing.
+            if text is None or _mentions(ecosystem, text, name):
+                errors.append(f"cannot parse {rel}: {exc}"[:300])
+            continue
+        yield rel, manifest
 
 
 def _holds(ctx: CheckContext, lock: str, ecosystem: str, wanted: str) -> bool:
@@ -590,24 +624,44 @@ def _checked_name(what: str, value: str) -> str:
     return value
 
 
+def _checked_package(package: Package) -> Package:
+    ecosystem, name, version = package
+    if ecosystem not in get_args(Ecosystem):
+        raise ValueError(f"unknown ecosystem {ecosystem!r}; known: {list(get_args(Ecosystem))}")
+    return ecosystem, _checked_name("package", name), _checked_name("version", version)
+
+
+def _checked_imports(names: list[str]) -> list[str]:
+    checked = [_checked_name("import_names", name) for name in names]
+    if len(checked) > MAX_NAMES:
+        raise ValueError(f"at most {MAX_NAMES} import_names")
+    return checked
+
+
+def _advice(
+    blocked: list[tuple[str, bool]], searched: bool, hosted: bool
+) -> tuple[list[str], list[str]]:
+    """(the verdicts allowed, what to do). blocked: what leaves only unknown, when it is true."""
+    reasons = [text for text, applies in blocked if applies]
+    to_check = [_READ_ADVISORY, _FIND_FUNCTION, _VERDICTS]
+    to_check += [*reasons, _KEEP] if reasons else [_KEEP, _LOWER]
+    to_check += [_WRONG_NAME, _NOT_SEARCHED] if searched else [_NO_SEARCH]
+    if hosted:
+        to_check.append(_SENT_ONLY)
+    return ["unknown"] if reasons else VERDICTS, to_check
+
+
 def check_package(
     package: Package, import_names: list[str] | None, project: Project
 ) -> dict[str, Any]:
     """The advisory, the imports and the verdicts allowed for one package version."""
-    ecosystem = package[0]
-    if ecosystem not in get_args(Ecosystem):
-        raise ValueError(f"unknown ecosystem {ecosystem!r}; known: {list(get_args(Ecosystem))}")
-    name, version = _checked_name("package", package[1]), _checked_name("version", package[2])
-    given = [_checked_name("import_names", one) for one in import_names or []]
-    if len(given) > MAX_NAMES:
-        raise ValueError(f"at most {MAX_NAMES} import_names")
+    package = ecosystem, name, version = _checked_package(package)
+    given = _checked_imports(import_names or [])
 
-    osv_errors: list[str] = []
+    errors: list[str] = []
     cache = Cache.for_project(project.ctx.root)
-    package = (ecosystem, name, version)
-    ids = known_ids([package], cache, osv_errors)
-    answered = package in ids and not osv_errors
-    errors = list(osv_errors)
+    ids = known_ids([package], cache, errors)
+    answered = package in ids and not errors
     known, _, current = known_flaws(ids, cache, errors)
     flaws = sorted(known.get(package, []), key=lambda flaw: flaw.rank)
 
@@ -619,38 +673,27 @@ def check_package(
     errors += map(printable, problems[:MAX_ERRORS])
     if len(problems) > MAX_ERRORS:
         errors.append(f"{len(problems) - MAX_ERRORS} more files could not be read")
-    incomplete = searched and bool(project.truncated or problems)
 
-    to_check = [_READ_ADVISORY, _FIND_FUNCTION, _VERDICTS]
-    verdicts = VERDICTS
     blocked = [
-        text
-        for text, applies in (
-            (_NO_ANSWER, not answered),
-            (_NO_FLAW, answered and not flaws),
-            (_INCOMPLETE, incomplete),
-            (_NO_IMPORT, searched and not found),
-        )
-        if applies
+        (_NO_ANSWER, not answered),
+        (_NO_FLAW, answered and not flaws),
+        (_INCOMPLETE, searched and bool(project.truncated or problems)),
+        (_NO_IMPORT, searched and not found),
     ]
-    if blocked:
-        verdicts = ["unknown"]
-        to_check += [*blocked, _KEEP]
-    else:
-        to_check += [_KEEP, _LOWER]
-    to_check += [_WRONG_NAME, _NOT_SEARCHED] if searched else [_NO_SEARCH]
-    if project.hosted:
-        to_check.append(_SENT_ONLY)
+    verdicts, to_check = _advice(blocked, searched, project.hosted)
+    imports: dict[str, Any] = {
+        "import_names": names,
+        "imports": found[:MAX_IMPORTS],
+        "import_count": len(found),
+        "imported": bool(found),
+    }
     return {
         "package": printable(name),
         "version": printable(version),
         "ecosystem": ecosystem,
         "vulnerabilities": [_vulnerability(f, current) for f in flaws[:MAX_VULNERABILITIES]],
         "vulnerability_count": len(flaws),
-        "import_names": names if searched else None,
-        "imports": found[:MAX_IMPORTS] if searched else None,
-        "import_count": len(found) if searched else None,
-        "imported": bool(found) if searched else None,
+        **(imports if searched else dict.fromkeys(imports)),
         "dependency": dependency.kind,
         "declared_in": dependency.declared_in,
         "verdicts": verdicts,

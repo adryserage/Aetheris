@@ -62,15 +62,7 @@ class Registry:
                 raise answer
             return respond(url, *((answer, b"") if isinstance(answer, int) else (200, answer)))
         if url.startswith(NPM_DOWNLOADS):
-            names = unquote(url.removeprefix(NPM_DOWNLOADS)).split(",")
-            assert len(names) == 1 or not any(n.startswith("@") for n in names), "npm refuses it"
-            assert len(names) <= 128
-            known = {n: self.packages.get(("npm", n), (None,))[0] for n in names}
-            counts = {n: None if c is None else {"downloads": c} for n, c in known.items()}
-            if len(names) > 1:
-                return respond(url, 200, counts)
-            only = counts[names[0]]
-            return respond(url, 200, only) if only else respond(url, 404, {"error": "not found"})
+            return self._npm_downloads(url)
         name = unquote(url.split("/")[-2 if host != "registry.npmjs.org" else -1])
         ecosystem = "npm" if host == "registry.npmjs.org" else "PyPI"
         found = self.packages.get((ecosystem, name))
@@ -82,6 +74,17 @@ class Registry:
             return respond(url, 200, {"time": {"created": f"{found[1]}T10:00:00.000Z"}})
         files = [{"upload-time": f"{day}T10:00:00.1Z"} for day in (TODAY, found[1])]
         return respond(url, 200, {"files": files})
+
+    def _npm_downloads(self, url):
+        names = unquote(url.removeprefix(NPM_DOWNLOADS)).split(",")
+        assert len(names) == 1 or not any(n.startswith("@") for n in names), "npm refuses it"
+        assert len(names) <= 128
+        known = {n: self.packages.get(("npm", n), (None,))[0] for n in names}
+        counts = {n: None if c is None else {"downloads": c} for n, c in known.items()}
+        if len(names) > 1:
+            return respond(url, 200, counts)
+        only = counts[names[0]]
+        return respond(url, 200, only) if only else respond(url, 404, {"error": "not found"})
 
     def sent(self, name):
         return [url for _, url in self.requests if name in unquote(url)]

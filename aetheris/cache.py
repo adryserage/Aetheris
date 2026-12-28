@@ -173,17 +173,18 @@ def lookup(
     answered, problem = fetch(asked)
     cache.write(kind, {k: answer for k, answer in answered.items() if is_lasting(answer)})
     values |= answered
-    old = {
-        key: kept[key]
-        for key in asked
-        if use_expired and key not in answered and key in kept and kept[key].age < KEPT_SECONDS
-    }
-    values |= {key: entry.value for key, entry in old.items()}
+    ages = _add_expired(values, kept) if use_expired else []
     if problem:
-        if old:
-            age = _age(max(entry.age for entry in old.values()))
-            problem += f"; data up to {age} old used for {len(old)} of {len(keys)}"
-        if left := sum(key not in values for key in keys):
+        if ages:
+            problem += f"; data up to {_age(max(ages))} old used for {len(ages)} of {len(keys)}"
+        if left := len(set(keys) - values.keys()):
             problem += "; " + without.format(left=left, total=len(keys))
         errors.append(problem)
     return values
+
+
+def _add_expired(values: dict[str, Any], kept: dict[str, Entry]) -> list[float]:
+    """Give the missing keys the answer the cache kept. Returns the age of each one used."""
+    old = {k: e for k, e in kept.items() if k not in values and e.age < KEPT_SECONDS}
+    values |= {key: entry.value for key, entry in old.items()}
+    return [entry.age for entry in old.values()]

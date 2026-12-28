@@ -121,18 +121,24 @@ def _is_sql_tag(before: str) -> bool:
     """Whether the text before a template ends with `sql` or `sql<Row>`."""
     before = before.rstrip(" \t")  # a line break can end a comment, not a tag
     if before.endswith(">") and not before.endswith("=>"):
-        depth = 0
-        for index in range(len(before) - 1, -1, -1):
-            if before[index] == ">" and before[index - 1] != "=":
-                depth += 1
-            elif before[index] == "<":
-                depth -= 1
-                if not depth:
-                    # `sql < a && b >` compares: no type holds && or || outside its strings
-                    if not _LOGIC.search(_STRING.sub("", before[index:])):
-                        before = before[:index].rstrip(" \t")
-                    break
+        start = _type_start(before)
+        # `sql < a && b >` compares: no type holds && or || outside its strings
+        if start is not None and not _LOGIC.search(_STRING.sub("", before[start:])):
+            before = before[:start].rstrip(" \t")
     return bool(_SQL_TAG.search(before))
+
+
+def _type_start(text: str) -> int | None:
+    """Where the `<...>` that ends a text opens."""
+    depth = 0
+    for index in range(len(text) - 1, -1, -1):
+        if text[index] == ">" and text[index - 1] != "=":
+            depth += 1
+        elif text[index] == "<":
+            depth -= 1
+            if not depth:
+                return index
+    return None
 
 
 def _tagged_sql(content: str, language: str) -> set[int]:

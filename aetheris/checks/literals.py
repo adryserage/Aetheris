@@ -109,7 +109,7 @@ def _text(quote: str, escapes: bool = True) -> re.Pattern[str]:
 
 
 _TEXTS = {quote: _text(quote) for quote in ("`", "'", '"', "'''", '"""')}
-_KOTLIN_LONG = _text('"""', escapes=False)
+_KOTLIN_TEXTS = {**_TEXTS, '"""': _text('"""', escapes=False)}
 
 _REGEX = re.compile(r"/(?:[^\\/\[\n]|\\[^\n]|\[(?:[^\]\\\n]|\\[^\n])*+\]?)++(/[a-z]*+)?")
 _WORD_BEFORE_REGEX = re.compile(
@@ -193,100 +193,132 @@ def _starts_regex(content: str, slash: int, end: int, known: dict[int, bool]) ->
 
 def literals(content: str, language: str | None) -> list[Literal]:
     """The literals of a file, in order. None for a language without braces."""
-    if language not in _TOKENS:
-        return []
-    starts, starts_in_hole, tokens = _TOKENS[language]
-    found: list[Literal] = []
-    comments: dict[int, int] = {}  # end -> start
-    # For each `${` being read: the text it interrupts, where that opened, the braces open in it.
-    holes: list[tuple[re.Pattern[str], int, int]] = []
-    # For JavaScript: what the end of each open `(` means for a `/` or a `{` after it, and whether
-    # each open `{` is a block.
-    parentheses: list[str] = []
-    heads: set[int] = set()  # the ends of the parentheses a block follows
-    blocks: list[bool] = []
-    known: dict[int, bool] = {}  # see _starts_regex
-    position = 0
-    while candidate := (starts_in_hole if holes else starts).search(content, position):
-        start = candidate.start()
-        token = tokens.match(content, start)
-        if token is None:
-            position = start + 1
-            continue
-        position = token.end()
-        if token["closed"]:
-            found.append(Literal(start, position, start))
-            if content.startswith(("//", "/*"), start):
-                comments[position] = start
-            continue
-        if token["open"]:
-            continue
-        sign = token.group()
-        if sign in "/({":
-            before = _code_end(content, start, comments)
-        if sign == "/":
-            regex = (
-                _REGEX.match(content, start)
-                if _starts_regex(content, start, before, known)
-                else None
-            )
-            if regex:
-                position = regex.end()
-                known[position] = False
-            if regex and regex[1]:
-                found.append(Literal(start, position, start))
-            continue
-        if sign == "(":
-            function = _function_start(content, before, comments)
-            if function is not None:
-                is_value = _is_value(content, _code_end(content, function, comments), function)
-                kind = "" if is_value else "head"
-            elif _CONDITION.search(content, max(0, before - 12), before):
-                kind = "condition"
-            else:
-                kind = (
-                    "head" if _BEFORE_PARAMETERS.search(content, max(0, before - 7), before) else ""
-                )
-            parentheses.append(kind)
-            continue
-        if sign == ")":
-            kind = parentheses.pop() if parentheses else ""
-            if kind:
-                heads.add(position)
-            if kind == "condition":
-                known[position] = True
-            continue
-        if sign in "{}":
-            if sign == "{" or not holes or holes[-1][2]:
-                if sign == "{":
-                    blocks.append(
-                        not before
-                        or before in heads
-                        or known.get(before, False)
-                        or bool(_BEFORE_BLOCK.search(content, max(0, before - 8), before))
-                    )
-                elif blocks and blocks.pop():
-                    known[position] = True
-                if holes:
-                    text, opening, depth = holes[-1]
-                    holes[-1] = (text, opening, depth + (1 if sign == "{" else -1))
+    return _Reader(content, language).read() if language in _TOKENS else []
+
+
+class _Reader:
+    """The reading of a file: what is open at a position, and the literals found before it."""
+
+    __slots__ = (
+        *("content", "position", "found", "comments", "holes", "texts"),
+        *("starts", "starts_in_hole", "tokens", "parentheses", "heads", "blocks", "known"),
+    )
+
+    def __init__(self, content: str, language: str) -> None:
+        self.content = content
+        self.position = 0
+        self.found: list[Literal] = []
+        self.comments: dict[int, int] = {}  # end -> start
+        # For each `${` being read: the text it interrupts, where that opened, the braces open in it.
+        self.holes: list[tuple[re.Pattern[str], int, int]] = []
+        self.texts = _KOTLIN_TEXTS if language == "kotlin" else _TEXTS
+        self.starts, self.starts_in_hole, self.tokens = _TOKENS[language]
+        # For JavaScript: what the end of each open `(` means for a `/` or a `{` after it, and
+        # whether each open `{` is a block.
+        self.parentheses: list[str] = []
+        self.heads: set[int] = set()  # the ends of the parentheses a block follows
+        self.blocks: list[bool] = []
+        self.known: dict[int, bool] = {}  # see _starts_regex
+
+    def read(self) -> list[Literal]:
+        content, tokens = self.content, self.tokens
+        while candidate := (self.starts_in_hole if self.holes else self.starts).search(
+            content, self.position
+        ):
+            start = candidate.start()
+            token = tokens.match(content, start)
+            if token is None:
+                self.position = start + 1
                 continue
-            text, opening, _ = holes.pop()
+            self.position = token.end()
+            if token["closed"]:
+                self.found.append(Literal(start, self.position, start))
+                if content.startswith(("//", "/*"), start):
+                    self.comments[self.position] = start
+                continue
+            if token["open"]:
+                continue
+            sign = token.group()
+            if sign == "/":
+                self._read_slash(start)
+            elif sign == "(":
+                self._open_parenthesis(start)
+            elif sign == ")":
+                self._close_parenthesis()
+            elif sign == "{":
+                self._open_brace(start)
+            elif sign == "}" and not (self.holes and not self.holes[-1][2]):
+                self._close_brace()
+            elif not self._read_text(sign, start):
+                return []  # everything was misread since the start of the template
+        return self.found
+
+    def _read_slash(self, start: int) -> None:
+        before = _code_end(self.content, start, self.comments)
+        if not _starts_regex(self.content, start, before, self.known):
+            return
+        if regex := _REGEX.match(self.content, start):
+            self.position = regex.end()
+            self.known[self.position] = False
+            if regex[1]:
+                self.found.append(Literal(start, self.position, start))
+
+    def _open_parenthesis(self, start: int) -> None:
+        content = self.content
+        before = _code_end(content, start, self.comments)
+        function = _function_start(content, before, self.comments)
+        kind = ""
+        if function is not None:
+            end = _code_end(content, function, self.comments)
+            kind = "" if _is_value(content, end, function) else "head"
+        elif _CONDITION.search(content, max(0, before - 12), before):
+            kind = "condition"
+        elif _BEFORE_PARAMETERS.search(content, max(0, before - 7), before):
+            kind = "head"
+        self.parentheses.append(kind)
+
+    def _close_parenthesis(self) -> None:
+        kind = self.parentheses.pop() if self.parentheses else ""
+        if kind:
+            self.heads.add(self.position)
+        if kind == "condition":
+            self.known[self.position] = True
+
+    def _open_brace(self, start: int) -> None:
+        before = _code_end(self.content, start, self.comments)
+        self.blocks.append(
+            not before
+            or before in self.heads
+            or self.known.get(before, False)
+            or bool(_BEFORE_BLOCK.search(self.content, max(0, before - 8), before))
+        )
+        self._count_brace(1)
+
+    def _close_brace(self) -> None:
+        if self.blocks and self.blocks.pop():
+            self.known[self.position] = True
+        self._count_brace(-1)
+
+    def _count_brace(self, change: int) -> None:
+        if self.holes:
+            text, opening, depth = self.holes[-1]
+            self.holes[-1] = (text, opening, depth + change)
+
+    def _read_text(self, sign: str, start: int) -> bool:
+        """Read a string up to its end or its next `${`. False for a template that never closes."""
+        if sign == "}":  # the end of a `${`: its string goes on
+            text, opening, _ = self.holes.pop()
         else:
-            text, opening = _TEXTS[sign], start
-            if sign == '"""' and language == "kotlin":
-                text = _KOTLIN_LONG
-        rest = text.match(content, position)
+            text, opening = self.texts[sign], start
+        rest = text.match(self.content, self.position)
         assert rest is not None  # every part of the regex can be empty
-        position = rest.end()
+        self.position = rest.end()
         if rest.lastindex is None:
-            if text is _TEXTS["`"]:
-                return []  # a template that never closes: everything was misread since its start
-            continue
-        found.append(Literal(start, position, opening))
+            return text is not _TEXTS["`"]
+        self.found.append(Literal(start, self.position, opening))
         if rest[2]:
-            holes.append((text, opening, 0))
-    return found
+            self.holes.append((text, opening, 0))
+        return True
 
 
 _VISIBLE = re.compile(r"[^\r\n]+")
