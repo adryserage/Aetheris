@@ -17,7 +17,7 @@ La règle de `main` n'exige pas encore d'approbation, car le projet n'a pas d'au
 L'exemple publie la 4.0.1. Choisissez le numéro à partir de la dernière étiquette :
 
 - un petit changement, comme un correctif ou une amélioration mineure, augmente le dernier chiffre (4.0.0 vers 4.0.1) ;
-- un correctif de sécurité augmente le chiffre du milieu et remet le dernier à zéro (4.0.1 vers 4.1.0) ;
+- des nouveautés ou un correctif de sécurité augmentent le chiffre du milieu et remettent le dernier à zéro (4.0.1 vers 4.1.0) ;
 - un changement majeur, comme une nouvelle version majeure d'une dépendance ou un changement qui casse des installations existantes, augmente le premier et remet les autres à zéro (4.1.0 vers 5.0.0).
 
 1. Sur une branche `release/4.0.1` partie de `main`, préparez la version :
