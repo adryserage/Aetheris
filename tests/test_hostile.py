@@ -175,7 +175,16 @@ HOSTILE = {
     + "".join(" " * i + "x += 'a'; y.sort()\n" for i in range(int(SIZE**0.5 / 2), 0, -1)),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
-    for unit in ("a", "log.a(", "log.a('", "+='", "AK" + "IA", "eyJ.", "redis://:")
+    for unit in (
+        "a",
+        "log.a(",
+        "log.a('",
+        "log.a(''" + " " * 900,
+        "+='",
+        "AK" + "IA",
+        "eyJ.",
+        "redis://:",
+    )
 }
 
 

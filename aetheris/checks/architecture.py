@@ -10,7 +10,7 @@ from aetheris.files import language_of
 
 _JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 # The group is empty for `import type ... from`, which is gone once compiled. `import("./b")` does not
-# match: like an import inside a Python function, it runs later.
+# match: it loads the file on demand, most often from a function.
 _JS_IMPORT = re.compile(
     r"""\b(?:import|export)\s++type\s++"""
     r"""(?:\{[^{}]*\}|\*(?:\s*as\s+[\w$]+)?|[\w$]+)\s*(?:from\s*|=\s*require\s*\(\s*)['"]"""
