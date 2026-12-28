@@ -105,6 +105,29 @@ def _code_languages(files: list[str], read: Reader) -> dict[str, str]:
     }
 
 
+def _agents_for(
+    files: list[str], lockfiles: list[str], code: dict[str, str], read: Reader
+) -> dict[AgentId, str]:
+    """The agents that the files call for, and why."""
+    languages = set(code.values())
+    chosen: dict[AgentId, str] = {}
+    if languages:
+        chosen.update(_CODE_REASONS)
+    if any(is_manifest(f) for f in files):
+        chosen["dependency"] = "a dependency manifest is in scope"
+    elif lockfiles:
+        chosen["dependency"] = "a lockfile is in scope"
+    typed = sorted(languages & {"typescript", "python", "java"})
+    if typed:
+        chosen["type_safety"] = "typed languages detected: " + ", ".join(typed)
+    hints = ("api", "route", "controller", "endpoint", "handler")
+    if any(h in f.lower() for f in files for h in hints):
+        chosen["api_contract"] = "files look like API routes or handlers"
+    elif any(serves_http(code_text(f, read(f) or "")) for f in code):
+        chosen["api_contract"] = "files declare HTTP routes or answer requests by method"
+    return chosen or {"security": "secrets can sit in any text file"}
+
+
 def _select_agents(
     files: list[str],
     lockfiles: list[str],
@@ -120,24 +143,7 @@ def _select_agents(
             raise ValueError(f"unknown preset {preset!r}; known: {sorted(registry.PRESETS)}")
         ids = _ordered(registry.PRESETS[preset].agents)
         return [{"id": a, "reason": f"preset {preset}"} for a in ids]
-    languages = set(code.values())
-    chosen: dict[AgentId, str] = {}
-    if languages:
-        chosen.update(_CODE_REASONS)
-    if any(is_manifest(f) for f in files):
-        chosen["dependency"] = "a dependency manifest is in scope"
-    elif lockfiles:
-        chosen["dependency"] = "a lockfile is in scope"
-    typed = sorted(lang for lang in languages if lang in ("typescript", "python", "java"))
-    if typed:
-        chosen["type_safety"] = "typed languages detected: " + ", ".join(typed)
-    hints = ("api", "route", "controller", "endpoint", "handler")
-    if any(h in f.lower() for f in files for h in hints):
-        chosen["api_contract"] = "files look like API routes or handlers"
-    elif any(serves_http(code_text(f, read(f) or "")) for f in code):
-        chosen["api_contract"] = "files declare HTTP routes or answer requests by method"
-    if not chosen:
-        chosen["security"] = "secrets can sit in any text file"
+    chosen = _agents_for(files, lockfiles, code, read)
     chosen["qa_synthesis"] = "merges all findings into one report"
     return [{"id": a, "reason": chosen[a]} for a in _ordered(list(chosen))]
 
@@ -495,7 +501,7 @@ def synthesize_report(findings: list[Finding]) -> dict[str, Any]:
 
 def _compact(fn: Callable[..., dict[str, Any]]) -> Callable[..., str]:
     @functools.wraps(fn)
-    def wrapper(*args: Any, **kwargs: Any) -> str:
+    def wrapper(*args: object, **kwargs: object) -> str:
         try:
             result = fn(*args, **kwargs)
         except (ValueError, GitError) as exc:  # the assistant must read why it was refused
@@ -509,7 +515,7 @@ def _in_thread(fn: Callable[..., str]) -> Callable[..., Awaitable[str]]:
     """Keep the HTTP event loop free while a check reads, parses or uses the network."""
 
     @functools.wraps(fn)
-    async def wrapper(*args: Any, **kwargs: Any) -> str:
+    async def wrapper(*args: object, **kwargs: object) -> str:
         return await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
 
     return wrapper

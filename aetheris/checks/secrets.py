@@ -108,6 +108,10 @@ _COMPILED = [
 ]
 _SEVERITY: dict[str, Severity] = {"high": "critical", "medium": "medium"}
 _NOT_A_LITERAL = re.compile(r"[()\[\]{}<>$%]|^(?:os|process|env|config|settings|self|this)\b")
+# `var token = userToken;`: in these languages a literal has quotes.
+_REFERENCE = re.compile(r"\b(?:const|let|var)\s+[\w$]+\s*=\s*(?=[A-Za-z_$][\w$.]*+\s*(?:[;,]|$))")
+# `TOKEN = APP_TOKEN`, without quotes: the name of a variable.
+_VARIABLE_NAME = re.compile(r"(?<![\"'])\b[A-Z]+(?:_[A-Z]+)*_(?:KEY|PASSWORD|SECRET|TOKEN)[;,.`]*$")
 _PLACEHOLDERS = ("changeme", "example", "your_", "your-", "xxxx", "placeholder", "dummy")
 
 
@@ -142,12 +146,18 @@ def find_secrets(line: str, patterns: list[_Hinted] = _COMPILED) -> list[SecretH
     """Non-overlapping secret matches in a line, in order. The most confident one wins."""
     candidates: list[SecretHit] = []
     lowered = line.lower()
+    references = {match.end() for match in _REFERENCE.finditer(line)}
     for hint, name, regex, confidence in patterns:
         if hint not in lowered:
             continue
         for match in regex.finditer(line):
             group = 1 if match.re.groups else 0
             value = match.group(group)
+            if name == "generic_secret" and (
+                match.start(group) in references
+                or _VARIABLE_NAME.match(line, match.start(group), match.end(group))
+            ):
+                continue
             if value and _looks_like_literal(name, value):
                 candidates.append(
                     SecretHit(name, confidence, match.start(group), match.end(group), value)

@@ -24,7 +24,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import anyio
@@ -38,6 +38,9 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aetheris.server import MAX_BODY_BYTES, build_server
+
+if TYPE_CHECKING:  # sentry-sdk is optional
+    from sentry_sdk.types import DataCollectionUserOptions, Event, Hint
 
 SESSION_PATH = "/api/auth/mcp/get-session"
 VERDICT_SECONDS = 60.0
@@ -123,7 +126,7 @@ async def fetch_session(url: str, token: str) -> tuple[int, Any]:
     return response.status_code, response.json() if response.is_success else None
 
 
-def _expiry(raw: Any) -> float | None:
+def _expiry(raw: object) -> float | None:
     """accessTokenExpiresAt as epoch seconds; None when absent; NaN when unreadable."""
     if raw is None or raw == "":
         return None
@@ -358,7 +361,7 @@ def build_app(
     )
 
 
-def _scrub(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any]:
+def _scrub(event: Event, _hint: Hint) -> Event:
     """Keep only the method and the URL without query; drop the user and the breadcrumbs."""
     request = event.get("request")
     if request:
@@ -370,7 +373,7 @@ def _scrub(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any]:
 
 
 # sentry-sdk 3 collects all of this unless told otherwise. Frame variables and bodies would carry the files sent.
-NO_DATA_COLLECTION: dict[str, Any] = {
+NO_DATA_COLLECTION: DataCollectionUserOptions = {
     "user_info": False,
     "cookies": {"mode": "off"},
     "http_headers": {"request": {"mode": "off"}},
@@ -397,13 +400,13 @@ def start_error_reporting(config: HostedConfig) -> bool:
         environment=config.sentry_environment,
         release=os.environ.get("SOURCE_COMMIT", "").strip() or None,
         server_name="mcphub-aetheris",
-        data_collection=NO_DATA_COLLECTION,  # type: ignore[arg-type]
+        data_collection=NO_DATA_COLLECTION,
         max_breadcrumbs=0,
         # Off by default since sentry-sdk 3, and a tool or check that crashes is only logged.
         integrations=[
             LoggingIntegration(level=None, event_level=logging.ERROR, breadcrumb_level=None)
         ],
-        before_send=_scrub,  # type: ignore[arg-type]
+        before_send=_scrub,
     )
     return True
 

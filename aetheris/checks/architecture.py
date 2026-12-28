@@ -46,6 +46,20 @@ def _toplevel_imports(statements: list[ast.stmt]) -> list[ast.stmt]:
     return out
 
 
+def _imported_names(stmt: ast.stmt, package: str) -> list[str]:
+    """Full names a statement of a module of this package may import."""
+    if isinstance(stmt, ast.Import):
+        return [alias.name for alias in stmt.names]
+    if not isinstance(stmt, ast.ImportFrom):
+        return []
+    base = stmt.module or ""
+    if stmt.level:
+        anchor = package.split(".") if package else []
+        anchor = anchor[: len(anchor) - (stmt.level - 1)] if stmt.level > 1 else anchor
+        base = ".".join(anchor + ([stmt.module] if stmt.module else []))
+    return [f"{base}.{a.name}" if base else a.name for a in stmt.names] + [base]
+
+
 def _python_edges(rel: str, content: str, modules: dict[str, str]) -> set[str]:
     tree = parse_python(content)
     if tree is None:
@@ -55,17 +69,7 @@ def _python_edges(rel: str, content: str, modules: dict[str, str]) -> set[str]:
     package = (own[0] if is_package else own[0].rpartition(".")[0]) if own else ""
     targets: set[str] = set()
     for stmt in _toplevel_imports(tree.body):
-        candidates: list[str] = []
-        if isinstance(stmt, ast.Import):
-            candidates = [alias.name for alias in stmt.names]
-        elif isinstance(stmt, ast.ImportFrom):
-            base = stmt.module or ""
-            if stmt.level:
-                anchor = package.split(".") if package else []
-                anchor = anchor[: len(anchor) - (stmt.level - 1)] if stmt.level > 1 else anchor
-                base = ".".join(anchor + ([stmt.module] if stmt.module else []))
-            candidates = [f"{base}.{a.name}" if base else a.name for a in stmt.names] + [base]
-        for name in candidates:
+        for name in _imported_names(stmt, package):
             while name:
                 if name in modules:
                     targets.add(modules[name])
@@ -115,6 +119,13 @@ def build_import_graph(ctx: CheckContext) -> dict[str, set[str]]:
     return graph
 
 
+def _pop_until(stack: list[str], node: str) -> list[str]:
+    popped = [stack.pop()]
+    while popped[-1] != node:
+        popped.append(stack.pop())
+    return popped
+
+
 def strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
     """Tarjan's algorithm, iterative. Components with more than one node."""
     index: dict[str, int] = {}
@@ -151,13 +162,8 @@ def strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
                 parent = work[-1][0]
                 low[parent] = min(low[parent], low[node])
             if low[node] == index[node]:
-                component: list[str] = []
-                while True:
-                    member = stack.pop()
-                    on_stack.discard(member)
-                    component.append(member)
-                    if member == node:
-                        break
+                component = _pop_until(stack, node)
+                on_stack.difference_update(component)
                 if len(component) > 1:
                     components.append(sorted(component))
     return components

@@ -128,9 +128,8 @@ def render(weeks: "OrderedDict[date, int]", lang: str, updated: date) -> str:
         )
         if monday.month != last_month:
             last_month = monday.month
-            label = text["months"][monday.month - 1]
-            if monday.month == 1 or i == 0:
-                label += f" {monday.year}"
+            year = f" {monday.year}" if monday.month == 1 or i == 0 else ""
+            label = text["months"][monday.month - 1] + year
             out.append(
                 f'<text x="{LEFT + i * slot:.1f}" y="{TOP + plot_h + 20}" font-family="{SANS}" '
                 f'font-size="11" fill="{MUTED}">{escape(label)}</text>'

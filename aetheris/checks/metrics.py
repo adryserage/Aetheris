@@ -16,7 +16,7 @@ from aetheris.checks.base import (
 )
 from aetheris.checks.literals import blank
 from aetheris.domain import Finding, Severity
-from aetheris.files import language_of
+from aetheris.files import is_html, language_of
 
 COMPLEXITY_LIMIT = 15
 NESTING_LIMIT = 4
@@ -260,8 +260,21 @@ def find_duplicate_blocks(content: str) -> list[tuple[int, int, int]]:
     return blocks
 
 
-def _measured(ctx: CheckContext) -> Iterator[tuple[str, FileMetrics]]:
+# Not when the value is computed (`{{ version }}`, `<?php`): somebody writes that template.
+_GENERATED_PAGE = re.compile(
+    r"""<meta\s(?=[^<>{%]{0,300}\bname=["']?generator\b)[^<>{%]{0,300}>""", re.I
+)
+
+
+def _written(ctx: CheckContext) -> Iterator[tuple[str, str]]:
+    """The code somebody maintains: not the page a tool generated, which it says in its head."""
     for rel, content in ctx.code_files():
+        if not (is_html(rel) and _GENERATED_PAGE.search((ctx.read(rel) or "")[:10_000])):
+            yield rel, content
+
+
+def _measured(files: Iterator[tuple[str, str]]) -> Iterator[tuple[str, FileMetrics]]:
+    for rel, content in files:
         if content.strip():
             yield rel, compute_metrics(content, language_of(rel))
 
@@ -277,7 +290,7 @@ def file_metrics(ctx: CheckContext) -> list[Finding]:
             f"functions={len(m.functions)}",
             rel,
         )
-        for rel, m in _measured(ctx)
+        for rel, m in _measured(ctx.code_files())
     ]
 
 
@@ -287,7 +300,7 @@ def metric_thresholds(ctx: CheckContext) -> list[Finding]:
     def add(name: str, severity: Severity, message: str) -> None:
         findings.append(make_finding(name, "code_quality", severity, message, rel, fn.line))
 
-    for rel, measured in _measured(ctx):
+    for rel, measured in _measured(_written(ctx)):
         for fn in measured.functions:
             if fn.complexity > COMPLEXITY_LIMIT:
                 add(
@@ -321,6 +334,6 @@ def duplicate_blocks(ctx: CheckContext) -> list[Finding]:
             rel,
             start,
         )
-        for rel, content in ctx.code_files()
+        for rel, content in _written(ctx)
         for start, end, first in find_duplicate_blocks(content)
     ]

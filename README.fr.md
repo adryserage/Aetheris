@@ -98,6 +98,10 @@ Les releases sont rares : le mainteneur en publie une quand un changement compte
 uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
 ```
 
+## Auteur
+
+Aetheris est créé et maintenu par [Adryan Serage](https://adryanserage.ca/).
+
 ## Licence
 
 Licence Apache 2.0. Voir [LICENSE](https://github.com/adryserage/aetheris/blob/main/LICENSE) et [NOTICE](https://github.com/adryserage/aetheris/blob/main/NOTICE).

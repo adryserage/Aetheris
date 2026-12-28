@@ -31,6 +31,10 @@ and a small change raises the last number of the version, a security fix the mid
 - The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
 - The `dependency` agent also asks [deps.dev](https://deps.dev) for the repository your direct npm and PyPI dependencies declare, and sends [OpenSSF Scorecard](https://scorecard.dev) only the `owner/repo` name of these repositories (#150).
 
+### 🐛 Fixed
+
+- Fewer false positives: a variable or the name of an environment variable taken for a secret, addresses on example domains, the user of a URL without a password or `git@` taken for an email, loops and sorts over the item of the outer loop, a string that starts over on each turn, and the complexity and repeated blocks of generated HTML pages (#168).
+
 ## [7.1.0] - 2026-12-27
 
 ### ✨ Added

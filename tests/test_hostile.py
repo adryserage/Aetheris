@@ -167,6 +167,10 @@ HOSTILE = {
     "python route": "@app.post('/a')\ndef a():\n"
     + "    a = request.json; db.find(a)\n" * (SIZE // 33),
     "raw strings that never close": 'r#"' * (SIZE // 3),
+    "nested loops that sort": "".join(
+        " " * i + f"for a{i} in b{i}:\n" for i in range(int(SIZE**0.5 / 2))
+    )
+    + "".join(" " * i + "x += 'a'; y.sort()\n" for i in range(int(SIZE**0.5 / 2), 0, -1)),
 } | {
     f"lines of {unit}": ((unit * 2000)[:1990] + "\n") * (SIZE // 1991)
     for unit in ("a", "log.a(", "AK" + "IA", "eyJ.", "redis://:")
