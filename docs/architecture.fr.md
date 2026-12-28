@@ -8,7 +8,7 @@ Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode lo
 
 ## Composants
 
-- `cli.py` : `aetheris install` et `uninstall` ajoutent ou retirent l'entrée MCP dans Claude Code, Cursor ou Claude Desktop. `aetheris serve` lance le serveur stdio, et `aetheris serve --http` l'application hébergée.
+- `cli.py` : `aetheris install` et `uninstall` ajoutent ou retirent l'entrée MCP dans Claude Code, Cursor ou Claude Desktop. `aetheris serve` lance le serveur stdio, et `aetheris serve --http` l'application hébergée. `aetheris check` lance les contrôles sans assistant.
 - `server.py` : les sept outils (`list_agents`, `plan_review`, `get_rules`, `get_playbook`, `run_checks`, `check_reachability`, `synthesize_report`) et les instructions envoyées au client à la connexion.
 - `hosted.py` : l'application Starlette du mode hébergé. Elle limite la taille des requêtes et les hôtes acceptés, puis exige un jeton. Voir [Mode hébergé](hosted.md).
 - `registry.py` : charge les règles des 10 agents et les playbooks au chargement du paquet.
@@ -17,4 +17,5 @@ Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode lo
 - `data/` : les paquets populaires de npm et de PyPI, écrits par `scripts/update_popular_packages.py`.
 - `reachability.py` : pour `check_reachability`, interroge les services d'`osv_lookup` sur un seul paquet, puis trouve ses imports et dit si c'est une dépendance directe.
 - `cache.py` : garde 24 heures les réponses de ces services dans le dossier de cache de l'utilisateur. Le mode hébergé ne garde que les données publiques, en mémoire.
+- `report.py` : `aetheris check`, qui écrit les résultats des contrôles en texte ou en SARIF. Voir [Contrôles en CI](ci.md).
 - `synthesis.py` : fusionne les résultats en double et calcule le score de 0 à 100.

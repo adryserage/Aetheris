@@ -118,6 +118,7 @@ The documentation is in English and in French. The 157 rules stay in English, as
 | [Agents](agents.md) | The 10 agents, their checks, the presets and the languages |
 | [Rules](rules/index.md) | The full text of every rule |
 | [Playbooks](playbooks.md) | The 7 review methods and where they come from |
+| [Checks in CI](ci.md) | The same checks without an assistant, and GitHub Code Scanning |
 | [Hosted mode](hosted.md) | One shared instance over HTTP: configuration, authentication, limits |
 | [Architecture](architecture.md) | How the package is built, with an interactive diagram |
 | [Security](security.md) | What the server reads and sends, and how to report a vulnerability |

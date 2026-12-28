@@ -550,8 +550,12 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
             f"osv_lookup: {len(packages)} packages, only the first {MAX_PACKAGES} were looked up"
         )
         del packages[MAX_PACKAGES:]
+        ctx.failed.add("osv_lookup")
     cache = Cache.for_project(ctx.root)
-    risks = rank_packages(known_ids(packages, cache, ctx.errors), cache, ctx.errors)
+    known = known_ids(packages, cache, ctx.errors)
+    if len(known) < len(packages):
+        ctx.failed.add("osv_lookup")
+    risks = rank_packages(known, cache, ctx.errors)
     return [
         make_finding(
             risk.finding,

@@ -21,6 +21,7 @@ and a small change raises the last number of the version, a security fix the mid
 - Optional: with `VULNCHECK_API_TOKEN`, the token of a free VulnCheck account, a dependency with a vulnerability that VulnCheck KEV lists as exploited is `critical` too, and the finding names its source. Without it nothing changes, and hosted mode ignores it (#152).
 - New preset `dependency-review`: one pass over the changed manifests and lockfiles gives the vulnerabilities, the refused licences and the deprecated or unmaintained packages (#143).
 - An `aetheris.toml` file at the root of the project can list the licences you refuse and those you allow. A package that breaks the policy is reported with its licence (`refused_license`, DEP-015), and an unknown licence never counts as allowed (#143).
+- New command `aetheris check`: the checks without an assistant, in a terminal or in CI, as text or as a SARIF file for GitHub Code Scanning. `--fail-on` sets the severity that fails the build, and a check that could not do its job never passes for a clean result (#144).
 - The `dependency` agent names the direct dependencies whose `Maintained` control is at 0 on OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), and those without a GitHub repository or a score (`unchecked_packages`, DEP-011) (#143).
 
 ### 🔄 Changed

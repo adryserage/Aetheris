@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aetheris import __version__
+from aetheris.domain import SEVERITIES
 
 SERVER_NAME = "aetheris"
 PACKAGE = "adryserage-aetheris"
@@ -38,6 +39,7 @@ vulnerabilities (OSV), metrics, circular imports and code patterns. It needs no 
 
   aetheris install     add the server to Claude Code, Cursor and Claude Desktop
   aetheris uninstall   remove it
+  aetheris check       run the checks without an assistant, for example in CI (text or SARIF)
   aetheris serve       run the server over stdio (what your assistant launches)
   aetheris serve --http  run the hosted server over HTTP (needs the `hosted` extra)
 
@@ -247,6 +249,24 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="run the hosted HTTP server instead (configured through environment variables)",
     )
+    check = sub.add_parser(
+        "check",
+        help="run the checks without an assistant, for example in CI",
+        description="Run the checks that need no AI on the whole project, on paths or on what "
+        "changed since a git revision. Exit code: 0, or 1 when a finding reaches --fail-on, or 2 "
+        "when a check could not do its job.",
+    )
+    check.add_argument("paths", nargs="*", help="files or folders (default: the whole project)")
+    check.add_argument("--base", help="only check the files changed since this git revision")
+    check.add_argument("--agents", help="agents to run, separated by commas (default: all)")
+    check.add_argument("--format", choices=("text", "sarif"), default="text")
+    check.add_argument("--output", type=Path, help="write the report to this file")
+    check.add_argument("--min-severity", choices=SEVERITIES, default="info", help="hide the rest")
+    check.add_argument(
+        "--fail-on",
+        choices=SEVERITIES,
+        help="exit with 1 when a finding has this severity or a higher one (default: only report)",
+    )
     return parser
 
 
@@ -269,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
 
         serve()
         return 0
+    if args.command == "check":
+        from aetheris.report import main as run_check
+
+        return run_check(args)
     project = Path.cwd() if args.project else None
     return run_install(args.client, project, remove=args.command == "uninstall")
 

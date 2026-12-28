@@ -21,6 +21,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Facultatif : avec `VULNCHECK_API_TOKEN`, le jeton d'un compte VulnCheck gratuit, une dépendance qui a une vulnérabilité que VulnCheck KEV liste comme exploitée est aussi `critical`, et le résultat nomme sa source. Sans lui, rien ne change, et le mode hébergé l'ignore (#152).
 - Nouveau préréglage `dependency-review` : une seule passe sur les manifestes et les fichiers de verrouillage changés donne les vulnérabilités, les licences refusées et les paquets dépréciés ou sans activité (#143).
 - Un fichier `aetheris.toml` à la racine du projet peut lister les licences que vous refusez et celles que vous permettez. Un paquet qui enfreint cette politique est signalé avec sa licence (`refused_license`, DEP-015), et une licence inconnue ne compte jamais comme permise (#143).
+- Nouvelle commande `aetheris check` : les contrôles sans assistant, dans un terminal ou en CI, en texte ou dans un fichier SARIF pour GitHub Code Scanning. `--fail-on` règle la gravité qui fait échouer la CI, et un contrôle qui n'a pas pu faire son travail ne passe jamais pour un résultat propre (#144).
 - L'agent `dependency` nomme les dépendances directes dont le contrôle `Maintained` est à 0 chez OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), et celles sans dépôt GitHub ou sans score (`unchecked_packages`, DEP-011) (#143).
 
 ### 🔄 Changements

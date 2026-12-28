@@ -345,6 +345,7 @@ def _policy(ctx: CheckContext) -> Policy:
         ctx.errors.append(
             f"depsdev_lookup: {POLICY_FILE}: {why}. The licence policy is not applied"
         )
+        ctx.failed.add("depsdev_lookup")
         return Policy()
     return Policy(**lists)
 
@@ -597,6 +598,8 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
         files.append((rel, added, _newly_installed(ctx, before, rel, packages)))
     asked = [p for _, added, moved in files for p in [*added, *moved] if _is_supported(p)]
     known = _known(ctx, asked)
+    if any(_key(package) not in known for package in asked):
+        ctx.failed.add("depsdev_lookup")
     licences = _Licences(ctx)
     findings = []
     for rel, packages, moved in files:
