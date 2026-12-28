@@ -1,12 +1,12 @@
 # The checks of Aetheris on its own code, shown as alerts in the Security tab (docs/ci.md).
-# It only reports: nothing here blocks a pull request.
+# Only on main: on a pull request, each new alert opens a conversation, and the rules of this
+# repository refuse a merge until all of them are resolved.
 
 name: Code scanning
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
