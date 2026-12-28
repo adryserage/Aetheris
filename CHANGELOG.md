@@ -9,6 +9,8 @@ and a small change raises the last number of the version, a security fix the mid
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-28
+
 ### ✨ Added
 
 - New tool `check_reachability`: for a vulnerable npm or PyPI package, it gives your assistant the advisory, the places where your project imports the package and what to check, to tell whether the vulnerable function is really used. DEP-001 is lowered only on that proof, and never for a vulnerability in CISA KEV (#141).
@@ -1546,7 +1548,8 @@ and a small change raises the last number of the version, a security fix the mid
 - Generation of detailed Markdown reports
 - Flexible configuration through environment variables
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.1.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.2.0...HEAD
+[7.2.0]: https://github.com/adryserage/aetheris/compare/v7.1.0...v7.2.0
 [7.1.0]: https://github.com/adryserage/aetheris/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
 [6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3

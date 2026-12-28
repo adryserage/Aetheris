@@ -9,6 +9,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-28
+
 ### ✨ Ajouts
 
 - Nouvel outil `check_reachability` : pour un paquet npm ou PyPI vulnérable, il donne à votre assistant l'avis, les endroits où votre projet importe le paquet et ce qu'il faut vérifier, pour dire si la fonction vulnérable est vraiment utilisée. DEP-001 ne baisse que sur cette preuve, et jamais pour une vulnérabilité du catalogue KEV de la CISA (#141).
@@ -1546,7 +1548,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Génération de rapports détaillés en Markdown
 - Configuration flexible via variables d'environnement
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.1.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.2.0...HEAD
+[7.2.0]: https://github.com/adryserage/aetheris/compare/v7.1.0...v7.2.0
 [7.1.0]: https://github.com/adryserage/aetheris/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
 [6.1.3]: https://github.com/adryserage/aetheris/compare/v6.1.2...v6.1.3
