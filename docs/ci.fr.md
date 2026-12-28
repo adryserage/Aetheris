@@ -71,6 +71,7 @@ jobs:
 - `--min-severity low` laisse de côté les résultats `info`, comme la taille de chaque fichier.
 - `critical` et `high` deviennent des erreurs, `medium` un avertissement, `low` et `info` des notes.
 - Envoyez tout le projet, pas `--base` : GitHub ferme les alertes qu'un nouveau rapport ne contient plus.
+- Dans une pull request, une nouvelle alerte ouvre une conversation à sa ligne. Si vos règles demandent de résoudre les conversations avant une fusion, elle bloque la fusion jusqu'à ce que quelqu'un la résolve. Pour l'éviter, retirez `pull_request:` du workflow.
 - Chaque résultat a une empreinte : une alerte reste la même quand sa ligne se déplace.
 - GitHub accepte 25 000 résultats par rapport et en affiche 5 000. Au-delà de 25 000, les plus graves sont gardés et le rapport le dit.
 

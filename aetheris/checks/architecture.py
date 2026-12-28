@@ -74,11 +74,9 @@ def _python_edges(rel: str, content: str, modules: dict[str, str]) -> set[str]:
     targets: set[str] = set()
     for stmt in _toplevel_imports(tree.body):
         for name in _imported_names(stmt, package):
-            while name:
-                if name in modules:
-                    targets.add(modules[name])
-                    break
-                name = name.rpartition(".")[0]
+            # As written: without its module, a name says nothing about the package around it.
+            if name in modules:
+                targets.add(modules[name])
     targets.discard(rel)
     return targets
 

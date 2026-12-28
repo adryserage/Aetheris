@@ -71,6 +71,7 @@ jobs:
 - `--min-severity low` leaves out the `info` findings, such as the size of each file.
 - `critical` and `high` become errors, `medium` a warning, `low` and `info` notes.
 - Upload the whole project, not `--base`: GitHub closes the alerts that a new report no longer holds.
+- On a pull request, a new alert opens a conversation at its line. If your rules ask for resolved conversations before a merge, it blocks the merge until someone resolves it. To avoid this, remove `pull_request:` from the workflow.
 - Each finding has a fingerprint, so an alert stays the same when its line moves.
 - GitHub takes 25,000 findings per report and shows 5,000. Past 25,000, the most severe ones are kept and the report says so.
 
