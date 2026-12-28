@@ -33,8 +33,8 @@ Le message de chaque résultat commence par un nom. Quand une règle est indiqu�
 | `dependency` / `manifest_parse` | `manifest_parse` (DEP-011) : un manifeste ou un fichier de verrouillage illisible |
 | `dependency` / `osv_lookup` | `osv_lookup` (DEP-001) : un paquet installé ou épinglé qui a des vulnérabilités connues dans [OSV](https://osv.dev). `known_exploited` (DEP-013, `critical`) : le même, quand l'une d'elles est dans le [catalogue KEV de la CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), celui des vulnérabilités utilisées dans des attaques, ou dans [VulnCheck KEV](https://www.vulncheck.com/kev) si vous [réglez un jeton](#vulncheck-kev-facultatif). `malicious_package` (DEP-013, `critical`) : un paquet qu'OSV signale comme malveillant, à retirer tout de suite |
 | `dependency` / `unverified_package` | `unverified_package` (DEP-014) : une dépendance directe de `package.json`, `pyproject.toml` ou `requirements.txt` qui n'existe pas sur npm ou PyPI (`high`), dont le nom est à une lettre d'un paquet populaire alors qu'elle est récente ou peu utilisée (`high`), ou qui est seulement récente ou presque inutilisée (`low`) |
-| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`) : un paquet que son registre marque comme déprécié ou archivé, avec la raison donnée. `license_conflict` (DEP-015, `medium` ou `info`) : un paquet sous GPL ou AGPL. `unknown_license` (DEP-015, `info`) : pas de licence, une licence non standard, ou plusieurs sans dire comment elles se combinent. `unchecked_packages` (DEP-011, `info`) : les paquets que deps.dev ne couvre pas ou ne connaît pas |
-| `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`) : une dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez [OpenSSF Scorecard](https://scorecard.dev), avec le score, sa date et les trois contrôles les plus faibles |
+| `dependency` / `depsdev_lookup` | `deprecated_package` (DEP-009, `medium`) : un paquet que son registre marque comme déprécié ou archivé, avec la raison donnée. `license_conflict` (DEP-015, `medium` ou `info`) : un paquet sous GPL ou AGPL. `refused_license` (DEP-015, `medium`) : un paquet dont votre [politique](#politique-de-licences) refuse la licence ou ne la permet pas. `unknown_license` (DEP-015, `info`) : pas de licence, une licence non standard, ou plusieurs sans dire comment elles se combinent. `unchecked_packages` (DEP-011, `info`) : les paquets que deps.dev ne couvre pas ou ne connaît pas |
+| `dependency` / `scorecard_lookup` | `low_scorecard` (DEP-016, `info`) : une dépendance directe npm ou PyPI dont le dépôt a moins de 3 sur 10 chez [OpenSSF Scorecard](https://scorecard.dev), avec le score, sa date et les trois contrôles les plus faibles. `unmaintained_package` (DEP-009, `info`) : les dépendances directes dont le contrôle `Maintained` est à 0, en un constat par manifeste. `unchecked_packages` (DEP-011, `info`) : les dépendances directes sans dépôt GitHub connu ou sans score |
 | `type_safety` / `type_patterns` | `any_usage` (TYP-001), `unsafe_cast` (TYP-002), `type_ignore` (TYP-003), `non_null_assertion` (TYP-004), `raw_generic` (TYP-013), `null_safety` (sans identifiant de règle) |
 | `performance` / `performance_patterns` | `n_plus_one` (PERF-001), `nested_loops` (PERF-002, `low`, pas signalé pour une boucle interne sur un littéral, une constante ou une partie de l'élément de la boucle externe), `string_concat_in_loop` (PERF-004, pas pour une chaîne qui repart de zéro à chaque tour), `blocking_async` (PERF-005), `sort_in_loop` (PERF-011, pas pour le tri de l'élément de la boucle) |
 | `api_contract` / `api_patterns` | `verb_in_url` (API-005), `unvalidated_input` (API-013, `medium`, Python, JavaScript et TypeScript : une route qui passe le corps, la requête ou les paramètres reçus tels quels à une base de données, à un shell ou au système de fichiers) |
@@ -48,6 +48,8 @@ Les contrôles qui lisent le code ligne par ligne ignorent les lignes de plus de
 `unvalidated_input` ne signale que les cas évidents. Il ne dit rien quand la route teste, convertit ou valide ce qu'elle reçoit (zod, class-validator, un schéma JSON, un modèle FastAPI), quand la fonction n'est pas écrite dans la route elle-même (JavaScript), ou quand la valeur vient d'un autre fichier : votre assistant juge ces cas. De même, `command_injection` laisse de côté une commande reçue en paramètre.
 
 Certains contrôles ne voient que les fichiers que vous donnez. `circular_imports` et `orphan_endpoints` ont besoin des fichiers qui s'importent ou s'appellent entre eux : lancez-les sur un dossier ou sur le dépôt entier, pas sur un seul fichier.
+
+Avec `base`, la révision git que donne `plan_review`, `osv_lookup`, `depsdev_lookup` et `scorecard_lookup` ne cherchent que les paquets qu'un fichier n'avait pas dans la même version à cette révision. Les autres ne sont ni signalés, ni envoyés. Un fichier de verrouillage nouveau est comparé au plus proche que son manifeste avait à cette époque : changer de gestionnaire de paquets ne change donc pas les paquets. Dans un projet qui n'existait pas, il est vérifié en entier. Tout autre fichier nouveau, ou illisible à cette révision, est vérifié en entier. Une dépendance de développement qui devient installée n'est revérifiée que pour sa licence. Une révision inconnue va dans `errors`. Sans `base`, et toujours en mode hébergé, tous les paquets sont vérifiés.
 
 `osv_lookup` a besoin du réseau. Il lit `package.json`, `pubspec.yaml`, `requirements.txt` et `pyproject.toml`, chaque fichier de verrouillage relu, et ceux du dossier le plus proche qui en a, en remontant depuis celui du manifeste : `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `pubspec.lock`, `uv.lock`, `poetry.lock` ou `pdm.lock`, jusqu'à 32 Mio. Chaque paquet de ce fichier est cherché dans sa version installée, dépendances indirectes comprises, et le constat nomme ce fichier. En mode hébergé, envoyez-le avec le manifeste. Ces fichiers sont lus depuis la version 7.0.0 : les versions d'avant ne cherchent que ce que déclare le manifeste.
 
@@ -86,7 +88,31 @@ La licence d'un paquet est comparée à celle que déclare votre projet : le pre
 | Pas de licence, ou une qui n'est pas reconnue, comme `SEE LICENSE IN` | `info` |
 | GPL ou AGPL | Pas signalé. Les versions de ces licences ne sont pas comparées |
 
-`MIT OR GPL-3.0` n'est pas signalé, car vous pouvez choisir MIT. La LGPL et une GPL avec exception, comme Classpath, ne le sont pas non plus. Les dépendances de développement ne sont pas signalées pour leur licence, mais un paquet n'est écarté que si les fichiers prouvent que rien d'autre n'en a besoin. Deux limites : un `poetry.lock` sans `groups` ni `category` ne dit pas quels paquets servent au développement, donc tous comptent comme installés. La version 1 de `yarn.lock` ne liste pas les workspaces : Aetheris les trouve avec les motifs du `package.json` à côté. S'il ne peut pas tous les trouver (un motif `**`, ou `packages/*` en mode hébergé), tous les paquets de ce fichier comptent comme installés.
+`MIT OR GPL-3.0` n'est pas signalé, car vous pouvez choisir MIT. La LGPL et une GPL avec exception, comme Classpath, ne le sont pas non plus. Les dépendances de développement ne sont pas signalées pour leur licence, même avec une politique, mais un paquet n'est écarté que si les fichiers prouvent que rien d'autre n'en a besoin. Deux limites : un `poetry.lock` sans `groups` ni `category` ne dit pas quels paquets servent au développement, donc tous comptent comme installés. La version 1 de `yarn.lock` ne liste pas les workspaces : Aetheris les trouve avec les motifs du `package.json` à côté. S'il ne peut pas tous les trouver (un motif `**`, ou `packages/*` en mode hébergé), tous les paquets de ce fichier comptent comme installés.
+
+#### Politique de licences
+
+Pour décider vous-même, listez des licences dans un fichier `aetheris.toml` à la racine du projet :
+
+```toml
+[licenses]
+refused = ["AGPL-3.0", "GPL-3.0"]
+allowed = ["MIT", "Apache-2.0"]
+```
+
+Les deux listes sont facultatives et contiennent des [identifiants SPDX](https://spdx.org/licenses/), en majuscules ou en minuscules. `GPL-3.0` couvre aussi `GPL-3.0-only`, `GPL-3.0-or-later` et `GPL-3.0+`. La première ligne qui s'applique décide :
+
+| Licence du paquet | Constat |
+| --- | --- |
+| Absente, non standard ou ambiguë | `unknown_license`, `info`, même si une liste la nomme |
+| Dans `refused`, même si `allowed` l'a aussi | `refused_license`, `medium` |
+| Dans `allowed` | Aucun |
+| Hors de `allowed`, quand la liste existe | `refused_license`, `medium` |
+| Toute autre, sans liste `allowed` | La comparaison avec la licence de votre projet, plus haut |
+
+`MIT OR GPL-3.0` n'est refusé que si les deux le sont, et `MIT AND GPL-3.0` dès que l'une l'est. Une exception, comme Classpath, ne lève pas un refus. Le constat donne la licence et la liste qu'elle enfreint. Ce n'est pas un avis juridique. Quand le fichier est illisible, ou contient une clé inconnue ou une valeur fausse, `errors` dit que la politique n'est pas appliquée, et les autres constats restent.
+
+Avec `base`, la politique ne vaut que pour les paquets ajoutés ou changés. Après l'avoir modifiée, lancez une revue sans `base`. En mode hébergé, envoyez `aetheris.toml` avec les fichiers de dépendances.
 
 Aetheris utilise l'API stable `v3`, une requête par paquet. Le 27 décembre 2026, 1 000 paquets npm ont pris 5,8 secondes avec 16 requêtes à la fois, contre 3,0 secondes avec les lots de `v3alpha`, qui peut changer sans préavis.
 
@@ -101,11 +127,14 @@ Le seuil est de 3 sur 10 (`MIN_SCORE`), mesuré le 27 décembre 2026 sur les 1 0
 
 Sur les 145 dépôts sous 3, 138 ont le contrôle `Maintained` à 0. Le message nomme les trois contrôles les plus faibles et, à score égal, ceux dont le risque est le plus élevé selon Scorecard. Un contrôle que Scorecard n'a pas pu évaluer est écarté.
 
-L'absence de constat ne veut pas dire que le score est bon. Rien n'est signalé pour :
+`unmaintained_package` nomme les dépendances directes dont le contrôle `Maintained` est à 0, quel que soit leur score : Scorecard n'a presque pas vu d'activité sur 90 jours, ou le dépôt est archivé ou récent. Environ un tiers des paquets les plus utilisés sont dans ce cas, et beaucoup sont simplement finis : il n'y a donc qu'un constat `info` par manifeste.
 
-- un dépôt que Scorecard n'analyse pas, ou dont le score n'est pas concluant. Scorecard distingue les majuscules des minuscules : un paquet qui écrit son dépôt avec une autre casse passe donc pour non analysé ;
-- un paquet qui ne déclare aucun dépôt, ou un dépôt hors de GitHub, et les paquets Dart, que deps.dev ne couvre pas ;
-- une dépendance sans version connue. La version est celle du fichier de verrouillage le plus proche, la plus haute quand il en contient plusieurs. Sans ce fichier, c'est celle qu'`osv_lookup` lit dans le manifeste, ou la version exacte des tables de Poetry.
+L'absence de constat ne veut pas dire que le score est bon. `unchecked_packages` nomme les dépendances directes sans données :
+
+- celles dont Scorecard n'analyse pas le dépôt, ou dont le score n'est pas concluant. Scorecard distingue les majuscules des minuscules : un paquet qui écrit son dépôt avec une autre casse passe donc pour non analysé ;
+- celles qui ne déclarent aucun dépôt, ou un dépôt hors de GitHub, et celles que deps.dev ne connaît pas.
+
+Quand un service ne répond pas, `errors` le dit. `scorecard_lookup` ne signale rien pour les paquets Dart, que `depsdev_lookup` liste, ni pour une dépendance sans version connue. La version est celle du fichier de verrouillage le plus proche, la plus haute quand il en contient plusieurs. Sans ce fichier, c'est celle qu'`osv_lookup` lit dans le manifeste, ou la version exacte des tables de Poetry.
 
 Les dépendances directes sont celles de `dependencies`, `devDependencies` et `optionalDependencies` dans `package.json`, celles de `pyproject.toml` avec ses extras, ses groupes et les tables de Poetry et d'uv, et chaque version épinglée de `requirements.txt`, où rien ne distingue les directes des autres. Ce qui vient du projet lui-même ou d'une adresse est écarté : membres d'un workspace, dossiers et dépôts Git. Le fichier de verrouillage dit d'où vient chaque dépendance. Sans lui, le workspace déclaré dans `package.json`, `pnpm-workspace.yaml` ou `[tool.uv.workspace]` donne ses membres, même ceux que vous ne relisez pas. Quand vous relisez un fichier de verrouillage seul, le manifeste à côté de lui est lu.
 
@@ -154,6 +183,7 @@ Un préréglage est un ensemble d'agents qui a un nom. Donnez ce nom à `plan_re
 | `compliance-gdpr`, `compliance-hipaa`, `compliance-pci` | `data_privacy`, `qa_synthesis` |
 | `type-safety` | `type_safety`, `code_quality`, `qa_synthesis` |
 | `api-review` | `api_contract`, `security`, `qa_synthesis` |
+| `dependency-review` | `dependency`, `qa_synthesis` |
 | `ai-generated-code` | `security`, `api_contract`, `dependency`, `qa_synthesis` |
 
 ## Langages

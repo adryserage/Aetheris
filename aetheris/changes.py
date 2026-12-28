@@ -69,10 +69,16 @@ def tree_of(root: Path, base: str) -> str:
     return tree.decode().strip()
 
 
-def content_at(root: Path, tree: str, rel: str) -> str | None:
-    """The text of a file in a tree of tree_of, or None when it was not there, or too large."""
+def files_at(root: Path, tree: str) -> set[str]:
+    """The files of a tree of tree_of that are under root, relative to it."""
+    return _names(_git(root, "ls-tree", "-r", "-z", "--name-only", tree))
+
+
+def content_at(root: Path, tree: str, rel: str, limit: int | None = None) -> str | None:
+    """The text of a file in a tree of tree_of, or None when it was not there, or over the limit
+    (MAX_FILE_BYTES by default)."""
     size = _run(root, "cat-file", "-s", f"{tree}:./{rel}")
-    if size.returncode or int(size.stdout) > MAX_FILE_BYTES:
+    if size.returncode or int(size.stdout) > (limit or MAX_FILE_BYTES):
         return None
     proc = _run(root, "cat-file", "blob", f"{tree}:./{rel}")
     return None if proc.returncode else proc.stdout.decode("utf-8", errors="replace")

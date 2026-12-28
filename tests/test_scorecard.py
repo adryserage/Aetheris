@@ -12,10 +12,25 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
-from aetheris.checks import CHECKS, dependency, scorecard, vulnerabilities, workspaces
+from aetheris.checks import (
+    CHECKS,
+    dependency,
+    depsdev,
+    scorecard,
+    vulnerabilities,
+    workspaces,
+)
 from aetheris.checks.scorecard import github_repository
-from aetheris.server import SentFile, check_sent_files, run_checks
+from aetheris.domain import Finding
+from aetheris.server import (
+    SentFile,
+    check_sent_files,
+    plan_review,
+    run_checks,
+    synthesize_report,
+)
 from tests.conftest import write
+from tests.test_packages import commit
 from tests.test_vulnerabilities import later
 
 DEPS_DEV = "https://api.deps.dev/v3/systems/"
@@ -104,6 +119,11 @@ def install(repo, **versions):
     write(repo, "package.json", json.dumps({"dependencies": versions}))
 
 
+def low(result):
+    """The findings about a low score."""
+    return [f for f in result["findings"] if f["rule_id"] == "DEP-016"]
+
+
 def lock(**versions):
     packages = {f"node_modules/{name}": {"version": v} for name, v in versions.items()}
     return json.dumps({"packages": packages})
@@ -117,8 +137,8 @@ def test_a_low_score_gives_one_info_finding(repo, services):
     install(repo, lodash="4.17.0")
     result = run_checks("dependency")
     assert result["errors"] == []
-    (finding,) = result["findings"]
-    assert (finding["rule_id"], finding["severity"]) == ("DEP-016", "info")
+    (finding,) = low(result)
+    assert finding["severity"] == "info"
     assert finding["file"] == "package.json"
     message = finding["message"]
     assert message.startswith("low_scorecard: lodash@4.17.0 declares the repository ")
@@ -135,7 +155,7 @@ def test_the_threshold(repo, services, score, reported):
     services.add("lodash", "lodash/lodash", score=score)
     install(repo, lodash="4.17.0")
     result = run_checks("dependency")
-    assert len(result["findings"]) == reported and result["errors"] == []
+    assert len(low(result)) == reported and result["errors"] == []
 
 
 def test_a_control_that_was_not_evaluated_is_not_a_weak_one(repo, services):
@@ -150,21 +170,42 @@ def test_a_control_that_was_not_evaluated_is_not_a_weak_one(repo, services):
 # --- What is not a bad score ---
 
 
-def test_a_repository_that_is_not_scanned_gives_nothing(repo, services):
+def unscored(names):
+    return [
+        {
+            "agent": "dependency",
+            "rule_id": "DEP-011",
+            "severity": "info",
+            "file": "package.json",
+            "message": "unchecked_packages: " + names,
+            "source": "check",
+        }
+    ]
+
+
+def test_a_repository_that_is_not_scanned_is_listed_as_not_checked(repo, services):
     services.links["lodash"] = "https://github.com/lodash/lodash"
     install(repo, lodash="4.17.0", unknown="1.0.0")
     for _ in range(2):
         result = run_checks("dependency")
-        assert result["findings"] == [] and result["errors"] == []
+        assert result["errors"] == []
+        assert result["findings"] == unscored(
+            "2 not checked for maintenance and security practices. No GitHub repository known: "
+            "unknown@1.0.0; No score on OpenSSF Scorecard: lodash@4.17.0"
+        )
     assert services.repositories == ["lodash/lodash"]  # a 404 is an answer, kept like the others
     assert len(services.packages) == 2
 
 
-def test_a_score_that_is_not_conclusive_gives_nothing(repo, services):
+def test_a_score_that_is_not_conclusive_is_listed_as_not_checked(repo, services):
     services.add("lodash", "lodash/lodash", score=-1)
     install(repo, lodash="4.17.0")
     result = run_checks("dependency")
-    assert result["findings"] == [] and result["errors"] == []
+    assert result["errors"] == []
+    assert result["findings"] == unscored(
+        "1 not checked for maintenance and security practices. "
+        "No score on OpenSSF Scorecard: lodash@4.17.0"
+    )
 
 
 @pytest.mark.parametrize(
@@ -234,7 +275,7 @@ def test_no_answer_breaks_the_check(link, score):
         patch.setattr(dependency, "query_osv", lambda payload: {"results": [{}]})
         result = check_sent_files("dependency", files)
     assert all("unreadable (ValueError)" in error for error in result["errors"])
-    for finding in result["findings"]:
+    for finding in low(result):
         assert re.search(
             r"scores \d[\d.e-]* out of 10 on OpenSSF Scorecard \(\d", finding["message"]
         )
@@ -247,7 +288,7 @@ def test_indirect_dependencies_are_never_asked(repo, services):
     services.add("deep", "x/deep")
     install(repo, a="^1.0.0")
     write(repo, "package-lock.json", lock(a="1.2.0", deep="1.0.0"))
-    assert run_checks("dependency")["findings"] == []
+    assert low(run_checks("dependency")) == []
     assert services.packages == [("a", "1.2.0")]
 
 
@@ -364,7 +405,7 @@ def test_requirements_and_a_lockfile_reviewed_alone(repo, services):
     services.add("a", "x/a")
     result = run_checks("dependency", ["web/package-lock.json", "requirements.txt"])
     assert services.packages == [("a", "1.2.0"), ("requests", "2.0.0")]
-    assert [f["file"] for f in result["findings"]] == ["web/package.json"]
+    assert [f["file"] for f in low(result)] == ["web/package.json"]
 
 
 def test_a_workspace_uses_the_lockfile_of_the_root(repo, services):
@@ -379,7 +420,7 @@ def test_each_dependency_and_manifest_has_a_finding_but_a_repository_one_request
     services.add("b", "x/mono")
     install(repo, a="1.0.0", b="1.0.0")
     write(repo, "other/package.json", '{"dependencies": {"a": "1.0.0"}}')
-    found = {(f["file"], f["message"].split()[1]) for f in run_checks("dependency")["findings"]}
+    found = {(f["file"], f["message"].split()[1]) for f in low(run_checks("dependency"))}
     assert found == {
         ("package.json", "a@1.0.0"),
         ("package.json", "b@1.0.0"),
@@ -521,7 +562,7 @@ def test_the_link_as_written_is_read_before_the_one_in_lower_case(repo, services
     services.links["flake8"] = {"links": links, "relatedProjects": projects}
     services.links["other"] = {"links": links[:1], "relatedProjects": projects}
     write(repo, "requirements.txt", "flake8==7.0.0\nother==1.0\n")
-    assert len(run_checks("dependency")["findings"]) == 1
+    assert len(low(run_checks("dependency"))) == 1
     assert services.repositories == ["PyCQA/flake8", "pycqa/flake8"]
 
 
@@ -612,7 +653,7 @@ def test_hosted_mode_keeps_nothing(services, offline):
     files = [SentFile(path="package.json", content='{"dependencies": {"lodash": "4.17.0"}}')]
     for _ in range(2):
         result = check_sent_files("dependency", files)
-        assert len(result["findings"]) == 1 and result["errors"] == []
+        assert len(low(result)) == 1 and result["errors"] == []
     assert len(services.urls) == 4  # nothing was kept from the first call
     assert cache_module._MEMORY == {} and not offline.exists()
 
@@ -645,7 +686,7 @@ def test_an_independent_project_with_the_same_name_hides_nothing(repo, services)
     services.add("foo", "x/foo")
     install(repo, foo="1.0.0")
     write(repo, "examples/foo/package.json", '{"name": "foo"}')
-    assert len(run_checks("dependency")["findings"]) == 1
+    assert len(low(run_checks("dependency"))) == 1
 
 
 @pytest.mark.parametrize("hosted", [False, True])
@@ -1010,3 +1051,198 @@ def test_a_workspace_too_large_is_told(repo, services, monkeypatch):
     for name in "abc":
         write(repo, f"apps/{name}/package.json", "{}")
     assert "are too large" in run_checks("dependency", ["package.json"])["errors"][0]
+
+
+# --- Maintained, and what was not checked ---
+
+
+def messages(result, kind):
+    return [f["message"] for f in result["findings"] if f["message"].startswith(kind + ": ")]
+
+
+def test_the_inactive_dependencies_make_one_finding(repo, services):
+    services.add("a", "x/a", score=5, Maintained=0)
+    services.add("b", "x/b", score=9, Maintained=0)
+    services.add("active", "x/active", score=5, Maintained=1)
+    services.add("absent", "x/absent", score=5, SAST=0)
+    services.add("inconclusive", "x/inconclusive", score=5, Maintained=-1)
+    install(repo, **dict.fromkeys(["a", "b", "active", "absent", "inconclusive"], "1.0.0"))
+    result = run_checks("dependency")
+    assert result["errors"] == []
+    [finding] = result["findings"]
+    assert (finding["rule_id"], finding["severity"]) == ("DEP-009", "info")
+    assert finding["file"] == "package.json"
+    message = finding["message"]
+    assert message.startswith("unmaintained_package: 2 with a Maintained control at 0 out of 10 ")
+    assert ": a@1.0.0 (github.com/x/a), b@1.0.0 (github.com/x/b). " in message
+    assert "almost no activity over 90 days" in message
+    assert "nothing proves the link" in message and "not a flaw by itself" in message
+
+
+def test_a_low_score_and_no_activity_are_both_told(repo, services):
+    services.add("a", "x/a", score=1, Maintained=0)
+    install(repo, a="1.0.0")
+    rules = [f["rule_id"] for f in run_checks("dependency")["findings"]]
+    assert sorted(rules) == ["DEP-009", "DEP-016"]
+
+
+def test_a_long_list_of_names_is_cut(repo, services, monkeypatch):
+    monkeypatch.setattr(scorecard, "MAX_NAMES", 2)
+    for name in "abc":
+        services.add(name, f"x/{name}", score=5, Maintained=0)
+    install(repo, a="1.0.0", b="1.0.0", c="1.0.0")
+    [message] = messages(run_checks("dependency"), "unmaintained_package")
+    assert "3 with" in message and "b@1.0.0" in message and "(+1 more)" in message
+    assert "c@1.0.0" not in message
+
+
+@pytest.mark.parametrize("service", [DEPS_DEV, SCORECARD])
+def test_a_service_that_is_down_is_an_error_not_a_missing_score(repo, services, service):
+    services.add("a", "x/a")
+    services.down.add(service)
+    install(repo, a="1.0.0")
+    result = run_checks("dependency")
+    assert result["findings"] == [] and len(result["errors"]) == 1
+
+
+# --- Only what changed since the base ---
+
+
+def test_only_the_changed_direct_dependencies_are_asked(git_repo, services):
+    install(git_repo, same="^1.0.0", up="^1.0.0")
+    write(git_repo, "package-lock.json", lock(same="1.1.0", up="1.1.0", direct="1.0.0"))
+    write(git_repo, "py/requirements.txt", "old==1.0\n")
+    commit(git_repo)
+    install(git_repo, same="^1.0.0", up="^1.0.0", direct="^1.0.0")  # it was an indirect one
+    write(git_repo, "package-lock.json", lock(same="1.1.0", up="1.2.0", direct="1.0.0", deep="1.0"))
+    write(git_repo, "py/requirements.txt", "old==1.0\nnew==2.0\n")
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert services.packages == [("direct", "1.0.0"), ("new", "2.0"), ("up", "1.2.0")]
+
+
+def test_a_lockfile_changed_alone(git_repo, services):
+    install(git_repo, a="^1.0.0", b="^1.0.0")
+    write(git_repo, "package-lock.json", lock(a="1.1.0", b="1.1.0"))
+    commit(git_repo)
+    write(git_repo, "package-lock.json", lock(a="1.1.0", b="1.2.0"))
+    run_checks("dependency", ["package-lock.json"], base="HEAD")
+    assert services.packages == [("b", "1.2.0")]
+
+
+def test_another_package_manager_changes_no_direct_dependency(git_repo, services):
+    install(git_repo, a="^1.0.0", up="^1.0.0")
+    versions = {"a": "1.2.0", "up": "1.2.0"}
+    text = "".join(f'{name}@^1.0.0:\n  version "{v}"\n\n' for name, v in versions.items())
+    write(git_repo, "yarn.lock", text)
+    commit(git_repo)
+    (git_repo / "yarn.lock").unlink()
+    write(git_repo, "package-lock.json", lock(a="1.2.0", up="1.3.0"))
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert services.packages == [("up", "1.3.0")]
+
+
+def test_a_member_of_the_workspace_that_becomes_public_is_an_addition(git_repo, services):
+    write(git_repo, "package.json", ROOT % '["apps/*"]')
+    write(git_repo, "apps/foo/package.json", '{"name": "foo"}')
+    commit(git_repo)
+    assert run_checks("dependency", base="HEAD")["errors"] == [] and services.packages == []
+    (git_repo / "apps/foo/package.json").unlink()
+    run_checks("dependency", base="HEAD")
+    assert services.packages == [("foo", "1.0.0")]
+
+
+def test_a_version_the_lockfile_already_held_for_another_package(git_repo, services):
+    """Its manifest moves the project to the version an indirect dependency had."""
+
+    def both(first, second):
+        paths = {"node_modules/a": first, "node_modules/b/node_modules/a": second}
+        return json.dumps({"packages": {path: {"version": v} for path, v in paths.items()}})
+
+    install(git_repo, a="1.0.0")
+    write(git_repo, "package-lock.json", both("1.0.0", "2.0.0"))
+    commit(git_repo)
+    install(git_repo, a="2.0.0")
+    write(git_repo, "package-lock.json", both("2.0.0", "1.0.0"))
+    run_checks("dependency", base="HEAD")
+    assert services.packages == [("a", "2.0.0")]
+
+
+@pytest.mark.parametrize("before", [None, "[", "[1]"])
+def test_a_manifest_new_or_unreadable_at_the_base_is_checked_whole(git_repo, services, before):
+    if before:
+        write(git_repo, "package.json", before)
+        commit(git_repo)
+    install(git_repo, a="1.0.0")
+    assert run_checks("dependency", base="HEAD")["errors"] == []
+    assert services.packages == [("a", "1.0.0")]
+
+
+def test_an_unknown_base_is_told(git_repo, services):
+    install(git_repo, a="1.0.0")
+    result = run_checks("dependency", base="nope")
+    assert services.urls == [] and result["findings"] == []
+    assert any(error.startswith("scorecard_lookup: GitError") for error in result["errors"])
+
+
+# --- The whole review ---
+
+
+def test_one_review_of_a_changed_lockfile_reports_everything(git_repo, services, monkeypatch):
+    asked = []
+
+    def query_osv(payload):
+        names = [query["package"]["name"] for query in payload["queries"]]
+        asked.extend(names)
+        flawed = ("old-flawed", "flawed")
+        return {"results": [{"vulns": [{"id": "GHSA-a"}]} if n in flawed else {} for n in names]}
+
+    def answer(name):
+        services.add(name, f"x/{name}", score=5, Maintained=0 if "idle" in name else 10)
+        services.links[name] = {
+            "isDeprecated": "gone" in name,
+            "deprecatedReason": "use b" if "gone" in name else "",
+            "licenses": ["AGPL-3.0-only" if "agpl" in name else "MIT"],
+            "links": [{"label": "SOURCE_REPO", "url": f"https://github.com/x/{name}"}],
+        }
+
+    monkeypatch.setitem(CHECKS["dependency"], "depsdev_lookup", depsdev.depsdev_lookup)
+    monkeypatch.setattr(depsdev, "get_json", services.get_json)
+    monkeypatch.setattr(dependency, "query_osv", query_osv)
+    monkeypatch.setattr(vulnerabilities, "get_json", lambda url, **_: {"id": "GHSA-a"})
+    old = {f"old-{kind}": "1.0.0" for kind in ("flawed", "agpl", "gone", "idle")}
+    new = {**{kind: "1.0.0" for kind in ("flawed", "agpl", "gone", "idle")}, "private": "1.0.0"}
+    for name in [*old, *new]:
+        if name != "private":
+            answer(name)
+    write(git_repo, "aetheris.toml", '[licenses]\nrefused = ["AGPL-3.0"]\n')
+    install(git_repo, **old)
+    write(git_repo, "package-lock.json", lock(**old))
+    commit(git_repo)
+    install(git_repo, **old, **new)
+    write(git_repo, "package-lock.json", lock(**old, **new))
+
+    plan = plan_review(preset="dependency-review")
+    assert plan["agents"][0]["id"] == "dependency"
+    paths = plan["files"] + plan["lockfiles"]
+    result = run_checks("dependency", paths, base=plan["base"])
+    assert result["errors"] == []
+    assert sorted(
+        (f["rule_id"], f["severity"], f["message"].split(":")[0], f["file"])
+        for f in result["findings"]
+    ) == [
+        ("DEP-001", "high", "osv_lookup", "package-lock.json"),
+        ("DEP-009", "info", "unmaintained_package", "package.json"),
+        ("DEP-009", "medium", "deprecated_package", "package-lock.json"),
+        ("DEP-011", "info", "unchecked_packages", "package-lock.json"),
+        ("DEP-011", "info", "unchecked_packages", "package.json"),
+        ("DEP-015", "medium", "refused_license", "package-lock.json"),
+    ]
+    text = json.dumps(result["findings"])
+    assert "agpl@1.0.0 is under AGPL-3.0-only" in text and "private@1.0.0" in text
+    # Nothing about the packages that did not change, and no service was asked about them.
+    assert "old-" not in text and sorted(asked) == sorted(new)
+    assert not any("old-" in url for url in services.urls)
+    assert len(synthesize_report([Finding(**f) for f in result["findings"]])["top_findings"]) == 6
+
+    whole = json.dumps(run_checks("dependency")["findings"])
+    assert all(name in whole for name in old)

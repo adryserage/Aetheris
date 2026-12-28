@@ -7,11 +7,13 @@ import pytest
 
 from aetheris.files import PathOutsideRootError
 from aetheris.server import (
+    NamedFile,
     build_server,
     get_playbook,
     get_rules,
     list_agents,
     plan_review,
+    plan_sent_files,
     run_checks,
 )
 from tests.conftest import FAKE_AWS_KEY, write
@@ -152,6 +154,18 @@ def test_plan_review_preset_and_explicit_agents(repo):
     assert [a["id"] for a in explicit["agents"]] == ["metrics"]
     with pytest.raises(ValueError):
         plan_review(scope="repo", preset="nope")
+
+
+def test_the_dependency_review_preset(git_repo):
+    write(git_repo, "package-lock.json", "{}")
+    plan = plan_review(preset="dependency-review")
+    assert [a["id"] for a in plan["agents"]] == ["dependency", "qa_synthesis"]
+    assert plan["lockfiles"] == ["package-lock.json"]
+    assert "run_checks(agent, paths, base='HEAD')" in plan["next_steps"]
+    assert "dependency-review" in list_agents()["presets"]
+    sent = plan_sent_files([NamedFile(path="package.json")], preset="dependency-review")
+    assert [a["id"] for a in sent["agents"]] == ["dependency", "qa_synthesis"]
+    assert "aetheris.toml" in sent["next_steps"]
 
 
 def test_path_with_parent_traversal_is_rejected_by_the_tools(repo):

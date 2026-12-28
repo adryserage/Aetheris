@@ -6,6 +6,7 @@ import re
 import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +14,11 @@ import requests
 import yaml
 
 from aetheris.cache import Cache, lookup
-from aetheris.checks.base import CheckContext, make_finding, unix_newlines
+from aetheris.changes import content_at, files_at, tree_of
+from aetheris.checks.base import MAX_MATCHING, CheckContext, make_finding, unix_newlines
 from aetheris.checks.vulnerabilities import Package, package_name, rank_packages
 from aetheris.domain import Finding
+from aetheris.files import MAX_LOCKFILE_BYTES
 
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 15
@@ -298,14 +301,16 @@ def package_key(package: Package) -> str:
     return package_name(ecosystem, name)
 
 
-def manifests(ctx: CheckContext) -> Iterator[tuple[str, list[Package] | Exception]]:
+def manifests(
+    ctx: CheckContext, files: Iterable[str] | None = None
+) -> Iterator[tuple[str, list[Package] | Exception]]:
     """(path, its packages, or why it cannot be parsed) of each manifest and its lockfiles.
 
     A range every lockfile resolves is left out: the version installed is known. An exact version is
     not, when it differs: the lockfile is then out of date, or not the one of this manifest.
     """
     locked: dict[str, _Versions] = {}
-    for rel in ctx.files:
+    for rel in ctx.files if files is None else files:
         name = Path(rel).name
         locks = [rel] if name in _LOCK_PARSERS else lockfiles_of(ctx, rel)
         for lock in locks:
@@ -347,6 +352,97 @@ def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] |
         return list(dict.fromkeys(parser(text)))
     except PARSE_ERRORS as exc:
         return exc
+
+
+class PastContext(CheckContext):
+    """The dependency files as they were in a git tree. As with contents that were sent, there is
+    no folder to read: files holds all of them."""
+
+    def __init__(self, root: Path, base: str) -> None:
+        self._top, self._tree = root, tree_of(root, base)
+        wanted = {*_PARSERS, *_LOCK_PARSERS, "pnpm-workspace.yaml"}
+        names = {rel for rel in files_at(root, self._tree) if rel.rpartition("/")[2] in wanted}
+        super().__init__(root=None, files=sorted(names))
+        self._names = names
+
+    def read(self, rel: str) -> str | None:
+        if rel not in self._cache:
+            found = content_at(self._top, self._tree, rel) if self.has_file(rel) else None
+            self._cache[rel] = found
+        return self._cache[rel]
+
+    def read_lockfile(self, rel: str) -> str | None:
+        if not self.has_file(rel):
+            return None
+        return content_at(self._top, self._tree, rel, MAX_LOCKFILE_BYTES)
+
+    def has_file(self, rel: str) -> bool:
+        return rel in self._names
+
+    def matching(self, patterns: Iterable[str]) -> set[str] | None:
+        found: set[str] = set()
+        left = MAX_MATCHING
+        for pattern in patterns:
+            if (left := left - len(self.files)) < 0:
+                return None
+            parts = pattern.split("/")
+            found |= {
+                rel
+                for rel in self.files
+                if len(names := rel.split("/")) == len(parts)
+                and all(map(fnmatchcase, names, parts))
+            }
+        return found
+
+
+class Before:
+    """What the files under review held at ctx.base. An unknown base raises at once: it must never
+    look like a review without any finding. Without a base, or a disk, nothing was there before.
+    """
+
+    def __init__(self, ctx: CheckContext) -> None:
+        self.ctx = PastContext(ctx.root, ctx.base) if ctx.root and ctx.base else None
+        self.parsed: dict[str, list[Package]] = {}
+        if self.ctx:
+            now = dict.fromkeys(
+                path for rel in ctx.files for path in (rel, *lockfiles_of(ctx, rel))
+            )
+            old = dict.fromkeys(path for rel in now for path in self._sources(rel))
+            self.parsed = {
+                path: found
+                for path, found in manifests(self.ctx, old)
+                if not isinstance(found, Exception)
+            }
+
+    def _sources(self, rel: str) -> list[str]:
+        """Where the packages of a file were: in it, and in the lockfiles of a manifest.
+
+        For a lockfile that is new, in the closest ones its manifest had: a project can change its
+        package manager without changing its packages. A project that was not there had none.
+        """
+        if self.ctx is None:
+            return []
+        if self.ctx.has_file(rel):
+            return [rel, *lockfiles_of(self.ctx, rel)]
+        folder, slash, name = rel.rpartition("/")
+        for manifest, locks in _LOCKS_OF.items():
+            if name in locks and self.ctx.has_file(path := f"{folder}{slash}{manifest}"):
+                return lockfiles_of(self.ctx, path)
+        return []
+
+    def held(self, rel: str) -> dict[str, list[Package]]:
+        """The packages of a file, by the file that had them."""
+        return {path: self.parsed.get(path, []) for path in self._sources(rel)}
+
+    def added(self, rel: str, packages: list[Package]) -> list[Package]:
+        """The packages the file did not hold in the same version."""
+        held = {version_of(p) for found in self.held(rel).values() for p in found}
+        return [p for p in packages if version_of(p) not in held]
+
+
+def version_of(package: Package) -> tuple[str, str]:
+    """The same for each way to write the name."""
+    return package_key(package), package[2]
 
 
 def manifest_parse(ctx: CheckContext) -> list[Finding]:
@@ -439,11 +535,12 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
 
 
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
+    before = Before(ctx)
     entries = [
         (rel, package)
         for rel, found in manifests(ctx)
         if not isinstance(found, Exception)
-        for package in found
+        for package in before.added(rel, found)
     ]
     packages = list(dict.fromkeys(package for _, package in entries))
     if not packages:

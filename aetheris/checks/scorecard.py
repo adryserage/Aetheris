@@ -19,6 +19,7 @@ from aetheris.checks.base import CheckContext, make_finding
 from aetheris.checks.dependency import (
     EXACT_ONLY,
     PARSE_ERRORS,
+    Before,
     clean_version,
     lockfiles_of,
     manifests,
@@ -27,7 +28,7 @@ from aetheris.checks.dependency import (
     poetry_tables,
     read_toml,
 )
-from aetheris.checks.depsdev import NAMES, SYSTEMS, VERSION_URL
+from aetheris.checks.depsdev import MAX_NAMES, NAMES, SYSTEMS, VERSION_URL, unchecked
 from aetheris.checks.vulnerabilities import (
     Package,
     dicts,
@@ -179,37 +180,62 @@ def _manifest_paths(ctx: CheckContext) -> list[str]:
     return list(dict.fromkeys(paths))
 
 
-def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
-    """(manifest, package) of what each manifest declares, in the version its lockfile holds."""
-    paths = _manifest_paths(ctx)
-    parsed = dict(manifests(replace(ctx, files=paths)))  # each lockfile, read only once
-    versions: dict[str, dict[str, set[str]]] = {}  # of each lockfile
+_Locks = dict[str, dict[str, set[str]]]  # the versions of each package, by lockfile
+
+
+def _lockfile_versions(parsed: dict[str, list[Package]]) -> _Locks:
+    versions: _Locks = {}
     for path, found in parsed.items():
-        if _base(path) in _LOCKFILE_MANIFESTS and not isinstance(found, Exception):
+        if _base(path) in _LOCKFILE_MANIFESTS:
             held = versions.setdefault(path, {})
             for package in found:
                 held.setdefault(package_key(package), set()).add(package[2])
-    texts = {path: text for path in paths if (text := ctx.read(path)) is not None}
+    return versions
+
+
+def _declared_packages(
+    ctx: CheckContext, path: str, versions: _Locks, local_packages: LocalPackages
+) -> dict[str, Package]:
+    """The packages a manifest declares, in the version its closest lockfiles hold."""
+    if (text := ctx.read(path)) is None:
+        return {}
+    lockfiles = lockfiles_of(ctx, path)
+    locks = [versions[lock] for lock in lockfiles if lock in versions]
+    local = local_packages.of(path, lockfiles)
+    packages: dict[str, Package] = {}
+    for ecosystem, name, version, exact, spec in _READERS[_base(path)](text):
+        key = package_key((ecosystem, name, ""))
+        # A workspace can declare its members like any other package.
+        if spec is not None and local.holds(key, spec):
+            continue
+        locked = {v for lock in locks for v in lock.get(key, ())}
+        if locked and exact not in locked:
+            version = max(locked, key=lambda v: (version_key(v) or (), v))
+        if version and _is_public(ecosystem, name, version):
+            packages.setdefault(key, (ecosystem, name, version))
+    return packages
+
+
+def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
+    """(manifest, package) of what each manifest declares, in the version its lockfile holds.
+
+    With a base, only those it did not declare then, or that had another version.
+    """
+    paths = _manifest_paths(ctx)
+    reviewed = replace(ctx, files=paths)
+    before = Before(reviewed)
+    parsed = dict(manifests(reviewed))  # each lockfile, read only once
+    versions = _lockfile_versions(
+        {path: found for path, found in parsed.items() if not isinstance(found, Exception)}
+    )
     local_packages = LocalPackages(ctx)
+    old_versions = _lockfile_versions(before.parsed)
+    old_local = LocalPackages(before.ctx) if before.ctx else None
 
     out: list[tuple[str, Package]] = []
-    for path, text in texts.items():
-        lockfiles = lockfiles_of(ctx, path)
-        locks = [versions[lock] for lock in lockfiles if lock in versions]
-        packages: dict[str, Package] = {}
+    for path in paths:
         try:
-            local = local_packages.of(path, lockfiles)
-            for declared in _READERS[_base(path)](text):
-                ecosystem, name, version, exact, spec = declared
-                key = package_key((ecosystem, name, ""))
-                # A workspace can declare its members like any other package.
-                if spec is not None and local.holds(key, spec):
-                    continue
-                locked = {v for lock in locks for v in lock.get(key, ())}
-                if locked and exact not in locked:
-                    version = max(locked, key=lambda v: (version_key(v) or (), v))
-                if version and _is_public(ecosystem, name, version):
-                    packages.setdefault(key, (ecosystem, name, version))
+            packages = _declared_packages(ctx, path, versions, local_packages)
         except PARSE_ERRORS:
             if not isinstance(parsed.get(path), Exception):  # manifest_parse tells those
                 ctx.errors.append(
@@ -217,7 +243,17 @@ def direct_dependencies(ctx: CheckContext) -> list[tuple[str, Package]]:
                     "not checked"
                 )
             continue
-        out += [(path, package) for package in packages.values()]
+        old: dict[str, Package] = {}
+        if before.ctx and old_local:
+            try:
+                old = _declared_packages(before.ctx, path, old_versions, old_local)
+            except PARSE_ERRORS:  # every dependency is then an addition
+                pass
+        out += [
+            (path, package)
+            for key, package in packages.items()
+            if key not in old or old[key][2] != package[2]
+        ]
     return out
 
 
@@ -269,8 +305,13 @@ def _get(url: str, session: Any) -> Any:
     return answer
 
 
-def _repositories(packages: list[Package], cache: Cache, errors: list[str]) -> dict[Package, str]:
-    """The repository each package declares, when it is on GitHub."""
+def _repositories(
+    packages: list[Package], cache: Cache, errors: list[str]
+) -> dict[Package, str | None]:
+    """The repository each package declares, None when it has none on GitHub.
+
+    A package that could not be asked about is left out: the errors tell it.
+    """
     by_key = {f"{eco}/{name}@{version}": (eco, name, version) for eco, name, version in packages}
 
     def read(key: str, session: Any) -> str | None:
@@ -292,7 +333,7 @@ def _repositories(packages: list[Package], cache: Cache, errors: list[str]) -> d
         errors,
         lambda name: name is None or isinstance(name, str) and bool(_REPOSITORY.fullmatch(name)),
     )
-    return {by_key[key]: name for key, name in known.items() if name}
+    return {by_key[key]: name for key, name in known.items()}
 
 
 # --- Scores ---------------------------------------------------------------------------------
@@ -379,8 +420,58 @@ def _message(package: Package, repository: str, scored: dict[str, Any]) -> str:
     )
 
 
+def _unmaintained(rel: str, names: list[str]) -> list[Finding]:
+    """One finding for a manifest: about a third of the most used packages are in this case."""
+    if not names:
+        return []
+    more = f" (+{len(names) - MAX_NAMES} more)" if len(names) > MAX_NAMES else ""
+    message = (
+        f"{len(names)} with a Maintained control at 0 out of 10 on OpenSSF Scorecard: "
+        f"{', '.join(names[:MAX_NAMES])}{more}. Their repository shows almost no activity over 90 "
+        "days, is archived or is new. The package declares this repository, nothing proves the "
+        "link. It is a reason to look at the project, not a flaw by itself."
+    )
+    return [make_finding("unmaintained_package", "dependency", "info", message, rel)]
+
+
+def _file_findings(
+    rel: str,
+    packages: list[Package],
+    repositories: dict[Package, str | None],
+    scores: dict[str, dict[str, Any] | None],
+) -> list[Finding]:
+    """What no service answered is in the errors, not in the packages without data."""
+    findings = []
+    inactive, unknown, unscored = [], [], []
+    for package in packages:
+        if package not in repositories:
+            continue
+        name = f"{package[1]}@{package[2]}"
+        repository = repositories[package]
+        if repository is None:
+            unknown.append(name)
+        elif repository in scores:
+            scored = scores[repository]
+            if scored is None:
+                unscored.append(name)
+                continue
+            if scored["controls"].get("Maintained") == 0:
+                inactive.append(f"{name} (github.com/{repository})")
+            if scored["score"] < MIN_SCORE:
+                message = _message(package, repository, scored)
+                findings.append(make_finding("low_scorecard", "dependency", "info", message, rel))
+    groups = {
+        "No GitHub repository known": unknown,
+        "No score on OpenSSF Scorecard": unscored,
+    }
+    return [
+        *findings,
+        *_unmaintained(rel, inactive),
+        *unchecked(rel, "maintenance and security practices", groups),
+    ]
+
+
 def scorecard_lookup(ctx: CheckContext) -> list[Finding]:
-    """A repository without a score gives no finding: nothing is known about it."""
     entries = direct_dependencies(ctx)
     packages = list(dict.fromkeys(package for _, package in entries))
     if len(packages) > MAX_PACKAGES:
@@ -391,13 +482,13 @@ def scorecard_lookup(ctx: CheckContext) -> list[Finding]:
         del packages[MAX_PACKAGES:]
     cache = Cache.for_project(ctx.root)
     repositories = _repositories(packages, cache, ctx.errors)
-    scores = _scores(list(dict.fromkeys(repositories.values())), cache, ctx.errors)
+    declared = dict.fromkeys(name for name in repositories.values() if name)
+    scores = _scores(list(declared), cache, ctx.errors)
+    by_file: dict[str, list[Package]] = {}
+    for rel, package in entries:
+        by_file.setdefault(rel, []).append(package)
     return [
-        make_finding(
-            "low_scorecard", "dependency", "info", _message(package, repository, scored), rel
-        )
-        for rel, package in entries
-        if (repository := repositories.get(package))
-        and (scored := scores.get(repository))
-        and scored["score"] < MIN_SCORE
+        finding
+        for rel, found in by_file.items()
+        for finding in _file_findings(rel, found, repositories, scores)
     ]

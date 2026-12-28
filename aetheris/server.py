@@ -74,7 +74,7 @@ HOSTED_NEXT_STEPS = (
             f"run_checks(agent, files) with the path and full content of each file (at most "
             f"{MAX_SENT_FILES} files of {MAX_FILE_BYTES // 2**20} MiB each per call, and "
             f"{MAX_BODY_BYTES // 2**20} MiB in all; split larger reviews into several calls; for "
-            "dependency, send the lockfile too when it is within the limit)"
+            "dependency, send aetheris.toml too, and the lockfile when it is within the limit)"
         ),
         reach=(
             "check_reachability(package, version, ecosystem, files) with every file that names the "
@@ -405,8 +405,8 @@ def run_checks(
     """Run the deterministic checks of one agent on paths (default: the whole repo).
 
     root: top folder of a git worktree of this project, when the files are there.
-    base: git revision of the review. The dependency agent then only checks that the packages added
-    since exist and are used; without it, it checks all of those the manifests declare.
+    base: git revision of the review. The dependency agent then only looks up the packages added or
+    changed since; without it, it looks up all of those the files hold.
     """
     top = review_root(root)
     selection = select_files(top, paths)
