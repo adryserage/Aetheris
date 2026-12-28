@@ -30,6 +30,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Les versions exactes des tables de Poetry dans `pyproject.toml` sont cherchées aussi, y compris pour les vulnérabilités (#149).
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
 - L'agent `dependency` demande aussi à [deps.dev](https://deps.dev) le dépôt que déclarent vos dépendances directes npm et PyPI, et n'envoie à [OpenSSF Scorecard](https://scorecard.dev) que le nom `owner/repo` de ces dépôts (#150).
+- Aetheris demande maintenant les versions actuelles de ses dépendances, ou plus récentes : `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 et `pyyaml` 6.0.5 (#175).
 
 ### 🐛 Corrections
 

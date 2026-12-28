@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ dynamic = ["version"]
 description = "MCP server with code review rules and reproducible checks (secrets, OSV vulnerabilities, metrics, dependency graphs) for AI coding assistants. No API key needed."
 readme = "README.md"
 requires-python = ">=3.13"
-license = {file = "LICENSE"}
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "aetheris/playbooks/*/LICENSE"]
 authors = [
     {name = "Adryan Serage", email = "adryan@allowebs.com"}
 ]
@@ -25,7 +26,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
@@ -45,11 +45,11 @@ classifiers = [
 ]
 
 dependencies = [
-    "mcp>=2.3,<3",
-    "pydantic>=2.14.0",
-    "pathspec>=1.0.0",
-    "requests>=2.33.0",
-    "pyyaml>=6.0.4",
+    "mcp>=2.4.1,<3",
+    "pydantic>=2.14.4",
+    "pathspec>=1.1.1",
+    "requests>=2.34.2",
+    "pyyaml>=6.0.5",
 ]
 
 [project.optional-dependencies]
