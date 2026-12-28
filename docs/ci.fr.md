@@ -28,7 +28,7 @@ Le projet est le dossier courant, ou `AETHERIS_ROOT`. Les secrets sont masqués 
 | --- | --- |
 | 0 | Les contrôles ont tourné, et aucun résultat n'atteint `--fail-on` |
 | 1 | Un résultat atteint `--fail-on` |
-| 2 | Un contrôle n'a pas pu faire son travail, et son silence ne prouve rien : il a planté, OSV, deps.dev, npm ou PyPI n'ont pas répondu pour certains paquets, `aetheris.toml` n'a pas pu être lu, ou il y avait plus de 50 000 fichiers. Aussi une option fausse, une révision inconnue ou un chemin qui n'existe pas |
+| 2 | Un contrôle n'a pas pu faire son travail, et son silence ne prouve rien : il a planté, OSV, deps.dev, npm ou PyPI n'ont pas répondu pour certains paquets, `aetheris.toml` n'a pas pu être lu, ou une limite a été atteinte : 50 000 fichiers, 200 paquets peu connus cherchés dans npm et PyPI, 5 000 paquets dans deps.dev. Aussi une option fausse, une révision inconnue ou un chemin qui n'existe pas |
 
 Ce qui n'a pas été contrôlé est écrit sur la sortie d'erreur, et dans les notifications du fichier SARIF. OpenSSF Scorecard, les scores EPSS et les catalogues de vulnérabilités exploitées ne font que compléter les résultats : quand ils ne répondent pas, la commande donne un avertissement et le code de sortie reste le même. C'est aussi le cas d'un paquet laissé de côté parce qu'il peut venir d'un registre privé.
 

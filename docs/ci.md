@@ -28,7 +28,7 @@ The project is the current directory, or `AETHERIS_ROOT`. The secrets are masked
 | --- | --- |
 | 0 | The checks ran, and no finding reaches `--fail-on` |
 | 1 | A finding reaches `--fail-on` |
-| 2 | A check could not do its job, so its silence proves nothing: it crashed, OSV, deps.dev, npm or PyPI did not answer for some packages, `aetheris.toml` could not be read, or there were more than 50,000 files. Also a wrong option, an unknown revision or a path that does not exist |
+| 2 | A check could not do its job, so its silence proves nothing: it crashed, OSV, deps.dev, npm or PyPI did not answer for some packages, `aetheris.toml` could not be read, or a limit was reached: 50,000 files, 200 little-known packages looked up in npm and PyPI, 5,000 packages in deps.dev. Also a wrong option, an unknown revision or a path that does not exist |
 
 What was not checked is written to the error output, and in the notifications of the SARIF file. OpenSSF Scorecard, the EPSS scores and the catalogs of exploited vulnerabilities only add to the findings: when they do not answer, the command gives a warning and the exit code stays the same. So does a package left out because it can come from a private registry.
 
