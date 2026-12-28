@@ -40,7 +40,7 @@ t:
       metrics: [Metrics, "Size and complexity, file by file."]
       data_privacy: [Data privacy, "Personal data in logs, consent, retention."]
       api_contract: [API contract, "Routes nobody calls, calls to routes that do not exist."]
-      dependency: [Dependencies, "Known vulnerabilities, deprecated packages, licences, pins and lockfiles."]
+      dependency: [Dependencies, "Known vulnerabilities, deprecated or inactive packages, licences you refuse, pins and lockfiles."]
       performance: [Performance, "Queries in loops, blocking calls."]
       architecture: [Architecture, "Circular imports, layers that leak."]
       type_safety: [Type safety, "Unsafe casts, silenced type errors."]
@@ -55,8 +55,8 @@ t:
       - [hidden_git_repository, security, "A git repository disguised as an ordinary folder"]
       - [osv_lookup, dependency, "Known vulnerabilities, those used in attacks first"]
       - [unverified_package, dependency, "Packages that do not exist or imitate a popular one"]
-      - [depsdev_lookup, dependency, "Deprecated packages, licences that do not fit yours"]
-      - [scorecard_lookup, dependency, "Direct dependencies with a low OpenSSF Scorecard"]
+      - [depsdev_lookup, dependency, "Deprecated packages, licences you refuse or that do not fit yours"]
+      - [scorecard_lookup, dependency, "Direct dependencies with a low OpenSSF Scorecard or no recent activity"]
       - [manifest_parse, dependency, "Manifests that cannot be read"]
       - [circular_imports, architecture, "Python, JavaScript and TypeScript files that import each other in a loop"]
       - [metric_thresholds, code_quality, "Functions too long, too nested or too complex"]
@@ -69,7 +69,7 @@ t:
       - [pii_patterns, data_privacy, "Card numbers, emails and personal data in logs"]
   privacy:
     title: Aetheris sends your code nowhere
-    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages: in OSV, CISA KEV, EPSS and, if you give it a token, VulnCheck KEV for the vulnerabilities, in the npm and PyPI registries to check that a little-known package exists and is used, in deps.dev for deprecated packages and licences, and in OpenSSF Scorecard for the health of your direct dependencies. It never sends the names of your private registries to npm or PyPI. It sends the ids of the vulnerabilities found, the `owner/repo` names of the repositories, and this for each package:"
+    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages: in OSV, CISA KEV, EPSS and, if you give it a token, VulnCheck KEV for the vulnerabilities, in the npm and PyPI registries to check that a little-known package exists and is used, in deps.dev for deprecated packages and licences, and in OpenSSF Scorecard for the health of your direct dependencies. When it reviews a diff, it only looks up the packages added or changed. It never sends the names of your private registries to npm or PyPI. It sends the ids of the vulnerabilities found, the `owner/repo` names of the repositories, and this for each package:"
     inside: Your machine
     items: [Your source code, The secrets it finds, The findings and the report]
     outside: Public databases
@@ -108,7 +108,7 @@ t:
   footer: Open source under the Apache License 2.0
 ---
 
-The documentation is in English and in French. The 157 rules stay in English, as your assistant receives them, and come from the same files the server reads.
+The documentation is in English and in French. The 157 rules stay in English, as your assistant receives them, and come from the same files the server reads. These pages follow the `main` branch: the [changelog](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md) lists what is not released yet under `[Unreleased]`, and [Installation](installation.md#updating-and-running-a-version-not-released-yet) says how to use it now.
 
 | Page | What it covers |
 | --- | --- |
