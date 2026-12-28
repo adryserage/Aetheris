@@ -1,5 +1,7 @@
 """Deterministic checks, grouped by the agent that owns them."""
 
+import logging
+
 from aetheris.checks.api_contract import api_patterns, orphan_endpoints
 from aetheris.checks.architecture import circular_imports
 from aetheris.checks.base import RULE_IDS, Check, CheckContext
@@ -14,7 +16,10 @@ from aetheris.checks.scorecard import scorecard_lookup
 from aetheris.checks.secrets import secret_scan
 from aetheris.checks.security import security_patterns
 from aetheris.checks.type_safety import type_patterns
-from aetheris.domain import AgentId
+from aetheris.domain import AgentId, Finding, finding_order
+from aetheris.files import printable
+
+log = logging.getLogger("aetheris")
 
 CHECKS: dict[AgentId, dict[str, Check]] = {
     "security": {
@@ -41,4 +46,18 @@ CHECKS: dict[AgentId, dict[str, Check]] = {
 
 CHECK_NAMES: dict[AgentId, tuple[str, ...]] = {a: tuple(c) for a, c in CHECKS.items()}
 
-__all__ = ["CHECKS", "CHECK_NAMES", "RULE_IDS", "Check", "CheckContext"]
+__all__ = ["CHECKS", "CHECK_NAMES", "RULE_IDS", "Check", "CheckContext", "run_agent"]
+
+
+def run_agent(agent: AgentId, ctx: CheckContext) -> list[Finding]:
+    """The findings of every check of an agent, what to fix first at the top."""
+    findings: list[Finding] = []
+    for name, check in CHECKS[agent].items():
+        try:
+            findings.extend(check(ctx))
+        except Exception as exc:  # one broken check must not hide the others
+            # The exception text can quote file content: it goes to the client, not to the log.
+            log.error("check %s failed: %s", name, type(exc).__name__)
+            ctx.errors.append(printable(f"{name}: {type(exc).__name__}: {exc}"[:300]))
+            ctx.failed.add(name)
+    return sorted(findings, key=finding_order)

@@ -41,6 +41,8 @@ class CheckContext:
     files: list[str]
     errors: list[str] = field(default_factory=list)
     base: str | None = None  # the git revision the files are compared with
+    failed: set[str] = field(default_factory=set)
+    """The checks that could not do their job: no finding from them proves nothing."""
     _cache: dict[str, str | None] = field(default_factory=dict)
     _scripts: dict[str, str] = field(default_factory=dict)
 

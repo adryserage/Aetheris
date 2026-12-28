@@ -5,7 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from aetheris.files import MAX_FILE_BYTES
+from aetheris.files import MAX_FILE_BYTES, is_in_root
 
 GIT_TIMEOUT_SECONDS = 20
 _SAFE_REV = re.compile(r"^[\w./~^@{}\-]+$")
@@ -54,6 +54,17 @@ def changed_files(root: Path, base: str = "HEAD") -> list[str]:
     )
     untracked = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
     return sorted(_names(tracked) | _names(untracked))
+
+
+def reviewed_files(top: Path, base: str) -> list[str]:
+    """The files a diff review looks at.
+
+    The user did not name them. Skipped: a changed link that leaves the project, and folders (a
+    submodule, a repository inside this one, a link), whose files did not change.
+    """
+    return [
+        f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
+    ]
 
 
 def tree_of(root: Path, base: str) -> str:

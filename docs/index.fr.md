@@ -118,6 +118,7 @@ La documentation est en anglais et en français. Les 157 règles restent en angl
 | [Agents](agents.md) | Les 10 agents, leurs contrôles, les préréglages et les langages |
 | [Règles](rules/index.md) | Le texte complet de chaque règle (en anglais) |
 | [Playbooks](playbooks.md) | Les 7 méthodes de revue et leur origine |
+| [Contrôles en CI](ci.md) | Les mêmes contrôles sans assistant, et GitHub Code Scanning |
 | [Mode hébergé](hosted.md) | Une instance partagée par HTTP : configuration, authentification, limites |
 | [Architecture](architecture.md) | La construction du paquet, avec un schéma interactif |
 | [Sécurité](security.md) | Ce que le serveur lit et envoie, et comment signaler une vulnérabilité |

@@ -10,7 +10,6 @@ returns one with its attribution block, which must travel with any reproduction.
 import functools
 import json
 import logging
-import os
 import sys
 import time
 from collections import Counter
@@ -24,17 +23,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel
 
 from aetheris import __version__, registry
-from aetheris.changes import GitError, changed_files
-from aetheris.checks import CHECKS, CheckContext
+from aetheris.changes import GitError, reviewed_files
+from aetheris.checks import CHECKS, CheckContext, run_agent
 from aetheris.checks.api_contract import serves_http
-from aetheris.domain import AGENT_IDS, AgentId, Finding, finding_order
+from aetheris.domain import AGENT_IDS, AgentId, Finding
 from aetheris.files import (
     MAX_FILE_BYTES,
     MAX_FILES,
     check_label,
     code_text,
     is_html,
-    is_in_root,
     is_lockfile,
     is_manifest,
     language_of,
@@ -219,17 +217,6 @@ def _plan(
     }
 
 
-def _changed(top: Path, base: str) -> list[str]:
-    """The files a diff review looks at.
-
-    The user did not name them. Skipped: a changed link that leaves the project, and folders (a
-    submodule, a repository inside this one, a link), whose files did not change.
-    """
-    return [
-        f for f in changed_files(top, base) if is_in_root(top, f) and not os.path.isdir(top / f)
-    ]
-
-
 def plan_review(
     scope: Literal["diff", "paths", "repo"] = "diff",
     paths: list[str] | None = None,
@@ -246,7 +233,7 @@ def plan_review(
     """
     top = review_root(root)
     if scope == "diff":
-        selection = select_files(top, _changed(top, base))
+        selection = select_files(top, reviewed_files(top, base))
     elif scope == "paths":
         if not paths:
             raise ValueError("scope 'paths' needs a non-empty paths list")
@@ -377,15 +364,7 @@ def _run(agent: AgentId, ctx: CheckContext, truncated: bool) -> dict[str, Any]:
     result: dict[str, Any] = {"agent": agent, "checks": list(checks)}
     if not checks:
         result["note"] = "qa_synthesis has no deterministic checks; call synthesize_report."
-    findings: list[Finding] = []
-    for name, check in checks.items():
-        try:
-            findings.extend(check(ctx))
-        except Exception as exc:  # one broken check must not hide the others
-            # The exception text can quote file content: it goes to the client, not to the log.
-            log.error("check %s failed: %s", name, type(exc).__name__)
-            ctx.errors.append(printable(f"{name}: {type(exc).__name__}: {exc}"[:300]))
-    findings.sort(key=finding_order)
+    findings = run_agent(agent, ctx)
     result.update(
         checked_files=len(ctx.files),
         findings=[f.model_dump(exclude_none=True) for f in findings[:MAX_FINDINGS]],
@@ -456,7 +435,7 @@ def check_reachability(
     top = review_root(root)
     paths, changed = ["."], None
     if base is not None:
-        first = _changed(top, base)
+        first = reviewed_files(top, base)
         changed = set(select_files(top, first, MAX_SEARCHED_FILES).files)
         paths = [*first, "."]
     selection = select_files(top, paths, MAX_SEARCHED_FILES)

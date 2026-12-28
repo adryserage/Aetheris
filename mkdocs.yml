@@ -61,6 +61,7 @@ plugins:
           nav_translations:
             Home: Accueil
             Getting started: Pour commencer
+            Checks in CI: Contrôles en CI
             Hosted mode: Mode hébergé
             Review flow: Déroulé d'une revue
             Reference: Référence
@@ -102,6 +103,7 @@ nav:
   - Home: index.md
   - Getting started:
     - Installation: installation.md
+    - Checks in CI: ci.md
     - Hosted mode: hosted.md
     - Review flow: review-flow.md
   - Reference:
