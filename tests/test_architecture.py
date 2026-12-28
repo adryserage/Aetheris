@@ -68,3 +68,19 @@ def test_only_imports_that_run_when_the_file_loads_make_a_cycle(repo, line, is_c
     write(repo, "a.ts", line + "\n")
     write(repo, "b.ts", "import { a } from './a';\n")
     assert bool(run_checks("architecture")["findings"]) == is_cycle
+
+
+def test_a_module_that_is_not_selected_is_not_taken_for_its_package(repo):
+    write(repo, "pkg/sub/__init__.py", "from pkg.sub import a\n")
+    write(repo, "pkg/sub/a.py", "from pkg.sub.b import x\nimport pkg.sub.c\n")
+    write(repo, "pkg/sub/b.py", "x = 1\n")
+    write(repo, "pkg/sub/c.py", "")
+    selected = ["pkg/sub/__init__.py", "pkg/sub/a.py"]
+    assert run_checks("architecture", selected)["findings"] == []
+    assert run_checks("architecture")["findings"] == []
+
+
+def test_a_cycle_through_a_package_is_reported(repo):
+    write(repo, "pkg/__init__.py", "from pkg import a\nname = 1\n")
+    write(repo, "pkg/a.py", "from pkg import name\n")
+    assert len(run_checks("architecture")["findings"]) == 1
