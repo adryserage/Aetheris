@@ -7,6 +7,7 @@ AGENT_IDS, and nothing depends on the date or the machine. tests/test_docs.py re
 the pages into a temporary directory and fails when docs/rules/ is stale.
 """
 
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -29,10 +30,16 @@ def _text(value: str) -> str:
     return " ".join(value.split())
 
 
+def _head(title: str, description: str) -> str:
+    """Front matter: the <title> and the description of the page. JSON strings are valid YAML."""
+    values = (json.dumps(value, ensure_ascii=False) for value in (title, description))
+    return "---\ntitle: {}\ndescription: {}\n---\n\n".format(*values) + NOTICE
+
+
 def render_agent(agent: Agent) -> str:
     checks = ", ".join(f"`{c}`" for c in agent.checks) or "none"
     lines = [
-        NOTICE,
+        _head(f"{agent.name} rules for code review", _text(agent.summary)),
         f"# {agent.name} rules",
         "",
         _text(agent.summary),
@@ -65,7 +72,11 @@ def render_index() -> str:
     total = sum(len(a.rules) for a in AGENTS.values())
     return "\n".join(
         [
-            NOTICE,
+            _head(
+                "Code review rules by agent",
+                "Every code review rule of Aetheris, by agent, with its id, its severity, the "
+                "languages it applies to and the text of the check.",
+            ),
             "# Rules reference",
             "",
             f"The {_plural(len(AGENTS), 'agent')} hold {total} rules. Each rule has an id, a "

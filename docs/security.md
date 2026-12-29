@@ -1,3 +1,8 @@
+---
+title: "Security and privacy: what the server reads and sends"
+description: "What Aetheris reads on your machine, what its network calls send, and how to report a vulnerability."
+---
+
 # Security
 
 ## What the server reads and sends

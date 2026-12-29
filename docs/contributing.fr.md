@@ -1,3 +1,8 @@
+---
+title: "Proposer une règle, un contrôle ou une correction"
+description: "Comment signaler un bogue ou un faux positif dans Aetheris, proposer une règle de revue, lancer les tests et modifier ce site."
+---
+
 # Contribuer
 
 Aetheris est surtout fait de règles de revue et de contrôles : une meilleure règle aide autant qu'un meilleur code.

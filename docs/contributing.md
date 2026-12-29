@@ -1,3 +1,8 @@
+---
+title: "Contribute a rule, a check or a fix"
+description: "How to report a bug or a false positive in Aetheris, propose a review rule, run the tests and edit this site."
+---
+
 # Contributing
 
 Aetheris is mostly review rules and checks, so a better rule helps as much as better code.

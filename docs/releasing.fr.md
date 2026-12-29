@@ -1,3 +1,8 @@
+---
+title: "Comment une version est publiée"
+description: "Les étapes que suit l'administrateur du dépôt pour publier une version d'Aetheris, et ce que fait le workflow de release."
+---
+
 # Publier une version
 
 Cette page est pour l'administrateur du dépôt, la seule personne qui peut publier. Les releases sont rares : une version ne sort que quand un changement compte pour beaucoup d'utilisateurs. D'ici là, les changements fusionnés attendent sous `[Unreleased]` dans `CHANGELOG.md`.

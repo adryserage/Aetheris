@@ -1,3 +1,8 @@
+---
+title: "MCP tools reference"
+description: "The MCP tools of Aetheris, with the arguments, defaults, results and limits of each one."
+---
+
 # Tools
 
 The server exposes seven tools. This page describes them over stdio. In [hosted mode](hosted.md), `plan_review`, `run_checks` and `check_reachability` take file contents instead of paths on disk. Every tool returns one JSON object as text. A tool that fails raises an MCP tool error with a message, described under each tool below.

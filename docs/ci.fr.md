@@ -1,3 +1,8 @@
+---
+title: "Contrôles de revue de code en CI, sans IA"
+description: "Lancez les contrôles d'Aetheris dans GitHub Actions sans assistant ni clé d'API, en texte ou en fichier SARIF pour GitHub Code Scanning."
+---
+
 # Contrôles en CI
 
 `aetheris check` lance les contrôles d'Aetheris sans assistant, par exemple dans GitHub Actions. Ce sont les mêmes que ceux de l'outil [`run_checks`](tools.md#run_checks), et ils ne demandent ni IA ni clé d'API.
