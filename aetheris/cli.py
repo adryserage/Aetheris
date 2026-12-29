@@ -119,20 +119,16 @@ def _write_config(path: Path, data: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.unlink(missing_ok=True)
-    if path.exists():
-        tmp.touch(mode=0o600)
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    if path.exists():
-        shutil.copymode(path, tmp)
-    tmp.replace(path)
-
-
-def _saved(client: JsonClient, path: Path, data: dict[str, object], done: str) -> str:
     try:
-        _write_config(path, data)
-    except OSError as exc:  # a read-only file must not stop the other clients
-        return f"{client.name}: not changed, cannot write {path} ({exc})"
-    return f"{client.name}: {done}"
+        if path.exists():
+            tmp.touch(mode=0o600)
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        if path.exists():
+            shutil.copymode(path, tmp)
+        tmp.replace(path)
+    except OSError:
+        tmp.unlink(missing_ok=True)  # never leave a copy of the keys behind
+        raise
 
 
 def install_json(client: JsonClient, project: Path | None) -> str:
@@ -150,7 +146,8 @@ def install_json(client: JsonClient, project: Path | None) -> str:
     if servers.get(SERVER_NAME) == entry:
         return f"{client.name}: already installed in {path}"
     servers[SERVER_NAME] = entry
-    return _saved(client, path, data, f"installed in {path}")
+    _write_config(path, data)
+    return f"{client.name}: installed in {path}"
 
 
 def uninstall_json(client: JsonClient, project: Path | None) -> str:
@@ -165,7 +162,8 @@ def uninstall_json(client: JsonClient, project: Path | None) -> str:
     if not isinstance(servers, dict) or SERVER_NAME not in servers:
         return f"{client.name}: nothing to remove"
     del servers[SERVER_NAME]
-    return _saved(client, path, data, f"removed from {path}")
+    _write_config(path, data)
+    return f"{client.name}: removed from {path}"
 
 
 def _claude(*args: str) -> subprocess.CompletedProcess[str] | None:
@@ -222,16 +220,21 @@ def run_install(choice: str, project: Path | None, remove: bool = False) -> int:
         print("No supported client found (Claude Code, Cursor, Claude Desktop).")
         print(f"Add this MCP server to your client: uvx {PACKAGE} (stdio).")
         return 1
+    failed = 0
     for client_id in targets:
         if client_id == "claude-code":
             line = uninstall_claude_code(project) if remove else install_claude_code(project)
         else:
             client = JSON_CLIENTS[client_id]
-            line = uninstall_json(client, project) if remove else install_json(client, project)
+            try:
+                line = uninstall_json(client, project) if remove else install_json(client, project)
+            except OSError as exc:  # a read-only file must not stop the other clients
+                line = f"{client.name}: not changed ({exc})"
+                failed += 1
         print(line)
-    if not remove:
+    if not remove and failed < len(targets):
         print("Restart the client, then ask it: review my changes with Aetheris.")
-    return 0
+    return int(failed > 0)
 
 
 def build_parser() -> argparse.ArgumentParser:

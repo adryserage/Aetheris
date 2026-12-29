@@ -471,30 +471,33 @@ def test_an_answer_with_more_results_than_queries_is_refused(repo, monkeypatch):
     ]
 
 
-@pytest.mark.parametrize(
-    "answer",
-    [
-        [],
-        None,
-        {"results": None},
-        {"results": 1},
-        {"results": ["a"]},
-        {"results": [[]]},
-        {"results": [{"vulns": 1}]},
-        {"results": [{"vulns": ["GHSA-a"]}]},
-    ],
-)
-def test_an_answer_osv_does_not_document_hides_no_other(repo, monkeypatch, answer):
-    """The packages of the other queries keep their findings, and the rest is told."""
-    monkeypatch.setattr(dependency, "BATCH_SIZE", 1)
-    answers = iter([{"results": [{"vulns": [{"id": "GHSA-a"}]}]}, answer])
+GOOD = {"vulns": [{"id": "GHSA-a"}]}
+
+
+@pytest.mark.parametrize("result", [[], "a", 1, {"vulns": 1}, {"vulns": ["GHSA-b"]}])
+def test_a_result_that_cannot_be_read_hides_no_other(repo, monkeypatch, result):
+    """The other packages of the request, and the next requests, keep their findings."""
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 2)
+    answers = iter([{"results": [GOOD, result]}, {"results": [GOOD]}])
     monkeypatch.setattr(dependency, "query_osv", lambda payload: next(answers))
-    write(repo, "requirements.txt", "bad==1.0\nother==1.0\n")
+    write(repo, "requirements.txt", "one==1.0\nother==1.0\nthree==1.0\n")
     result = run_checks("dependency")
-    assert [f["message"].split()[0] for f in result["findings"]] == ["osv_lookup:"]
-    assert "bad@1.0" in result["findings"][0]["message"]
+    assert [f["message"].split()[1] for f in result["findings"]] == ["one@1.0", "three@1.0"]
     assert result["errors"] == [
-        "osv_lookup: OSV unreachable (ValueError); 1 of 2 packages not checked"
+        "osv_lookup: OSV gave 1 answers that cannot be read; 1 of 3 packages not checked"
+    ]
+
+
+@pytest.mark.parametrize("answer", [[], None, {"results": None}, {"results": 1}])
+def test_an_answer_that_cannot_be_read_hides_no_other(repo, monkeypatch, answer):
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 1)
+    answers = iter([{"results": [GOOD]}, answer])
+    monkeypatch.setattr(dependency, "query_osv", lambda payload: next(answers))
+    write(repo, "requirements.txt", "one==1.0\nother==1.0\n")
+    result = run_checks("dependency")
+    assert [f["message"].split()[1] for f in result["findings"]] == ["one@1.0"]
+    assert result["errors"] == [
+        "osv_lookup: OSV gave an answer that cannot be read; 1 of 2 packages not checked"
     ]
 
 

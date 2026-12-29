@@ -66,18 +66,19 @@ def test_a_configuration_that_cannot_be_written_does_not_stop_the_others(
     for config in configs:
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
-    write_config = cli._write_config
+    replace = Path.replace
 
-    def refuse_the_first(path: Path, data: dict[str, object]) -> None:
-        if path == configs[0]:
+    def refuse_the_first(tmp: Path, target: Path) -> Path:
+        if target == configs[0].resolve():
             raise PermissionError("read-only")
-        write_config(path, data)
+        return replace(tmp, target)
 
-    monkeypatch.setattr(cli, "_write_config", refuse_the_first)
-    cli.main([command])
-    assert f"not changed, cannot write {configs[0]} (read-only)" in capsys.readouterr().out
+    monkeypatch.setattr(Path, "replace", refuse_the_first)
+    assert cli.main([command]) == 1
+    assert "Cursor: not changed (read-only)" in capsys.readouterr().out
     kept = [cli.SERVER_NAME in json.loads(c.read_text())["mcpServers"] for c in configs]
     assert kept == [command == "uninstall", command == "install"]
+    assert [f.name for f in configs[0].parent.iterdir()] == ["mcp.json"]  # no copy of the keys
 
 
 def test_uninstall_removes_only_aetheris(home: Path) -> None:

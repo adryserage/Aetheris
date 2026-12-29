@@ -64,9 +64,9 @@ def _folders(ctx: CheckContext) -> Iterator[tuple[str, dict[str, str]]]:
     if ctx.root is not None:
         for folder, dirs, files in os.walk(ctx.root):
             dirs[:] = [d for d in dirs if d.lower() != ".git"]
-            names = (*dirs, *files)
-            if "head" in map(str.lower, names) and Path(folder) != ctx.root:
-                yield to_rel(ctx.root, Path(folder)) + "/", _by_lower(names)
+            held = (*dirs, *files)
+            if "head" in map(str.lower, held) and Path(folder) != ctx.root:
+                yield to_rel(ctx.root, Path(folder)) + "/", _by_lower(held)
         return
     paths = [path.split("/") for path in ctx.files if len(path) <= MAX_PATH_CHARS]
     paths = [parts for parts in paths if ".git" not in map(str.lower, parts)]

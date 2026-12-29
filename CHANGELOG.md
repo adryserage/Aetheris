@@ -50,7 +50,7 @@ and a small change raises the last number of the version, new features or a secu
 - With `base`, the `dependency` agent is much faster on a project with many manifests: it ran two git commands for each one, in each check (#195).
 - A link replaced by a regular file is no longer left out of the review of a diff (#199).
 - An answer of OSV that is not in the expected shape no longer makes the vulnerabilities of the other packages disappear: the packages it was about are told as not checked (#199).
-- `aetheris install` and `aetheris uninstall` say when a configuration cannot be written and go on with the other clients, instead of stopping with an error (#199).
+- `aetheris install` and `aetheris uninstall` say when a configuration cannot be written and go on with the other clients, instead of stopping there. The exit code is still 1 (#199).
 - `aetheris check` takes about half the time on a large JavaScript or TypeScript project: 11 s instead of 24 s on 2,000 files, without the `dependency` agent (#199).
 
 ## [7.1.0] - 2026-12-27
