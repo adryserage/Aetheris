@@ -989,6 +989,15 @@ def test_a_damaged_file_at_the_base_does_not_hide_the_others(git_repo):
     ]
 
 
+def test_a_file_that_could_not_be_read_is_told_to_every_check(old_manifests, monkeypatch):
+    """The second check must not take it for a file that was not there."""
+    past = dependency.PastContext(old_manifests, "HEAD")
+    monkeypatch.setattr(changes, "GIT_TIMEOUT_SECONDS", 0)
+    for _ in range(2):
+        with pytest.raises(changes.GitError):
+            past.read("requirements.txt")
+
+
 @pytest.mark.parametrize("ahead", [0, 100, 10**6])
 def test_the_manifests_of_the_base_are_read_together(git_repo, monkeypatch, ahead):
     texts = {f"p{i}/package.json": f'{{"name": "p{i}"}}' for i in range(20)}

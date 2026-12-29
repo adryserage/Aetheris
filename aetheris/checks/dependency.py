@@ -396,9 +396,10 @@ class PastContext(CheckContext):
 
     def read(self, rel: str) -> str | None:
         if rel not in self._cache:
-            self._cache[rel] = None
             if self.has_file(rel) and self._size(rel) <= MAX_FILE_BYTES:
                 self._read_from(rel)
+            else:
+                self._cache[rel] = None
         return self._cache[rel]
 
     def _read_from(self, rel: str) -> None:
@@ -407,7 +408,7 @@ class PastContext(CheckContext):
         batch, left = [rel], READ_AHEAD_BYTES - self._size(rel)
         for other in self.files:
             size = self._sizes.get(self._ids[other], MAX_FILE_BYTES + 1)
-            if other in self._cache or is_lockfile(other) or size > MAX_FILE_BYTES:
+            if other == rel or other in self._cache or is_lockfile(other) or size > MAX_FILE_BYTES:
                 continue
             if (left := left - size) < 0:
                 break
