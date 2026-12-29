@@ -94,6 +94,16 @@ def test_the_contents_of_a_tree_are_read_in_one_command(git_repo, monkeypatch):
     assert "0" * 40 not in contents and "0" * 40 not in sizes and len(ran) == 2
 
 
+def test_a_download_that_takes_too_long_is_told(git_repo, monkeypatch):
+    """Read ahead, a file can be left out. Asked for, it must not look like one that was not there."""
+    ids = list(changes.files_at(git_repo, changes.tree_of(git_repo, "HEAD")).values())
+    monkeypatch.setattr(changes, "GIT_TIMEOUT_SECONDS", 0)
+    assert changes.contents_of(git_repo, ids) == changes.sizes_of(git_repo, ids) == {}
+    for read in (changes.contents_of, changes.sizes_of):
+        with pytest.raises(GitError):
+            read(git_repo, ids, fetch=True)
+
+
 def test_the_files_of_a_changed_folder_are_not_changes(git_repo, tmp_path):
     """git lists a submodule, a repository inside the project and a link to a folder as one name."""
     write(git_repo, "pkg/old.py", "x = 1\n")

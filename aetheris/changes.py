@@ -100,7 +100,9 @@ def _objects(root: Path, option: str, ids: Iterable[str], fetch: bool) -> bytes:
     env = {**os.environ, "GIT_NO_LAZY_FETCH": str(int(not fetch))}
     try:
         return _git(root, "cat-file", option, sent=sent, env=env)
-    except GitError:
+    except GitError as exc:
+        if fetch and exc.__cause__:  # git did not run or took too long: the file may be there
+            raise
         return b""
 
 
