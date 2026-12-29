@@ -540,7 +540,7 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
         del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
             result = result or {}
-            found[package] += [v.get("id", "?") for v in result.get("vulns", [])]
+            found[package] += [v.get("id", "?") for v in result.get("vulns") or []]
             if token := result.get("next_page_token"):  # OSV cuts an answer that is too long
                 pages[package] += 1
                 if pages[package] < MAX_PAGES:
@@ -557,6 +557,22 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
     return found, partial, problem
 
 
+def _is_result(value: object) -> bool:
+    """Whether it is what OSV documents for one query: null, or an object, `vulns` or not."""
+    if not isinstance(value, dict):
+        return value is None
+    vulns = value.get("vulns")
+    return vulns is None or (isinstance(vulns, list) and all(isinstance(v, dict) for v in vulns))
+
+
+def _results(answer: object) -> list[dict[str, Any] | None]:
+    """Anything else must not pass for packages without a vulnerability."""
+    results = answer.get("results", []) if isinstance(answer, dict) else None
+    if not isinstance(results, list) or not all(map(_is_result, results)):
+        raise ValueError("not an answer of OSV")
+    return results
+
+
 def _ask_batch(batch: list[tuple[Package, str]]) -> tuple[list[dict[str, Any] | None], str]:
     """(the answers to the first queries, why the others have none). Each query: package, page."""
     queries = [
@@ -565,8 +581,8 @@ def _ask_batch(batch: list[tuple[Package, str]]) -> tuple[list[dict[str, Any] | 
         for (eco, name, version), token in batch
     ]
     try:
-        results: list[dict[str, Any] | None] = query_osv({"queries": queries}).get("results", [])
-    except (requests.RequestException, ValueError) as exc:
+        results = _results(query_osv({"queries": queries}))
+    except (requests.RequestException, ValueError, RecursionError) as exc:
         return [], f"osv_lookup: OSV unreachable ({type(exc).__name__})"
     if len(results) == len(batch):
         return results, ""

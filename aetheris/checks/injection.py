@@ -186,7 +186,8 @@ def shell_calls(script: Script) -> Iterator[tuple[int, list[tuple[int, int]]]]:
 
 
 def _javascript(content: str, language: str) -> Iterator[Place]:
-    script = Script.read(content, language)
+    # Telling its strings from its code takes most of the time, and few files run a command.
+    script = Script.read(content, language) if "child_process" in content else None
     for opening, arguments in shell_calls(script) if script else ():
         assert script is not None
         built = bool(arguments) and script.is_built(*arguments[0])

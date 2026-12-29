@@ -127,6 +127,14 @@ def _write_config(path: Path, data: dict[str, object]) -> None:
     tmp.replace(path)
 
 
+def _saved(client: JsonClient, path: Path, data: dict[str, object], done: str) -> str:
+    try:
+        _write_config(path, data)
+    except OSError as exc:  # a read-only file must not stop the other clients
+        return f"{client.name}: not changed, cannot write {path} ({exc})"
+    return f"{client.name}: {done}"
+
+
 def install_json(client: JsonClient, project: Path | None) -> str:
     path = client.config_path(project)
     if path is None:
@@ -142,8 +150,7 @@ def install_json(client: JsonClient, project: Path | None) -> str:
     if servers.get(SERVER_NAME) == entry:
         return f"{client.name}: already installed in {path}"
     servers[SERVER_NAME] = entry
-    _write_config(path, data)
-    return f"{client.name}: installed in {path}"
+    return _saved(client, path, data, f"installed in {path}")
 
 
 def uninstall_json(client: JsonClient, project: Path | None) -> str:
@@ -158,8 +165,7 @@ def uninstall_json(client: JsonClient, project: Path | None) -> str:
     if not isinstance(servers, dict) or SERVER_NAME not in servers:
         return f"{client.name}: nothing to remove"
     del servers[SERVER_NAME]
-    _write_config(path, data)
-    return f"{client.name}: removed from {path}"
+    return _saved(client, path, data, f"removed from {path}")
 
 
 def _claude(*args: str) -> subprocess.CompletedProcess[str] | None:

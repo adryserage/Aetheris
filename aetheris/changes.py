@@ -51,7 +51,7 @@ def changed_files(root: Path, base: str = "HEAD") -> list[str]:
     """Files changed against base plus untracked files, relative to root, sorted."""
     _check_revision(base)
     tracked = _git(
-        root, "diff", "--name-only", "-z", "--relative", "--diff-filter=ACMR", base, "--"
+        root, "diff", "--name-only", "-z", "--relative", "--diff-filter=ACMRT", base, "--"
     )
     untracked = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
     return sorted(_names(tracked) | _names(untracked))

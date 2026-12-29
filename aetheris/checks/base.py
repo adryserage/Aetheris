@@ -306,17 +306,39 @@ def split_lines(content: str) -> list[str]:
     return lines
 
 
-def numbered_lines(content: str) -> Iterator[tuple[int, str]]:
+def _numbers_of(hints: Iterable[str], content: str) -> Iterator[int]:
+    """The numbers of the lines that hold one of these lower-case texts, in order."""
+    text = unix_newlines(content).lower()
+    starts = set()
+    for hint in hints:
+        at = text.find(hint)
+        while at >= 0:
+            starts.add(text.rfind("\n", 0, at) + 1)
+            end = text.find("\n", at)
+            at = text.find(hint, end) if end >= 0 else -1
+    number, done = 1, 0
+    for start in sorted(starts):
+        number += text.count("\n", done, start)
+        done = start
+        yield number
+
+
+def numbered_lines(content: str, hints: Iterable[str] | None = None) -> Iterator[tuple[int, str]]:
     """(number, text) of the lines that are not empty, in several parts when one holds a U+2028:
-    for JavaScript it ends a line, so code can hide behind it in a comment."""
-    for number, line in enumerate(split_lines(content), start=1):
-        for part in line.splitlines():
+    for JavaScript it ends a line, so code can hide behind it in a comment.
+
+    hints: only the lines that hold one of these lower-case texts. Few do, and it is much faster.
+    """
+    lines = split_lines(content)
+    numbers = range(1, len(lines) + 1) if hints is None else _numbers_of(hints, content)
+    for number in numbers:
+        for part in lines[number - 1].splitlines():
             yield number, part
 
 
-def code_lines(content: str) -> Iterator[tuple[int, str]]:
+def code_lines(content: str, hints: Iterable[str] | None = None) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
-    for number, line in numbered_lines(content):
+    for number, line in numbered_lines(content, hints):
         stripped = line.strip()
         if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
             yield number, line
@@ -381,7 +403,7 @@ def scan_patterns(
             if hint in lowered
         ]
         counts: Counter[str] = Counter()
-        for number, line in code_lines(content) if active else ():
+        for number, line in code_lines(content, {hint for hint, _ in active}):
             lowered = line.lower()
             # A dict: a pattern is tried once even when the line holds two of its hints.
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):

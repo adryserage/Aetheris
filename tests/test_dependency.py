@@ -471,6 +471,40 @@ def test_an_answer_with_more_results_than_queries_is_refused(repo, monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        [],
+        None,
+        {"results": None},
+        {"results": 1},
+        {"results": ["a"]},
+        {"results": [[]]},
+        {"results": [{"vulns": 1}]},
+        {"results": [{"vulns": ["GHSA-a"]}]},
+    ],
+)
+def test_an_answer_osv_does_not_document_hides_no_other(repo, monkeypatch, answer):
+    """The packages of the other queries keep their findings, and the rest is told."""
+    monkeypatch.setattr(dependency, "BATCH_SIZE", 1)
+    answers = iter([{"results": [{"vulns": [{"id": "GHSA-a"}]}]}, answer])
+    monkeypatch.setattr(dependency, "query_osv", lambda payload: next(answers))
+    write(repo, "requirements.txt", "bad==1.0\nother==1.0\n")
+    result = run_checks("dependency")
+    assert [f["message"].split()[0] for f in result["findings"]] == ["osv_lookup:"]
+    assert "bad@1.0" in result["findings"][0]["message"]
+    assert result["errors"] == [
+        "osv_lookup: OSV unreachable (ValueError); 1 of 2 packages not checked"
+    ]
+
+
+def test_no_vulnerability_can_be_null(repo, monkeypatch):
+    monkeypatch.setattr(dependency, "query_osv", lambda payload: {"results": [{"vulns": None}]})
+    write(repo, "requirements.txt", "good==1.0\n")
+    result = run_checks("dependency")
+    assert (result["findings"], result["errors"]) == ([], [])
+
+
 def test_an_answer_osv_cuts_is_asked_again(repo, monkeypatch):
     write(repo, "requirements.txt", "a==1.0\nb==1.0\n")
     asked = []
