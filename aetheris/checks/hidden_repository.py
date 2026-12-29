@@ -68,16 +68,20 @@ def _folders(ctx: CheckContext) -> Iterator[tuple[str, dict[str, str]]]:
             if inside and any(name.lower() == "head" for name in (*dirs, *files)):
                 yield to_rel(ctx.root, Path(folder)) + "/", _by_lower((*dirs, *files))
         return
-    folders: dict[str, None] = {}
-    for path in ctx.files:
-        parts = path.split("/")
-        if len(path) > MAX_PATH_CHARS or ".git" in map(str.lower, parts):
-            continue
-        for depth, name in enumerate(parts):
-            if depth and name.lower() == "head":
-                folders["/".join(parts[:depth]) + "/"] = None
-    for folder in folders:
-        yield folder, _names(ctx, folder)
+    paths = [path.split("/") for path in ctx.files if len(path) <= MAX_PATH_CHARS]
+    paths = [parts for parts in paths if ".git" not in map(str.lower, parts)]
+    sent: dict[str, set[str]] = {
+        "/".join(parts[:depth]) + "/": set()
+        for parts in paths
+        for depth, name in enumerate(parts)
+        if depth and name.lower() == "head"
+    }
+    for parts in paths if sent else ():
+        for depth, name in enumerate(parts[1:], start=1):
+            if (folder := "/".join(parts[:depth]) + "/") in sent:
+                sent[folder].add(name)
+    for folder, names in sent.items():
+        yield folder, _by_lower(names)
 
 
 def _read(ctx: CheckContext, rel: str) -> str | None:

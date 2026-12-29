@@ -44,7 +44,8 @@ def test_a_path_sent_with_endless_folders_takes_linear_time():
     bare = {"a/HEAD": "ref: refs/heads/main", "a/config": "[core]\n\tpager = x\n"}
     for unit in ("a/", "HEAD/"):
         begin = time.process_time()
-        files = {unit * 100_000 + "b": "x", unit * (4000 // len(unit)) + "b": "x", **bare}
+        longest = {f"{i}/" + unit * (4000 // len(unit)) + "b": "x" for i in range(20)}
+        files = {unit * 700_000 + "b": "x", **longest, **bare}
         found = hidden_git_repository(CheckContext.from_contents(files.items()))
         assert [(f.severity, f.file) for f in found] == [("critical", "a/config")]
         assert time.process_time() - begin < 5

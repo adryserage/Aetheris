@@ -3,7 +3,7 @@
 import os
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from aetheris.files import is_in_root
@@ -16,12 +16,15 @@ class GitError(RuntimeError):
     """git failed or the root is not a git repository."""
 
 
-def _git(root: Path, *args: str, sent: bytes | None = None) -> bytes:
+def _git(
+    root: Path, *args: str, sent: bytes | None = None, env: Mapping[str, str] | None = None
+) -> bytes:
     try:
         # explicit: never take committed files laid out as a bare repository for a repository.
         proc = subprocess.run(
             ["git", "-c", "safe.bareRepository=explicit", "-C", str(root), *args],
             input=sent,
+            env=env,
             capture_output=True,
             timeout=GIT_TIMEOUT_SECONDS,
             check=False,
@@ -88,16 +91,28 @@ def files_at(root: Path, tree: str) -> dict[str, str]:
     return found
 
 
-def sizes_of(root: Path, ids: Iterable[str]) -> dict[str, int]:
-    """The size of each object, in one git command."""
-    asked = "".join(f"{one}\n" for one in ids).encode()
-    lines = _git(root, "cat-file", "--batch-check", sent=asked).decode().splitlines()
+def _objects(root: Path, option: str, ids: Iterable[str], fetch: bool) -> bytes:
+    """What git says of these objects, in one command. Nothing when it fails, on a damaged one.
+
+    fetch: download those a partial clone left out. git does it one by one, which can take minutes.
+    """
+    sent = "".join(f"{one}\n" for one in ids).encode()
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": str(int(not fetch))}
+    try:
+        return _git(root, "cat-file", option, sent=sent, env=env)
+    except GitError:
+        return b""
+
+
+def sizes_of(root: Path, ids: Iterable[str], fetch: bool = False) -> dict[str, int]:
+    """The size of each object, without those that cannot be read."""
+    lines = _objects(root, "--batch-check", ids, fetch).decode().splitlines()
     return {parts[0]: int(parts[2]) for line in lines if len(parts := line.split()) == 3}
 
 
-def contents_of(root: Path, ids: Iterable[str]) -> dict[str, str]:
-    """The text of each object, in one git command."""
-    output = _git(root, "cat-file", "--batch", sent="".join(f"{one}\n" for one in ids).encode())
+def contents_of(root: Path, ids: Iterable[str], fetch: bool = False) -> dict[str, str]:
+    """The text of each object, without those that cannot be read."""
+    output = _objects(root, "--batch", ids, fetch)
     found, at = {}, 0
     while at < len(output):
         end = output.index(b"\n", at)

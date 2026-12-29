@@ -949,6 +949,46 @@ def test_a_file_that_was_not_there_is_not_an_unknown_revision(old_manifests, mon
     assert dependency.PastContext(old_manifests, "HEAD").read("requirements.txt") is None
 
 
+def test_a_lockfile_of_the_base_has_its_own_limit(git_repo, monkeypatch):
+    write(git_repo, "uv.lock", "x" * 10)
+    commit(git_repo)
+    monkeypatch.setattr(dependency, "MAX_FILE_BYTES", 5)
+    monkeypatch.setattr(dependency, "MAX_LOCKFILE_BYTES", 10)
+    assert dependency.PastContext(git_repo, "HEAD").read_lockfile("uv.lock") == "x" * 10
+    monkeypatch.setattr(dependency, "MAX_LOCKFILE_BYTES", 9)
+    assert dependency.PastContext(git_repo, "HEAD").read_lockfile("uv.lock") is None
+
+
+def test_a_partial_clone_only_downloads_what_is_read(old_manifests, tmp_path):
+    git = ["git", "-C", str(old_manifests)]
+    subprocess.run([*git, "config", "uploadpack.allowFilter", "true"], check=True)
+    subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+    clone = tmp_path / "clone"
+    command = ["git", "clone", "-q", "--no-checkout", "--filter=blob:none"]
+    subprocess.run([*command, old_manifests.as_uri(), str(clone)], check=True)
+    past = dependency.PastContext(clone, "HEAD")
+    here = changes.sizes_of(clone, past._ids.values())
+    assert here == {}
+    assert "zz-before" in past.read("requirements.txt")
+    assert len(changes.sizes_of(clone, past._ids.values())) == 1
+
+
+def test_a_damaged_file_at_the_base_does_not_hide_the_others(git_repo):
+    for name in ("a", "b", "c"):
+        write(git_repo, f"{name}/package.json", f'{{"name": "{name}"}}')
+    commit(git_repo)
+    damaged = changes.files_at(git_repo, tree_of(git_repo, "HEAD"))["b/package.json"]
+    blob = git_repo / ".git" / "objects" / damaged[:2] / damaged[2:]
+    blob.chmod(0o600)
+    blob.write_bytes(b"damaged")
+    past = dependency.PastContext(git_repo, "HEAD")
+    assert [past.read(f"{name}/package.json") for name in ("a", "b", "c")] == [
+        '{"name": "a"}',
+        None,
+        '{"name": "c"}',
+    ]
+
+
 @pytest.mark.parametrize("ahead", [0, 100, 10**6])
 def test_the_manifests_of_the_base_are_read_together(git_repo, monkeypatch, ahead):
     texts = {f"p{i}/package.json": f'{{"name": "p{i}"}}' for i in range(20)}
@@ -978,7 +1018,7 @@ def test_the_checks_of_a_run_share_what_they_read(git_repo, monkeypatch):
     )
     result = run_checks("dependency", base="HEAD")
     assert result["errors"] == [] and result["findings"] == []
-    assert len(ran) <= 6  # one more for each manifest and each check, before
+    assert len(ran) == 5  # one more for each manifest and each check, before
     assert parsed.count(dependency.parse_package_lock) == 2  # now, and at the base
 
 

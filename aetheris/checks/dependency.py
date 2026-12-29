@@ -381,10 +381,18 @@ class PastContext(CheckContext):
         self._top = root
         self._ids = {rel: one for rel, one in found if rel.rpartition("/")[2] in wanted}
         self._sizes = sizes_of(root, self._ids.values())
+        self._lockfiles: dict[str, str | None] = {}
         super().__init__(root=None, files=sorted(self._ids))
 
     def _size(self, rel: str) -> int:
-        return self._sizes.get(self._ids[rel], MAX_LOCKFILE_BYTES + 1)
+        one = self._ids[rel]
+        if one not in self._sizes:  # not in this partial clone, or damaged
+            found = sizes_of(self._top, [one], fetch=True)
+            self._sizes[one] = found.get(one, MAX_LOCKFILE_BYTES + 1)
+        return self._sizes[one]
+
+    def _text(self, rel: str) -> str | None:
+        return contents_of(self._top, [self._ids[rel]], fetch=True).get(self._ids[rel])
 
     def read(self, rel: str) -> str | None:
         if rel not in self._cache:
@@ -398,18 +406,22 @@ class PastContext(CheckContext):
         project that has thousands."""
         batch, left = [rel], READ_AHEAD_BYTES - self._size(rel)
         for other in self.files:
-            if other in self._cache or is_lockfile(other) or self._size(other) > MAX_FILE_BYTES:
+            size = self._sizes.get(self._ids[other], MAX_FILE_BYTES + 1)
+            if other in self._cache or is_lockfile(other) or size > MAX_FILE_BYTES:
                 continue
-            if (left := left - self._size(other)) < 0:
+            if (left := left - size) < 0:
                 break
             batch.append(other)
         texts = contents_of(self._top, [self._ids[name] for name in batch])
-        self._cache |= {name: texts.get(self._ids[name]) for name in batch}
+        self._cache |= {name: texts[one] for name in batch if (one := self._ids[name]) in texts}
+        if self._ids[rel] not in texts:  # a damaged file stops the whole command
+            self._cache[rel] = self._text(rel)
 
     def read_lockfile(self, rel: str) -> str | None:
-        if not self.has_file(rel) or self._size(rel) > MAX_LOCKFILE_BYTES:
-            return None
-        return contents_of(self._top, [self._ids[rel]]).get(self._ids[rel])
+        if rel not in self._lockfiles:
+            readable = self.has_file(rel) and self._size(rel) <= MAX_LOCKFILE_BYTES
+            self._lockfiles[rel] = self._text(rel) if readable else None
+        return self._lockfiles[rel]
 
     def has_file(self, rel: str) -> bool:
         return rel in self._ids
