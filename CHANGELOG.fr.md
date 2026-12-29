@@ -33,6 +33,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - L'agent `dependency` demande aussi à [deps.dev](https://deps.dev) le dépôt que déclarent vos dépendances directes npm et PyPI, et n'envoie à [OpenSSF Scorecard](https://scorecard.dev) que le nom `owner/repo` de ces dépôts (#150).
 - Aetheris demande maintenant les versions actuelles de ses dépendances, ou plus récentes : `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 et `pyyaml` 6.0.5 (#175).
 - Chaque page du site de documentation a son titre, sa description et son aperçu de partage, et ses liens de langue donnent des adresses complètes. Le site a aussi un fichier `llms.txt`, et la page PyPI donne le lien de la documentation (#193).
+- Le site de documentation passe à https://adryserage.github.io/aetheris/, en minuscules, l'adresse que les moteurs de recherche connaissent. L'ancienne adresse, avec un A majuscule, ne répond plus (#193).
 
 ### 🐛 Corrections
 

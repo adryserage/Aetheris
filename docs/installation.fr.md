@@ -114,7 +114,7 @@ uvx adryserage-aetheris@latest </dev/null
 Cette documentation suit la branche `main`, qui peut être en avance sur la dernière version publiée. Ce qui est fusionné sans être publié figure sous `[Unreleased]` dans le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md). Pour l'utiliser dès maintenant, faites lancer `main` à votre client :
 
 ```bash
-claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 ```
 
 ## Lancer un clone local

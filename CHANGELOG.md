@@ -33,6 +33,7 @@ and a small change raises the last number of the version, new features or a secu
 - The `dependency` agent also asks [deps.dev](https://deps.dev) for the repository your direct npm and PyPI dependencies declare, and sends [OpenSSF Scorecard](https://scorecard.dev) only the `owner/repo` name of these repositories (#150).
 - Aetheris now requires the current releases of its dependencies, or later ones: `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 and `pyyaml` 6.0.5 (#175).
 - Each page of the documentation site has its own title, description and share card, and its language links give full addresses. The site also has an `llms.txt` file, and the PyPI page links to the documentation (#193).
+- The documentation site moves to https://adryserage.github.io/aetheris/, in lower case, the address that search engines know. The former address, with a capital A, no longer answers (#193).
 
 ### 🐛 Fixed
 
