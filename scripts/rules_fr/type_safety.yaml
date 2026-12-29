@@ -1,0 +1,119 @@
+name: Règles de typage
+summary: Trouve les endroits où le système de types est contourné ou réduit au silence, ce qui laisse passer des erreurs de type jusqu'à l'exécution.
+source: 'b110f217'
+rules:
+  TYP-001:
+    title: any explicite
+    source: '5352b106'
+    check: >-
+      Cherchez `any` dans les annotations, génériques et conversions TypeScript, et `Any` dans les
+      signatures Python, sur des valeurs dont le code lit ensuite les propriétés ou qu'il transmet.
+      Préférez `unknown` avec un affinage, une union ou un générique. Un `any` limité à une lacune de
+      typage d'un paquet tiers, avec un commentaire, ou à une doublure de test est low.
+  TYP-002:
+    title: Conversion ou assertion de type non sûre
+    source: '633b265f'
+    check: >-
+      Cherchez `as unknown as T`, `as T` sur des données venues de JSON, d'une requête ou d'un stockage,
+      `<T>value`, `cast()` de Python sur des données non validées, `as` de Kotlin sans `?`, `as!` de Swift,
+      et les assertions de type de Go sans la forme `, ok`. Une conversion après une vérification à
+      l'exécution qui prouve le type (garde de type, `isinstance`, validation par schéma) n'est pas une
+      violation.
+  TYP-003:
+    title: Vérification de types désactivée
+    source: 'a4cf297e'
+    check: >-
+      Cherchez `@ts-ignore`, `@ts-nocheck`, `# type: ignore` sans code d'erreur, `# pyright: ignore`,
+      `eslint-disable` pour des règles de types et `@SuppressWarnings("unchecked")`. Une exception
+      étroite, avec un code d'erreur et un commentaire qui nomme le bogue de typage en amont, est low.
+      `@ts-expect-error` dans un test qui vérifie une erreur de type n'est pas une violation.
+  TYP-004:
+    title: Assertion de non-nullité sur une valeur qui peut manquer
+    source: 'df4b98f6'
+    check: >-
+      Cherchez les assertions `!` de TypeScript, `!!` de Kotlin, les déballages forcés `!` de Swift et de
+      Dart, et `.unwrap()` ou `.expect()` de Rust hors des tests, sur des valeurs qui peuvent vraiment
+      être absentes (recherche dans une table, `find`, requête sur le DOM, variable d'environnement, champ
+      facultatif d'une donnée extérieure). Une assertion juste après une vérification que la valeur existe
+      n'est pas une violation.
+  TYP-005:
+    title: Vérification de None ou de null manquante
+    source: '523b3f3a'
+    check: >-
+      Cherchez un accès à un attribut, un indexage ou un appel de méthode sur une valeur dont le type
+      comprend `None`, `null` ou `undefined` (retour `Optional`, `dict.get`, `re.match`, `find`, colonne
+      de base de données nullable) sans vérification sur le chemin qui y mène. Une valeur que le
+      vérificateur de types affine déjà, ou protégée par un retour anticipé, n'est pas une violation.
+  TYP-006:
+    title: Fonction publique non typée
+    source: 'b902c692'
+    check: >-
+      Cherchez des fonctions et méthodes exportées ou publiques sans annotation de paramètres ou de
+      retour, dans un code qui en utilise ailleurs, y compris les paramètres `any` implicites de
+      TypeScript quand `noImplicitAny` est coupé. Les fonctions privées dont le vérificateur déduit tous
+      les types et les courtes lambdas ne sont pas des violations.
+  TYP-007:
+    title: Données extérieures utilisées sans analyse
+    source: 'a1f1e84f'
+    check: >-
+      Cherchez des corps JSON, variables d'environnement, chaînes de requête, fichiers et réponses d'API
+      utilisés tout de suite comme objets typés (`JSON.parse(x) as User`, `**request.json` dans une
+      dataclass) sans validation par un schéma (pydantic, zod, io-ts, serde, JSON Schema) à la frontière.
+      Des données déjà validées par les modèles de requête typés du framework ne sont pas une violation.
+  TYP-008:
+    title: Options strictes du compilateur désactivées
+    source: 'b68b976f'
+    check: >-
+      Cherchez un `tsconfig.json` avec `strict` ou `strictNullChecks` à false, mypy réglé avec
+      `ignore_errors`, `disallow_untyped_defs = False` sur du code neuf ou un `ignore_missing_imports`
+      large. Des réglages assouplis limités à un ancien dossier que la configuration nomme sont low.
+  TYP-009:
+    title: Union ou enum traitée sans tous ses cas
+    source: '58215f25'
+    check: >-
+      Cherchez des `switch`, `match` ou chaînes `if/elif` sur une enum, une union de littéraux ou une
+      union étiquetée, qui oublient un cas et n'ont pas de branche par défaut qui échoue bruyamment
+      (`assertNever`, `typing.assert_never`, `raise`, un `when` ou `match` dont le compilateur vérifie
+      l'exhaustivité). Une branche par défaut qui traite exprès et correctement les cas restants n'est pas
+      une violation.
+  TYP-010:
+    title: Type primitif pour une valeur qui a un sens
+    source: 'ed55b05d'
+    check: >-
+      Cherchez des signatures de fonction qui prennent plusieurs paramètres du même type primitif avec des
+      sens différents (identifiants d'utilisateur et de commande tous deux `str`, montants en cents et en
+      dollars tous deux `int`), où l'échange de deux arguments passerait la vérification de types.
+      Suggérez un type marqué, `NewType`, une classe valeur ou une enveloppe. De simples valeurs locales ne
+      sont pas des violations.
+  TYP-011:
+    title: Égalité faible ou conversion implicite
+    source: 'e21c0b2d'
+    check: >-
+      Cherchez des comparaisons `==` et `!=` en JavaScript et TypeScript entre des valeurs de types
+      peut-être différents, un `+` qui mélange chaînes et nombres, et des tests de véracité sur des valeurs
+      où `0` ou une chaîne vide est valable. `== null` employé exprès pour couvrir `null` et `undefined`
+      n'est pas une violation.
+  TYP-012:
+    title: Conversion numérique non sûre
+    source: 'acbe13b7'
+    check: >-
+      Cherchez des conversions réductrices qui peuvent déborder ou perdre en précision (int64 vers int32,
+      float vers int, argent stocké en virgule flottante, conversions d'entiers en Go ou C# de tailles
+      données par l'utilisateur). Les conversions dont les bornes sont d'abord vérifiées, ou sur des
+      valeurs connues pour être de petites constantes, ne sont pas des violations.
+  TYP-013:
+    title: Type générique effacé ou mal employé
+    source: 'ac04a02d'
+    check: >-
+      Cherchez des types génériques bruts (`List` au lieu de `List<User>` en Java, `list` sans paramètre
+      dans une signature Python publique, `Promise<any>`), et des paramètres génériques qui n'apparaissent
+      qu'une fois et n'apportent rien de plus qu'un type concret. Du code générique où le paramètre relie
+      les types d'entrée et de sortie n'est pas une violation.
+  TYP-014:
+    title: Déclaration de type éloignée des données réelles
+    source: '72343148'
+    check: >-
+      Cherchez des interfaces, TypedDict ou DTO écrits à la main qui copient un schéma tenu ailleurs (une
+      spécification OpenAPI, un modèle de base de données, un protobuf) et sont déjà en désaccord avec lui
+      sur un nom de champ, son caractère facultatif ou son type. Les types générés à partir du schéma ne
+      sont pas des violations.

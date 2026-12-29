@@ -1,5 +1,8 @@
 """Render the rule reference pages (docs/rules/) from aetheris/rules/*.yaml.
 
+The French pages (*.fr.md) take their words from scripts/rules_fr/. Each text there keeps, in
+`source`, the digest of the English text it translates: a rule cannot change without its translation.
+
 Usage: python scripts/gen_rules_docs.py [output_dir]
 
 The output is deterministic: rules keep the order of their YAML file, agents the order of
@@ -7,14 +10,19 @@ AGENT_IDS, and nothing depends on the date or the machine. tests/test_docs.py re
 the pages into a temporary directory and fails when docs/rules/ is stale.
 """
 
+import hashlib
 import json
+import re
 import sys
-from collections import Counter
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 from aetheris.domain import SEVERITIES, Agent
 from aetheris.registry import AGENTS
 
+FRENCH = Path(__file__).resolve().parent / "rules_fr"
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "docs" / "rules"
 RULES_URL = "https://github.com/adryserage/aetheris/blob/main/aetheris/rules"
 NOTICE = (
@@ -63,12 +71,99 @@ def render_agent(agent: Agent) -> str:
     return "\n".join(lines)
 
 
+def digest(*texts: str) -> str:
+    return hashlib.sha256("\n".join(map(_text, texts)).encode()).hexdigest()[:8]
+
+
+def load_french(agent: Agent, folder: Path = FRENCH) -> dict[str, Any]:
+    path = folder / f"{agent.id}.yaml"
+    french: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    ids = [rule.id for rule in agent.rules]
+    if list(french["rules"]) != ids:
+        raise SystemExit(f"{path}: expected the rules {', '.join(ids)}, in this order")
+    texts = [("the summary", french, digest(agent.summary))]
+    texts += [(r.id, french["rules"][r.id], digest(r.title, r.check)) for r in agent.rules]
+    stale = [f"{name} (source: {now})" for name, text, now in texts if text["source"] != now]
+    if stale:
+        raise SystemExit(f"{path}: translate again, then set the new source: {', '.join(stale)}")
+    return french
+
+
+def render_french_agent(agent: Agent) -> str:
+    french = load_french(agent)
+    checks = ", ".join(f"`{c}`" for c in agent.checks) or "aucun"
+    lines = [
+        _head(f"{french['name']} pour la revue de code", _text(french["summary"])),
+        f"# {french['name']}",
+        "",
+        _text(french["summary"]),
+        "",
+        "Votre assistant reçoit ces règles en anglais : cette page en est la traduction.",
+        "",
+        f"- Identifiant de l'agent : `{agent.id}`",
+        f"- Règles : {len(agent.rules)} (source : [`{agent.id}.yaml`]({RULES_URL}/{agent.id}.yaml))",
+        f"- Contrôles déterministes : {checks}",
+        "",
+    ]
+    for rule in agent.rules:
+        text = french["rules"][rule.id]
+        # Same anchor as the English page: links to a rule work in both languages.
+        words = re.sub(r"[^\w\s-]", "", f"{rule.id} {rule.title}".lower())
+        anchor = re.sub(r"[-\s]+", "-", words)
+        lines += [
+            f"## {rule.id} : {text['title']} {{#{anchor}}}",
+            "",
+            f"- Sévérité : {rule.severity}",
+            f"- Langages : {', '.join(rule.languages) or 'tous'}",
+        ]
+        if rule.references:
+            lines.append("- Références : " + ", ".join(rule.references))
+        lines += ["", _text(text["check"]), ""]
+    return "\n".join(lines)
+
+
+def highest_severity(agent: Agent) -> str:
+    return next((s for s in SEVERITIES if any(r.severity == s for r in agent.rules)), "none")
+
+
+def render_french_index() -> str:
+    names = {agent.id: load_french(agent)["name"] for agent in AGENTS.values()}
+    rows = [
+        f"| [{names[a.id]}]({a.id}.md) | {len(a.rules)} | {highest_severity(a)} |"
+        for a in AGENTS.values()
+    ]
+    total = sum(len(a.rules) for a in AGENTS.values())
+    return "\n".join(
+        [
+            _head(
+                "Règles de revue de code par agent",
+                "Toutes les règles de revue de code d'Aetheris, par agent, avec l'identifiant, la "
+                "sévérité, les langages concernés et le texte de chaque règle.",
+            ),
+            "# Référence des règles",
+            "",
+            f"Les {len(AGENTS)} agents ont {total} règles. Chaque règle a un identifiant, une "
+            "sévérité, les langages concernés et le texte de la vérification que fait votre "
+            "assistant. Il la reçoit en anglais : ces pages en sont la traduction. Le constat d'un "
+            "contrôle déterministe porte l'identifiant de sa règle quand il y en a une. Voir "
+            "[Agents](../agents.md) pour les contrôles.",
+            "",
+            "| Agent | Règles | Sévérité la plus haute |",
+            "| --- | --- | --- |",
+            *rows,
+            "",
+            "Le texte d'origine est dans les fichiers YAML de "
+            f"[`aetheris/rules/`]({RULES_URL}).",
+            "",
+        ]
+    )
+
+
 def render_index() -> str:
     rows = ["| Agent | Rules | Highest severity |", "| --- | --- | --- |"]
     for agent in AGENTS.values():
-        top = Counter(r.severity for r in agent.rules)
-        highest = next((s for s in SEVERITIES if top[s]), "none")
-        rows.append(f"| [{agent.name}]({agent.id}.md) | {len(agent.rules)} | {highest} |")
+        top = highest_severity(agent)
+        rows.append(f"| [{agent.name}]({agent.id}.md) | {len(agent.rules)} | {top} |")
     total = sum(len(a.rules) for a in AGENTS.values())
     return "\n".join(
         [
@@ -95,8 +190,9 @@ def render_index() -> str:
 
 def render_all(out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    pages = {"index.md": render_index()}
+    pages = {"index.md": render_index(), "index.fr.md": render_french_index()}
     pages |= {f"{a.id}.md": render_agent(a) for a in AGENTS.values()}
+    pages |= {f"{a.id}.fr.md": render_french_agent(a) for a in AGENTS.values()}
     for stale in out_dir.glob("*.md"):
         if stale.name not in pages:
             stale.unlink()
