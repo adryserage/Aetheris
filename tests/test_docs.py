@@ -80,6 +80,15 @@ def test_each_document_has_a_french_version_with_the_same_structure(path):
     assert outline(translation) == outline(path)
 
 
+@pytest.mark.parametrize("suffix", ["", ".fr"])
+def test_each_page_has_its_own_title_and_description(suffix):
+    pages = [p for p in (ROOT / "docs").rglob("*.md") if p.name.endswith(".fr.md") == bool(suffix)]
+    heads = [yaml.safe_load(p.read_text(encoding="utf-8").split("---\n")[1]) for p in pages]
+    for key in ("title", "description"):
+        values = [head[key] for head in heads]
+        assert len(set(values)) == len(pages), key
+
+
 def test_both_changelogs_have_the_same_versions():
     assert versions(ROOT / "CHANGELOG.fr.md") == versions(ROOT / "CHANGELOG.md")
 

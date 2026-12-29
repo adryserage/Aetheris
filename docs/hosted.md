@@ -1,3 +1,8 @@
+---
+title: "Share the MCP server with a team over HTTP"
+description: "Run one shared Aetheris instance over MCP streamable HTTP: installation, configuration, bearer token or OAuth authentication, and limits."
+---
+
 # Hosted mode
 
 `aetheris serve --http` runs the same seven tools over MCP streamable HTTP, so one instance can serve several people or machines. A hosted server never reads a disk: your assistant sends the contents of the files it wants checked.

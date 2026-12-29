@@ -1,3 +1,8 @@
+---
+title: "How an AI code review runs with Aetheris"
+description: "The tools your assistant calls during a code review, in order and on a real example: plan, rules, playbooks, checks, then one report."
+---
+
 # Review flow
 
 Your assistant runs a review with five of the seven tools, in a fixed order. The server sends these instructions to the client when it connects.

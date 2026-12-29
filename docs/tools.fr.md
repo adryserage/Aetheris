@@ -1,3 +1,8 @@
+---
+title: "Référence des outils MCP"
+description: "Les outils MCP d'Aetheris, avec les arguments, les valeurs par défaut, les résultats et les limites de chacun."
+---
+
 # Outils
 
 Le serveur expose sept outils. Cette page les décrit en stdio. En [mode hébergé](hosted.md), `plan_review`, `run_checks` et `check_reachability` reçoivent le contenu des fichiers au lieu de chemins sur le disque. Chaque outil rend un objet JSON sous forme de texte. Un outil qui échoue rend une erreur MCP avec un message, décrit plus bas pour chacun.

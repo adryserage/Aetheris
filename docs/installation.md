@@ -1,3 +1,8 @@
+---
+title: "Install the MCP server in Claude Code or Cursor"
+description: "Add Aetheris to Claude Code, Cursor or Claude Desktop with one command, or set it up by hand. It needs no account and no API key."
+---
+
 # Installation
 
 Aetheris runs locally through [`uvx`](https://docs.astral.sh/uv/), which comes with uv. There is no account to create and no API key to set. The package needs Python 3.13 or later, which `uvx` downloads if your machine does not have it.

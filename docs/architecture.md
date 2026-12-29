@@ -1,3 +1,8 @@
+---
+title: "How the MCP server is built"
+description: "The two entry points of Aetheris, local stdio and hosted HTTP, and the parts they share, with an interactive diagram."
+---
+
 # Architecture
 
 Aetheris has two entry points that serve the same seven tools. In local mode, the stdio server reads your project from disk. In hosted mode, an HTTP app checks a Bearer token, and your assistant sends the file contents with each call. Neither mode calls a language model.

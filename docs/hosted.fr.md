@@ -1,3 +1,8 @@
+---
+title: "Partager le serveur MCP en équipe, en HTTP"
+description: "Une instance d'Aetheris partagée en MCP streamable HTTP : installation, configuration, authentification par jeton Bearer ou OAuth, et limites."
+---
+
 # Mode hébergé
 
 `aetheris serve --http` sert les sept mêmes outils en MCP streamable HTTP : une seule instance peut servir plusieurs personnes ou machines. Un serveur hébergé ne lit jamais de disque : votre assistant lui envoie le contenu des fichiers à contrôler.

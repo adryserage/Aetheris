@@ -1,3 +1,8 @@
+---
+title: "Code review agents and their checks"
+description: "The Aetheris agents, from security to data privacy: their rules, what each check reports, the presets and the languages recognized."
+---
+
 # Agents
 
 An agent is a group of review rules with the deterministic checks that go with them. There are 10. `get_rules` returns an agent's rules, `run_checks` runs its checks, and `plan_review` chooses which agents to run. The full rule texts are in the [rules reference](rules/index.md).

@@ -1,3 +1,8 @@
+---
+title: "Agents de revue de code et leurs contrôles"
+description: "Les agents d'Aetheris, de la sécurité aux données personnelles : leurs règles, ce que signale chaque contrôle, les préréglages et les langages reconnus."
+---
+
 # Agents
 
 Un agent est un groupe de règles de revue, avec les contrôles déterministes qui vont avec. Il y en a 10. `get_rules` rend les règles d'un agent, `run_checks` lance ses contrôles, et `plan_review` choisit les agents à lancer. Le texte complet des règles est dans la [référence des règles](rules/index.md) (en anglais).
