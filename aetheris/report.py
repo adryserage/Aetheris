@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import sys
@@ -214,6 +215,9 @@ def main(args: argparse.Namespace) -> int:
         if args.output:
             args.output.write_text(text, encoding="utf-8")
         else:
+            if isinstance(sys.stdout, io.TextIOWrapper):  # on Windows, a pipe is not in UTF-8
+                encoding = "utf-8" if args.format == "sarif" else None
+                sys.stdout.reconfigure(encoding=encoding, errors="backslashreplace")
             sys.stdout.write(text)
     except (ValueError, GitError, OSError) as exc:
         print(printable(f"aetheris check: {exc}"), file=sys.stderr)

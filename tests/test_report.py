@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -246,3 +247,22 @@ def test_the_file_is_written(project, capsys):
     assert main(["check", "--format", "sarif", "--output", str(project / "a.sarif")]) == 0
     assert json.loads((project / "a.sarif").read_text(encoding="utf-8"))["version"] == "2.1.0"
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("form", ["text", "sarif"])
+def test_a_pipe_that_is_not_in_utf_8_still_gets_the_report(repo, form):
+    """As on Windows: a character missing from its encoding stopped the command with code 2."""
+    write(repo, "\u2192.py", 'x = "\\/"\neval(x)  # \u2192\n')
+    ran = subprocess.run(
+        [sys.executable, "-m", "aetheris", "check", "--format", form],
+        cwd=repo,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+    )
+    assert ran.returncode == 0
+    if form == "sarif":
+        assert "\u2192" in ran.stdout.decode("utf-8")
+        assert json.loads(ran.stdout)["runs"][0]["results"]
+    else:
+        assert "\\u2192.py:2: high" in ran.stdout.decode("cp1252")
+    assert b"SyntaxWarning" not in ran.stderr  # about the code under review

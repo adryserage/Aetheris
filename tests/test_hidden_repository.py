@@ -39,6 +39,17 @@ def test_a_hidden_repository_without_a_command_is_medium(git_repo, trap):
     assert scan(git_repo) == [("medium", "docs/pkg/HEAD", 1)]
 
 
+def test_a_path_sent_with_endless_folders_takes_linear_time():
+    """One of 40 KB took over 6 s."""
+    bare = {"a/HEAD": "ref: refs/heads/main", "a/config": "[core]\n\tpager = x\n"}
+    for unit in ("a/", "HEAD/"):
+        begin = time.process_time()
+        files = {unit * 100_000 + "b": "x", unit * (4000 // len(unit)) + "b": "x", **bare}
+        found = hidden_git_repository(CheckContext.from_contents(files.items()))
+        assert [(f.severity, f.file) for f in found] == [("critical", "a/config")]
+        assert time.process_time() - begin < 5
+
+
 @pytest.mark.parametrize(
     "line",
     [
