@@ -114,7 +114,7 @@ uvx adryserage-aetheris@latest </dev/null
 This documentation follows the `main` branch, which can be ahead of the last release. What is merged and not released yet is listed under `[Unreleased]` in the [changelog](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md). To use it now, make your client run `main`:
 
 ```bash
-claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 ```
 
 ## Running from a local checkout

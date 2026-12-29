@@ -30,7 +30,7 @@ MAX_RESULTS = 25_000  # GitHub refuses a run with more
 SCHEMA = (
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 )
-SITE = "https://adryserage.github.io/Aetheris/"
+SITE = "https://adryserage.github.io/aetheris/"
 _LEVELS: dict[Severity, str] = {
     "critical": "error",
     "high": "error",
