@@ -73,8 +73,9 @@ def _find(ctx: CheckContext, patterns: list[re.Pattern[str]]) -> list[Route]:
     return [
         Route(match.groupdict().get("m", "ANY").upper(), _segments(path), path, rel, number)
         for rel, content in ctx.code_files()
+        if (found := [regex for regex in patterns if regex.search(content)])
         for number, line in code_lines(content)
-        for regex in patterns
+        for regex in found
         for match in regex.finditer(line)
         for path in [match["p"]]
     ]

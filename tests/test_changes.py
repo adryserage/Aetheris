@@ -32,6 +32,15 @@ def test_a_changed_link_that_leaves_the_project_is_skipped(git_repo, tmp_path):
     assert plan_review("diff")["files"] == ["new.py"]
 
 
+def test_a_link_replaced_by_a_file_is_reviewed(git_repo):
+    (git_repo / "link.py").symlink_to("tracked.py")
+    for args in (["add", "."], ["commit", "-q", "-m", "link"]):
+        subprocess.run(["git", "-C", str(git_repo), *args], check=True)
+    (git_repo / "link.py").unlink()
+    write(git_repo, "link.py", "eval(x)\n")
+    assert plan_review("diff")["files"] == ["link.py"]
+
+
 def test_clean_repo_has_no_changes(git_repo):
     assert changed_files(git_repo) == []
 

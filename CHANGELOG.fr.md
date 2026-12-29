@@ -48,6 +48,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - `aetheris check` ne s'arrête plus avec le code 2 quand sa sortie va dans un tube qui n'est pas en UTF-8, comme sous Windows, et qu'un résultat contient un caractère absent de cet encodage. Le SARIF est toujours en UTF-8 (#195).
 - Les avertissements de Python sur le code relu n'apparaissent plus parmi les messages d'Aetheris (#195).
 - Avec `base`, l'agent `dependency` est beaucoup plus rapide sur un projet qui a beaucoup de manifestes : il lançait deux commandes git pour chacun, dans chaque contrôle (#195).
+- Un lien remplacé par un fichier ordinaire n'est plus oublié dans la revue d'un diff (#199).
+- Une réponse d'OSV qui n'a pas la forme attendue ne fait plus disparaître les vulnérabilités des autres paquets : ceux qu'elle concernait sont signalés comme non vérifiés (#199).
+- `aetheris install` et `aetheris uninstall` disent quand une configuration ne peut pas être écrite et continuent avec les autres clients, au lieu de s'arrêter là. Le code de sortie reste 1 (#199).
+- `aetheris check` prend environ deux fois moins de temps sur un gros projet JavaScript ou TypeScript : 11 s au lieu de 24 s sur 2 000 fichiers, sans l'agent `dependency` (#199).
 
 ## [7.1.0] - 2026-12-27
 

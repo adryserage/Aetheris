@@ -57,6 +57,30 @@ def test_invalid_json_is_never_overwritten(home: Path, capsys) -> None:
     assert "cannot read" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("command", ["install", "uninstall"])
+def test_a_configuration_that_cannot_be_written_does_not_stop_the_others(
+    home: Path, command: str, monkeypatch, capsys
+) -> None:
+    configs = [client.user_config() for client in cli.JSON_CLIENTS.values()]
+    servers = {} if command == "install" else {cli.SERVER_NAME: {}}
+    for config in configs:
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+    replace = Path.replace
+
+    def refuse_the_first(tmp: Path, target: Path) -> Path:
+        if target == configs[0].resolve():
+            raise PermissionError("read-only")
+        return replace(tmp, target)
+
+    monkeypatch.setattr(Path, "replace", refuse_the_first)
+    assert cli.main([command]) == 1
+    assert "Cursor: not changed (read-only)" in capsys.readouterr().out
+    kept = [cli.SERVER_NAME in json.loads(c.read_text())["mcpServers"] for c in configs]
+    assert kept == [command == "uninstall", command == "install"]
+    assert [f.name for f in configs[0].parent.iterdir()] == ["mcp.json"]  # no copy of the keys
+
+
 def test_uninstall_removes_only_aetheris(home: Path) -> None:
     path = cursor_config(home)
     path.parent.mkdir()

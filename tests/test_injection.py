@@ -249,3 +249,11 @@ def test_a_name_python_normalizes_is_still_seen(repo):
     assert found(repo, "security", "dynamic_eval", "a.py", "\uff45xec(x)\n")
     route = "@app.post('/a')\ndef f():\n    open(\uff52equest.args['a'])\n"
     assert found(repo, "api_contract", "unvalidated_input", "b.py", route)
+
+
+def test_a_script_that_names_no_command_is_not_split(monkeypatch):
+    def refuse(*_):
+        raise AssertionError("split for nothing")
+
+    monkeypatch.setattr(Script, "read", refuse)
+    assert list(injection._javascript("run(`ls ${dir}`)\n", "javascript")) == []

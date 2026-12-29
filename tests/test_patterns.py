@@ -1,3 +1,7 @@
+from hypothesis import given
+from hypothesis import strategies as st
+
+from aetheris.checks.base import numbered_lines, split_lines
 from aetheris.server import run_checks
 from tests.conftest import FAKE_CARD, FAKE_SSN, write
 
@@ -97,3 +101,18 @@ def test_security_findings_carry_rule_ids(repo):
         "insecure_random": "SEC-008",
         "sql_injection": "SEC-001",
     }
+
+
+_pieces = st.lists(
+    st.sampled_from(["\n", "\r\n", "\r", "\u2028", "\x0c", "eval(", "ANY", "\u0130", "x"])
+)
+
+
+@given(_pieces.map("".join), st.sets(st.sampled_from(["eval(", "any", "x"])))
+def test_the_lines_that_hold_a_hint_keep_their_number(content, hints):
+    assert list(numbered_lines(content, hints)) == [
+        (number, part)
+        for number, line in enumerate(split_lines(content), start=1)
+        if any(hint in line.lower() for hint in hints)
+        for part in line.splitlines()
+    ]

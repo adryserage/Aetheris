@@ -532,6 +532,7 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
     found: _Ids = defaultdict(list)
     pages: Counter[Package] = Counter()
     endless: set[Package] = set()
+    malformed: set[Package] = set()
     pending = [(package, "") for package in packages]
     problem = ""
     while pending and not problem:
@@ -539,8 +540,11 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
         results, problem = _ask_batch(batch)
         del pending[: len(results)]  # a query without an answer stays to be told
         for (package, _), result in zip(batch, results):
+            if not _is_result(result):  # it must not pass for a package without a vulnerability
+                malformed.add(package)
+                continue
             result = result or {}
-            found[package] += [v.get("id", "?") for v in result.get("vulns", [])]
+            found[package] += [v.get("id", "?") for v in result.get("vulns") or []]
             if token := result.get("next_page_token"):  # OSV cuts an answer that is too long
                 pages[package] += 1
                 if pages[package] < MAX_PAGES:
@@ -552,9 +556,19 @@ def _ask_osv(packages: list[Package], errors: list[str]) -> tuple[_Ids, _Ids, st
             f"osv_lookup: the answer for {len(endless)} of {len(packages)} packages has over "
             f"{MAX_PAGES} pages, the rest was not read"
         )
-    cut = endless.union(package for package, _ in pending)
+    if malformed and not problem:
+        problem = f"osv_lookup: OSV gave {len(malformed)} answers that cannot be read"
+    cut = endless.union(malformed, (package for package, _ in pending))
     partial = {package: found.pop(package) for package in cut if package in found}
     return found, partial, problem
+
+
+def _is_result(value: object) -> bool:
+    """Whether it is what OSV documents for one query: null, or an object, `vulns` or not."""
+    if not isinstance(value, dict):
+        return value is None
+    vulns = value.get("vulns")
+    return vulns is None or (isinstance(vulns, list) and all(isinstance(v, dict) for v in vulns))
 
 
 def _ask_batch(batch: list[tuple[Package, str]]) -> tuple[list[dict[str, Any] | None], str]:
@@ -565,9 +579,12 @@ def _ask_batch(batch: list[tuple[Package, str]]) -> tuple[list[dict[str, Any] | 
         for (eco, name, version), token in batch
     ]
     try:
-        results: list[dict[str, Any] | None] = query_osv({"queries": queries}).get("results", [])
-    except (requests.RequestException, ValueError) as exc:
+        answer: object = query_osv({"queries": queries})
+    except (requests.RequestException, ValueError, RecursionError) as exc:
         return [], f"osv_lookup: OSV unreachable ({type(exc).__name__})"
+    results = answer.get("results", []) if isinstance(answer, dict) else None
+    if not isinstance(results, list):
+        return [], "osv_lookup: OSV gave an answer that cannot be read"
     if len(results) == len(batch):
         return results, ""
     problem = f"osv_lookup: OSV answered {len(results)} of {len(batch)} queries"
