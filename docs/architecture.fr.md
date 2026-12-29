@@ -1,3 +1,8 @@
+---
+title: "Comment le serveur MCP est construit"
+description: "Les deux points d'entrée d'Aetheris, stdio en local et HTTP en mode hébergé, et ce qu'ils partagent, avec un schéma interactif."
+---
+
 # Architecture
 
 Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode local, le serveur stdio lit votre projet sur le disque. En mode hébergé, une application HTTP vérifie un jeton Bearer, et votre assistant envoie le contenu des fichiers à chaque appel. Aucun des deux modes n'appelle de modèle de langage.

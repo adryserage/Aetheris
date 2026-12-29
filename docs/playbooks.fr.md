@@ -1,3 +1,8 @@
+---
+title: "Playbooks de revue de code pour assistants IA"
+description: "Des méthodes de revue que votre assistant suit étape par étape, comme la revue différentielle ou l'analyse de variantes, adaptées des Trail of Bits Skills."
+---
+
 # Playbooks
 
 Un playbook est une méthode de revue que votre assistant suit étape par étape, comme la revue différentielle d'un diff. Aetheris en a 7. Ils sont adaptés des [Trail of Bits Skills](https://github.com/trailofbits/skills) et servis par l'outil `get_playbook`, en anglais.

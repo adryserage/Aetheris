@@ -1,6 +1,6 @@
 site_name: Aetheris
 site_description: MCP server that gives AI coding assistants review rules, playbooks and checks that need no AI
-site_url: https://adryserage.github.io/Aetheris/
+site_url: https://adryserage.github.io/aetheris/
 repo_url: https://github.com/adryserage/aetheris
 repo_name: adryserage/aetheris
 copyright: Created by <a href="https://adryanserage.ca/en/">Adryan Serage</a>
@@ -45,7 +45,7 @@ hooks:
 
 plugins:
   - search
-  # page.md is English, page.fr.md its French version. The rule pages exist in English only.
+  # page.md is English, page.fr.md its French version.
   - i18n:
       docs_structure: suffix
       languages:
@@ -66,7 +66,7 @@ plugins:
             Review flow: Déroulé d'une revue
             Reference: Référence
             Tools: Outils
-            Rules: Règles (en anglais)
+            Rules: Règles
             Overview: Vue d'ensemble
             Code quality: Qualité du code
             Metrics: Métriques

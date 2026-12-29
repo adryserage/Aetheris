@@ -1,0 +1,125 @@
+name: Règles de contrat d'API
+summary: Examine les points d'accès HTTP et leurs appelants, et cherche les méthodes mal employées, les changements incompatibles, les réponses incohérentes et les protections manquantes.
+source: '164053c9'
+rules:
+  API-001:
+    title: Changement incompatible d'un point d'accès publié
+    source: '285debd0'
+    check: >-
+      Cherchez un changement qui retire ou renomme un point d'accès, un champ de réponse ou un paramètre
+      accepté, change le type ou le sens d'un champ, ajoute un champ de requête obligatoire ou durcit la
+      validation, sur une API appelée par des clients hors du dépôt. Les ajouts (nouveaux champs facultatifs,
+      nouveaux points d'accès) et les changements derrière un nouveau préfixe de version ne sont pas des
+      violations.
+  API-002:
+    title: Appelant et point d'accès en désaccord
+    source: '299131a1'
+    check: >-
+      Cherchez dans le dépôt du code client dont l'URL, la méthode HTTP, les paramètres ou les champs de
+      réponse attendus ne correspondent pas à la route serveur appelée, et des appels orphelins vers des
+      routes qu'aucun gestionnaire ne définit. Partez des points d'accès et appels orphelins que signale le
+      contrôle et confirmez chacun : des routes enregistrées dynamiquement ou servies par un autre service
+      peuvent sembler orphelines.
+  API-003:
+    title: Méthode non sûre pour une opération sûre, ou l'inverse
+    source: '98377a9a'
+    check: >-
+      Cherchez des gestionnaires GET ou HEAD qui créent, changent ou suppriment des données, et des POST qui ne
+      font que lire des données et pourraient être un GET avec des paramètres d'URL. Un POST pour une recherche
+      avec un filtre volumineux ou structuré dans le corps, documenté comme tel, n'est pas une violation.
+  API-004:
+    title: GET ou DELETE avec un corps de requête
+    source: '948144c2'
+    check: >-
+      Cherchez des routes ou des clients qui envoient ou lisent un corps sur un GET, ou comptent sur un corps
+      pour un DELETE. La RFC 9110 ne donne aucun sens défini à ces corps et des proxys peuvent les supprimer :
+      utilisez des paramètres d'URL, le chemin ou un POST. Les clients qui n'envoient jamais de corps ne sont
+      pas des violations.
+  API-005:
+    title: Verbe dans le chemin d'une ressource
+    source: '7b81115d'
+    check: >-
+      Cherchez des chemins comme `/getUsers`, `/createOrder`, `/deleteItem/{id}` qui répètent l'action que porte
+      déjà la méthode HTTP. Les sous-ressources d'action pour des opérations hors CRUD (`/orders/{id}/cancel`),
+      les API de style RPC que le projet emploie partout et les points d'accès GraphQL ou JSON-RPC ne sont pas
+      des violations.
+  API-006:
+    title: Noms incohérents entre points d'accès
+    source: '0ff73d0e'
+    check: >-
+      Cherchez une même API qui mélange noms de collections au pluriel et au singulier (`/users` et `/product`),
+      `camelCase`, `snake_case` et `kebab-case` dans les chemins ou les champs JSON, ou qui nomme autrement la
+      même notion dans deux points d'accès. Donnez comme modèle la convention que suivent déjà la plupart des
+      points d'accès.
+  API-007:
+    title: Codes d'état faux ou incohérents
+    source: 'cc8e7d2b'
+    check: >-
+      Cherchez des gestionnaires qui rendent 200 avec un contenu d'erreur, 500 pour une entrée invalide, 404 pour
+      un refus d'autorisation qui devrait être 403 (ou l'inverse sans raison donnée), ou 201 sans la ressource
+      créée ni son emplacement. Rendre exprès 404 au lieu de 403 pour cacher l'existence d'une ressource n'est
+      pas une violation quand c'est fait partout.
+  API-008:
+    title: Format de réponse d'erreur incohérent
+    source: '89d902ae'
+    check: >-
+      Cherchez des points d'accès d'une même API qui rendent leurs erreurs sous des formes différentes (une
+      simple chaîne, `{error}`, `{message}`, `{errors: []}`), ce qui empêche les clients de les traiter à un seul
+      endroit. Suggérez un seul format, comme les problem details de la RFC 9457. Les pages d'erreur par défaut du
+      framework, pour des routes hors de l'API, ne sont pas des violations.
+  API-009:
+    title: Point d'accès sans autorisation au niveau de la fonction
+    source: '27cd8a66'
+    check: >-
+      Cherchez des routes d'API d'administration ou privilégiées (gestion des utilisateurs et des rôles, export en
+      masse, changements de configuration) qui vérifient seulement que l'appelant est connecté, sans vérifier
+      qu'il a le rôle voulu, et des méthodes HTTP d'une ressource qui omettent la vérification de rôle que ses
+      autres méthodes appliquent. Signalez plutôt sous SEC-009 une authentification absente ou une vérification
+      manquante au niveau de l'objet. Les routes que tout utilisateur connecté peut appeler par conception ne sont
+      pas des violations.
+  API-010:
+    title: Réponse qui expose des champs internes ou sensibles
+    source: '785a7dce'
+    check: >-
+      Cherchez des gestionnaires qui sérialisent des modèles de base de données ou des objets internes entiers
+      (`return user`, `model_to_dict`, `toJSON` d'une entité), si bien que des hachages de mots de passe, jetons,
+      identifiants internes, indicateurs ou données d'autres utilisateurs arrivent au client. Les réponses
+      construites avec un schéma de sortie explicite ou un DTO ne sont pas des violations.
+  API-011:
+    title: Affectation en masse depuis le corps de la requête
+    source: 'a039670e'
+    check: >-
+      Cherchez des corps de requête copiés en bloc dans un modèle ou une requête de mise à jour (`Model(**body)`,
+      `Object.assign(entity, req.body)`, `update(req.body)`) : un client peut alors régler des champs comme `role`,
+      `is_admin`, `owner_id` ou `price`. Les corps analysés par un schéma d'entrée qui ne liste que les champs
+      modifiables ne sont pas des violations.
+  API-012:
+    title: Liste ou contenu sans limite
+    source: '42cb42f2'
+    check: >-
+      Cherchez des points d'accès de collection sans pagination ni taille de page maximale, des corps de requête ou
+      des envois de fichiers sans limite de taille, et des filtres qui laissent un client demander toutes les
+      lignes. Les points d'accès sur un petit ensemble fixe (pays, valeurs d'enum) ne sont pas des violations.
+  API-013:
+    title: Validation des entrées absente d'un point d'accès
+    source: '798492cf'
+    check: >-
+      Cherchez des gestionnaires qui lisent des valeurs du chemin, des paramètres d'URL ou du corps et les
+      utilisent sans vérifier type, plage, longueur ou format à la frontière. Les gestionnaires dont le framework
+      valide la requête contre un schéma déclaré (modèles FastAPI, zod, class-validator, JSON Schema) ne sont pas
+      des violations.
+  API-014:
+    title: Point d'accès absent de la description de l'API
+    source: '0f4da3a0'
+    check: >-
+      Quand le projet tient un fichier OpenAPI ou Swagger, ou en génère un à partir d'annotations, cherchez les
+      routes qu'il ne liste pas et les routes documentées qu'aucun gestionnaire ne sert. Un projet sans aucune
+      description d'API reçoit un seul constat low pour toute l'API, pas un par route.
+  API-015:
+    title: Opération non idempotente que l'on peut réessayer
+    source: 'e6f5b6f7'
+    check: >-
+      Cherchez des points d'accès POST qui créent des paiements, commandes ou messages sans clé d'idempotence ni
+      vérification de doublon, quand des clients ou des files peuvent réessayer après un délai dépassé. Les
+      gestionnaires PUT et DELETE déjà idempotents, et les opérations dont les doublons sont sans danger, ne sont
+      pas des violations.

@@ -1,0 +1,14 @@
+{#- Every page: what a shared link shows. The title and description are in the front matter. -#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {% if page %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ page.meta.title }}">
+  <meta property="og:description" content="{{ page.meta.description }}">
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  <meta property="og:image" content="{{ config.site_url }}assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
+{% endblock %}

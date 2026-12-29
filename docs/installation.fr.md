@@ -1,3 +1,8 @@
+---
+title: "Installer le serveur MCP dans Claude Code ou Cursor"
+description: "Ajoutez Aetheris à Claude Code, Cursor ou Claude Desktop avec une commande, ou à la main. Il ne demande ni compte ni clé d'API."
+---
+
 # Installation
 
 Aetheris tourne en local avec [`uvx`](https://docs.astral.sh/uv/), fourni avec uv. Il n'y a aucun compte à créer ni aucune clé d'API à régler. Le paquet demande Python 3.13 ou plus récent, que `uvx` télécharge si votre machine ne l'a pas.
@@ -109,7 +114,7 @@ uvx adryserage-aetheris@latest </dev/null
 Cette documentation suit la branche `main`, qui peut être en avance sur la dernière version publiée. Ce qui est fusionné sans être publié figure sous `[Unreleased]` dans le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md). Pour l'utiliser dès maintenant, faites lancer `main` à votre client :
 
 ```bash
-claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+claude mcp add aetheris -- uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 ```
 
 ## Lancer un clone local

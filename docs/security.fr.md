@@ -1,3 +1,8 @@
+---
+title: "Sécurité et vie privée : ce que le serveur lit et envoie"
+description: "Ce qu'Aetheris lit sur votre machine, ce que ses appels réseau envoient, et comment signaler une vulnérabilité."
+---
+
 # Sécurité
 
 ## Ce que le serveur lit et envoie

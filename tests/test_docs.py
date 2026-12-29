@@ -41,6 +41,27 @@ def test_generation_is_idempotent(tmp_path):
     assert read_pages(tmp_path) == first
 
 
+@pytest.mark.parametrize("agent", AGENTS.values(), ids=lambda agent: agent.id)
+def test_the_french_rules_keep_the_code_and_the_numbers(agent):
+    def marks(text: str) -> tuple[set[str], list[str]]:
+        prose = re.sub(r"`[^`]+`", "", text)
+        return set(re.findall(r"`([^`]+)`", text)), sorted(re.findall(r"\d+", prose))
+
+    french = load_generator().load_french(agent)
+    for rule in agent.rules:
+        translated = french["rules"][rule.id]["check"]
+        assert marks(" ".join(translated.split())) == marks(" ".join(rule.check.split())), rule.id
+
+
+def test_a_changed_rule_asks_for_a_new_translation():
+    agent = AGENTS["security"]
+    changed = agent.rules[0].model_copy(update={"check": "Look for something else."})
+    with pytest.raises(SystemExit, match=r"security\.yaml: translate again.* SEC-001 \(source: "):
+        load_generator().load_french(
+            agent.model_copy(update={"rules": [changed, *agent.rules[1:]]})
+        )
+
+
 DOCUMENTS = [
     p
     for folder in (ROOT, ROOT / "docs", ROOT / "scripts")
@@ -55,6 +76,7 @@ FRENCH = re.compile(
 FRENCH_ALLOWED = (
     "scripts/download_chart.py",
     "scripts/gen_diagrams.py",
+    "scripts/gen_rules_docs.py",
     "tests/test_docs.py",
     "tests/test_download_chart.py",
     "tests/test_html.py",
@@ -80,6 +102,15 @@ def test_each_document_has_a_french_version_with_the_same_structure(path):
     assert outline(translation) == outline(path)
 
 
+@pytest.mark.parametrize("suffix", ["", ".fr"])
+def test_each_page_has_its_own_title_and_description(suffix):
+    pages = [p for p in (ROOT / "docs").rglob("*.md") if p.name.endswith(".fr.md") == bool(suffix)]
+    heads = [yaml.safe_load(p.read_text(encoding="utf-8").split("---\n")[1]) for p in pages]
+    for key in ("title", "description"):
+        values = [head[key] for head in heads]
+        assert len(set(values)) == len(pages), key
+
+
 def test_both_changelogs_have_the_same_versions():
     assert versions(ROOT / "CHANGELOG.fr.md") == versions(ROOT / "CHANGELOG.md")
 
@@ -91,7 +122,7 @@ def test_french_stays_in_the_french_files():
     found = []
     for path in files:
         name = path.relative_to(ROOT).as_posix()
-        if name in FRENCH_ALLOWED:
+        if name in FRENCH_ALLOWED or name.startswith("scripts/rules_fr/"):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             # "Français" is the link to the French version; DES is a cipher.

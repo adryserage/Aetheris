@@ -1,3 +1,8 @@
+---
+title: "How a version is published"
+description: "The steps the repository administrator follows to publish a version of Aetheris, and what the release workflow does."
+---
+
 # Releasing
 
 This page is for the repository administrator, the only person who can release. Releases are rare: one is cut only when a change matters to many users. Until then, merged changes wait under `[Unreleased]` in `CHANGELOG.md`.

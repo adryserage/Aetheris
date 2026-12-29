@@ -1,0 +1,273 @@
+name: Règles de sécurité
+summary: Trouve les failles exploitables du code d'une application, comme l'injection, un contrôle d'accès défaillant, des secrets divulgués ou une cryptographie faible.
+source: 'a1b977b4'
+rules:
+  SEC-001:
+    title: Injection SQL
+    source: '7d8fda19'
+    check: >-
+      Cherchez du SQL construit par concaténation, f-strings, `.format()`, formatage `%` ou
+      littéraux de gabarit avec une valeur venue d'une requête, d'un fichier, de l'environnement ou
+      d'un argument de fonction, puis passé à `execute`, `query`, `raw` ou à la fonction de SQL brut
+      d'un ORM. Les requêtes paramétrées (marqueurs `?`, `%s`, `$1`, `:name` avec une liste de
+      paramètres à part) et les constructeurs de requêtes ne sont pas des violations. Interpoler une
+      constante, ou une valeur vérifiée contre une liste fixe d'identifiants autorisés, non plus.
+  SEC-002:
+    title: Injection de commande système
+    source: '434051a3'
+    check: >-
+      Cherchez des commandes shell assemblées à partir de variables et lancées par `os.system`,
+      `subprocess` avec `shell=True`, `child_process.exec`, `Runtime.exec` avec une seule chaîne
+      (pas de shell, mais les arguments sont coupés aux espaces : injection d'arguments), des accents
+      graves, `system()` ou `popen`. Une commande passée en liste d'arguments sans shell
+      (`subprocess.run([...])`, `execFile`, `spawn` sans `shell: true`) n'est pas une violation, une
+      commande entièrement constante non plus.
+  SEC-003:
+    title: Cross-site scripting (XSS)
+    source: 'c03e85de'
+    check: >-
+      Cherchez des données non fiables écrites dans du HTML sans échappement : affectations à
+      `innerHTML` ou `outerHTML`, `document.write`, `dangerouslySetInnerHTML`, `v-html`, `|safe` de
+      Jinja ou `Markup()`, et gabarits serveur dont l'échappement automatique est coupé. Montez à
+      critical quand la valeur est un contenu d'utilisateur enregistré et montré à d'autres
+      utilisateurs. Un texte posé par `textContent`, les liaisons de framework qui échappent par
+      défaut et le HTML passé par un assainisseur comme DOMPurify ne sont pas des violations.
+  SEC-004:
+    title: Évaluation dynamique de code
+    source: '2fd26821'
+    check: >-
+      Cherchez `eval`, `exec`, `new Function`, `setTimeout` ou `setInterval` avec une chaîne en
+      argument, `compile()`, ou un moteur de gabarits qui rend une chaîne contenant une entrée
+      extérieure au processus. Évaluer un littéral écrit dans le source, ou du code chargé seulement
+      depuis les fichiers du projet, n'est pas une violation.
+  SEC-005:
+    title: Secret écrit en dur
+    source: 'd7cc2e25'
+    check: >-
+      Cherchez des mots de passe, clés d'API, jetons, clés privées, chaînes de connexion avec
+      identifiants ou secrets de signature écrits en littéral dans le source, dans une configuration
+      commitée ou dans des données de test dont la clé a l'air vraie. Signalez l'endroit avec la
+      valeur masquée. Les valeurs fictives (`changeme`, `xxx`, `<your-key>`, chaînes vides), les
+      valeurs lues dans l'environnement ou un gestionnaire de secrets, et les identifiants publics
+      comme les clés Stripe publiables ou les identifiants de client OAuth ne sont pas des violations.
+  SEC-006:
+    title: Algorithme cryptographique faible
+    source: '4603ae87'
+    check: >-
+      Cherchez MD5, SHA-1, DES, 3DES, RC4, le mode ECB, des clés RSA de moins de 2048 bits ou un
+      vecteur d'initialisation fixe ou nul, utilisés pour protéger des données, signer des messages
+      ou vérifier l'intégrité face à un attaquant. MD5 ou SHA-1 employé seulement comme somme de
+      contrôle, clé de cache ou empreinte de contenu pour dédoublonner n'est pas une violation.
+      HMAC-SHA1 et HMAC-MD5 ne sont pas cassés : signalez-les en low.
+  SEC-007:
+    title: Mot de passe stocké avec un hachage rapide
+    source: '6b977dec'
+    check: >-
+      Cherchez des mots de passe d'utilisateurs hachés avec une fonction générale (MD5, SHA-1,
+      SHA-256, avec ou sans sel) ou stockés avec un chiffrement réversible. bcrypt, scrypt, Argon2 et
+      PBKDF2 avec un nombre d'itérations élevé ne sont pas des violations.
+  SEC-008:
+    title: Aléa non sûr pour une valeur de sécurité
+    source: 'f26d1e5a'
+    check: >-
+      Cherchez `Math.random`, `random` de Python, `java.util.Random`, `rand()` ou `mt_rand` utilisés
+      pour produire des jetons, identifiants de session, codes de réinitialisation, nonces, sels ou
+      clés d'API. Les mêmes générateurs employés pour une gigue, un échantillonnage, un mélange de
+      données de test ou un effet d'interface ne sont pas des violations. Les choix attendus sont
+      `secrets`, `crypto.randomBytes`, `crypto.getRandomValues` et `SecureRandom`.
+  SEC-009:
+    title: Authentification ou autorisation manquante
+    source: 'cbb92915'
+    check: >-
+      Cherchez des gestionnaires de routes, méthodes RPC ou actions d'administration qui lisent ou
+      modifient des données sans vérifier l'authentification, et des gestionnaires qui chargent un
+      objet par un identifiant de la requête sans vérifier que l'appelant le possède ou a le rôle
+      voulu. Les points d'accès publics par conception (contrôles de santé, connexion, contenu
+      public) ne sont pas des violations. Avant de signaler, confirmez que la vérification n'est pas
+      faite par un middleware ou un décorateur.
+  SEC-010:
+    title: Traversée de répertoires
+    source: 'ebaed0b2'
+    check: >-
+      Cherchez des chemins de fichiers construits à partir de paramètres de requête, de noms
+      d'entrées d'archive ou d'autres entrées extérieures, puis passés à une fonction qui ouvre, lit,
+      écrit, supprime ou envoie un fichier, sans résoudre le chemin ni vérifier qu'il reste dans un
+      dossier autorisé. Montez à critical quand le chemin sert à écrire ou supprimer des fichiers, ou
+      peut lire des secrets. Un chemin assemblé à partir de constantes, ou validé par
+      `realpath`/`resolve` et une vérification de préfixe, n'est pas une violation. `os.path.join`
+      seul ne protège ni de `../` ni des chemins absolus.
+  SEC-011:
+    title: Falsification de requête côté serveur (SSRF)
+    source: '9de5a2f6'
+    check: >-
+      Cherchez des clients HTTP qui appellent une URL, un hôte ou un port donné par l'utilisateur
+      (webhooks, récupération d'images, aperçus de liens, import depuis une URL) sans liste d'hôtes
+      autorisés ni blocage des adresses privées, de bouclage et de lien local. La vérification doit
+      porter sur l'adresse IP résolue et sur chaque redirection. Montez à critical quand la réponse
+      est rendue à l'appelant ou que les métadonnées du cloud sont accessibles. Une requête vers une
+      URL de base fixe, où l'utilisateur ne choisit qu'un segment du chemin ou une valeur de
+      paramètre, n'est pas une violation.
+  SEC-012:
+    title: Désérialisation non sûre
+    source: '650e7e8e'
+    check: >-
+      Cherchez `pickle.loads`, `yaml.load` sans `SafeLoader`, `marshal`, `ObjectInputStream` de Java,
+      `BinaryFormatter` de .NET, `unserialize` de PHP ou `Marshal.load` de Ruby sur des données d'une
+      requête, d'un cookie, d'une file ou d'un fichier qu'un utilisateur peut fournir. L'analyse
+      `json`, `yaml.safe_load` et la désérialisation de fichiers que l'application a elle-même écrits
+      dans un emplacement privé ne sont pas des violations.
+  SEC-013:
+    title: Entités externes XML (XXE)
+    source: '16b40f67'
+    check: >-
+      Cherchez des analyseurs XML qui traitent des documents non fiables avec les DTD ou la résolution
+      d'entités externes actives (`DocumentBuilderFactory` et `XMLInputFactory` par défaut, lxml avant
+      5.0 avec ses réglages par défaut ou `resolve_entities=True`, libxml avec `LIBXML_NOENT`).
+      `defusedxml`, les analyseurs réglés pour refuser DOCTYPE et le XML produit seulement par
+      l'application ne sont pas des violations.
+  SEC-014:
+    title: CORS permissif
+    source: '0b77efc4'
+    check: >-
+      Cherchez des réglages CORS qui renvoient n'importe quel `Origin` reçu ou acceptent `null` tout
+      en autorisant les identifiants, et des vérifications d'origine faites par `startsWith`,
+      `endsWith` ou une sous-chaîne. Les navigateurs refusent un `*` littéral avec identifiants :
+      signalez-le en medium. Une origine `*` sur une API publique, sans authentification, en lecture
+      seule et sans cookie n'est pas une violation.
+  SEC-015:
+    title: Vérification TLS désactivée
+    source: '427b03c5'
+    check: >-
+      Cherchez `verify=False`, `rejectUnauthorized: false`, `InsecureSkipVerify: true`,
+      `NODE_TLS_REJECT_UNAUTHORIZED=0`, des `TrustManager` ou `HostnameVerifier` qui acceptent tout,
+      ou `CURLOPT_SSL_VERIFYPEER` à false dans du code qui atteint le réseau. Le même réglage limité à
+      un test qui parle à un serveur local simulé n'est pas une violation.
+  SEC-016:
+    title: Données sensibles dans les réponses d'erreur
+    source: '416715b7'
+    check: >-
+      Cherchez des traces de pile, erreurs SQL, chemins de fichiers, noms d'hôtes internes ou messages
+      d'exception renvoyés au client, et des modes de débogage (`DEBUG = True`,
+      `app.run(debug=True)`, pages d'erreur détaillées) actifs dans la configuration de production.
+      Montez à high pour un débogueur interactif ou une console de débogage accessible en production.
+      Journaliser l'erreur complète sur le serveur et renvoyer un message générique est ce qu'on
+      attend, pas une violation.
+  SEC-017:
+    title: Cookie de session sans attributs de sécurité
+    source: '347e0f69'
+    check: >-
+      Cherchez des cookies de session ou d'authentification posés sans `HttpOnly`, sans `Secure`, ou
+      avec `SameSite=None` et sans protection CSRF, et des réglages de session comme
+      `SESSION_COOKIE_SECURE = False`. Les cookies qui ne gardent que des préférences d'interface non
+      sensibles ne sont pas des violations.
+  SEC-018:
+    title: Protection CSRF manquante
+    source: 'b2b4bf44'
+    check: >-
+      Cherchez des points d'accès qui changent un état (POST, PUT, PATCH, DELETE), authentifiés par
+      cookie, où la protection CSRF est désactivée (`csrf_exempt`, `csrf: false`, middleware retiré)
+      sans cookie SameSite=Lax ou Strict ni vérification de jeton pour la remplacer. SameSite=Lax ne
+      compte que si aucun gestionnaire GET ne change d'état. Les API authentifiées seulement par un
+      jeton Bearer dans un en-tête ne sont pas des violations.
+  SEC-019:
+    title: Redirection ouverte
+    source: 'f1695ae0'
+    check: >-
+      Cherchez des redirections dont la cible vient d'un paramètre d'URL ou d'un champ de formulaire
+      (`next`, `returnUrl`, `redirect`) sans vérifier que c'est un chemin relatif (refusez `//host` et
+      `/\host`, que les navigateurs lisent comme absolus) ou un hôte d'une liste autorisée. Une
+      redirection vers une route fixe, ou vers une valeur tirée d'une table côté serveur, n'est pas
+      une violation.
+  SEC-020:
+    title: Injection NoSQL ou LDAP
+    source: 'aa66d12e'
+    check: >-
+      Cherchez des filtres MongoDB construits à partir d'objets bruts de la requête (un client peut
+      alors envoyer `$ne`, `$gt` ou `$where`), du JavaScript passé à `$where`, et des filtres LDAP
+      concaténés avec une entrée de l'utilisateur. Les filtres construits avec des valeurs scalaires
+      typées et validées, et les valeurs LDAP échappées par la fonction prévue de la bibliothèque, ne
+      sont pas des violations.
+  SEC-021:
+    title: Vérification de signature ou de jeton omise
+    source: 'e51d221a'
+    check: >-
+      Cherchez des JWT décodés sans vérifier la signature (`verify=False`,
+      `verify_signature: False`, `jwt.decode` là où il faut `jwt.verify`), des jetons acceptés avec
+      `alg: none`, des vérifications qui ne fixent pas l'algorithme attendu, et des gestionnaires de
+      webhook qui omettent de vérifier la signature HMAC du fournisseur. Lire une donnée d'un jeton
+      déjà vérifié plus tôt dans la même requête, ou en décoder un dans un test, n'est pas une
+      violation.
+  SEC-022:
+    title: Envoi de fichiers sans restriction
+    source: '36b03a2e'
+    check: >-
+      Cherchez des gestionnaires d'envoi qui acceptent un fichier sans vérifier son type, sa taille ni
+      son nom, puis l'enregistrent sous le nom donné par le client ou le servent depuis un dossier que
+      le serveur web exécute ou affiche. Les fichiers vérifiés contre une liste de types autorisés et
+      une taille maximale, renommés par le serveur, et stockés hors de la racine web ou servis en
+      pièce jointe ne sont pas des violations.
+  SEC-023:
+    title: Opération mémoire non sûre
+    source: '312b8d0b'
+    check: >-
+      Cherchez `strcpy`, `strcat`, `sprintf`, `gets`, et `memcpy` ou `memmove` avec une longueur tirée
+      d'une entrée, des écritures ou lectures de tableau sans vérification des bornes, et de la
+      mémoire utilisée après `free`. En Rust, cherchez les blocs `unsafe` qui déréférencent des
+      pointeurs bruts ou appellent ces fonctions avec des tailles contrôlées par une entrée. Les
+      appels bornés qui reçoivent la vraie taille du tampon (`snprintf`, `strlcpy`) et les blocs
+      `unsafe` dont le code autour vérifie l'invariant ne sont pas des violations.
+  SEC-024:
+    title: Pollution de prototype
+    source: 'f81004a3'
+    check: >-
+      Cherchez des fonctions de fusion récursive, de clonage profond ou d'affectation par chemin
+      (`merge`, `extend`, `set(obj, path, value)`) qui copient des clés d'un corps de requête ou de
+      JSON analysé sans refuser `__proto__`, `constructor` et `prototype`. Les cibles créées par
+      `Object.create(null)`, les objets `Map` et les fonctions qui sautent ces clés ne sont pas des
+      violations.
+  SEC-025:
+    title: Pas de limite d'essais sur les points d'authentification
+    source: '50905908'
+    check: >-
+      Cherchez des points d'accès de connexion, de réinitialisation de mot de passe et de code à usage
+      unique sans limite d'essais, verrouillage, délai croissant ni CAPTCHA : un attaquant peut alors
+      deviner mots de passe ou codes. Une limite posée par un middleware, une passerelle d'API ou le
+      fournisseur d'identité compte quand le dépôt la montre.
+  SEC-026:
+    title: Secret comparé en temps non constant
+    source: '2f28b53f'
+    check: >-
+      Cherchez des jetons, clés d'API, signatures HMAC ou codes de réinitialisation comparés avec
+      `==`, `===`, `equals` ou `strcmp` à une valeur envoyée par l'appelant. `hmac.compare_digest`,
+      `crypto.timingSafeEqual`, `MessageDigest.isEqual` et la fonction de vérification de la
+      bibliothèque de mots de passe ne sont pas des violations.
+  SEC-027:
+    title: Injection dans les en-têtes ou les journaux
+    source: '2c1a26be'
+    check: >-
+      Cherchez des valeurs de requête écrites dans des en-têtes de réponse HTTP (`Location`,
+      `Set-Cookie`, en-têtes maison) ou des lignes de journal sans retirer les retours chariot et
+      sauts de ligne : un attaquant peut ajouter des en-têtes ou forger des entrées. Les frameworks qui
+      refusent les sauts de ligne dans les en-têtes et les journaux structurés qui encodent chaque
+      champ ne sont pas des violations.
+  SEC-028:
+    title: Entrée non fiable qui pilote un LLM muni d'outils
+    source: 'ae8f468a'
+    check: >-
+      Cherchez du texte extérieur (messages d'utilisateurs, pages web, courriels, fichiers, résultats
+      d'outils) placé dans le prompt d'un modèle qui peut appeler des outils, lancer du code ou changer
+      des données, sans limiter ces outils ni demander confirmation avant un effet de bord. Cherchez
+      aussi une sortie de modèle passée à `eval`, un shell, du SQL ou du HTML sans le traitement réservé
+      à toute entrée non fiable. Un modèle sans outils dont la sortie est affichée en texte échappé
+      n'est pas une violation.
+  SEC-029:
+    title: Dépôt Git caché dans des fichiers ordinaires
+    source: '86b73c02'
+    check: >-
+      Cherchez un dossier qui ne s'appelle pas `.git` mais en a le contenu : `HEAD`, `objects`, `refs`
+      et souvent `config`. git refuse de commiter un dossier `.git` mais accepte celui-ci, et git lancé
+      à l'intérieur obéit à sa configuration, où `core.fsmonitor`, un filtre ou un hook démarre un
+      programme. Ne lancez pas git dans un tel dossier pour l'inspecter : lisez ses fichiers. Un dépôt
+      nu gardé comme donnée de test, sans réglage de ce genre ni hook actif, est un constat `medium`.
+      Cherchez aussi les outils qui lancent git dans un dossier choisi par une entrée non fiable sans
+      `-c safe.bareRepository=explicit`.
