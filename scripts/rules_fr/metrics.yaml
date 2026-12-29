@@ -1,0 +1,75 @@
+name: Règles de métriques
+summary: Donne la taille et la complexité de chaque fichier et explique comment lire ces nombres, qui guident les autres agents et ne sont pas des défauts.
+source: 'b3ca31ff'
+rules:
+  MET-001:
+    title: Lire les métriques comme des indices
+    source: 'c1729dca'
+    check: >-
+      Prenez chaque nombre du contrôle des métriques comme une estimation comptée sur des motifs de
+      texte, sans analyseur complet. Des mots-clés dans des chaînes, des commentaires ou du code généré
+      peuvent gonfler les comptes : ouvrez le fichier avant de citer un nombre comme un défaut, et ne
+      montez jamais un constat de métrique au-dessus de info.
+  MET-002:
+    title: Lignes de code
+    source: '0190d227'
+    check: >-
+      Les lignes de code sont les lignes ni vides ni en commentaire. Servez-vous-en seulement comme
+      d'un repère, et prenez un fichier source écrit à la main de plus de 500 lignes environ comme un
+      candidat au découpage, à regarder par les agents architecture et code quality. Les fichiers
+      générés, données de test, migrations et tables de données sont grands par nature et ne demandent
+      rien.
+  MET-003:
+    title: Complexité cyclomatique par fichier
+    source: '348c2a4e'
+    check: >-
+      La complexité cyclomatique d'un fichier est le nombre de points de décision plus un. Comme
+      repère, moins de 10 par fonction est simple, de 10 à 15 mérite un second regard, et au-dessus de
+      15 la règle CQ-004 de code_quality s'applique. Préférez les nombres par fonction des constats
+      `complexity` : le total du fichier divisé par le nombre de fonctions n'est qu'une moyenne
+      grossière.
+  MET-004:
+    title: Profondeur d'imbrication maximale
+    source: 'cd459392'
+    check: >-
+      La profondeur maximale est le niveau de bloc le plus profond du fichier. Jusqu'à 3, elle est
+      ordinaire ; au-dessus de 4, la règle CQ-005 de code_quality s'applique. Dans les langages où
+      classes et fonctions ajoutent un niveau (méthodes Python, classes Java), retirez ces niveaux avant
+      de juger la logique à l'intérieur.
+  MET-005:
+    title: Nombre de fonctions et longueur moyenne
+    source: '185d34e4'
+    check: >-
+      Lisez le nombre de fonctions avec les lignes de code. Une moyenne de plus de 40 lignes environ par
+      fonction laisse penser à quelques longues fonctions à vérifier avec CQ-006. Un fichier avec
+      beaucoup de fonctions de moins de 5 lignes peut être une fine couche d'enveloppe à vérifier avec
+      ARC-013.
+  MET-006:
+    title: Blocs dupliqués
+    source: '4a86edef'
+    check: >-
+      Le nombre de blocs dupliqués, quand il est donné, compte les suites répétées de cinq lignes
+      identiques ou plus. Une répétition dans des fichiers de test, des littéraux de données ou des
+      en-têtes de licence est en général sans danger ; dans la logique métier, la règle CQ-007 de
+      code_quality s'applique.
+  MET-008:
+    title: Classer les fichiers à relire
+    source: '9a9b3351'
+    check: >-
+      Servez-vous des métriques pour choisir les fichiers à lire en premier quand la revue ne peut pas
+      tous les couvrir. Classez par complexité par fonction, puis par profondeur d'imbrication, puis par
+      taille, et préférez les fichiers que touche le changement en cours.
+  MET-009:
+    title: Comparer au projet, pas à un absolu
+    source: '286af911'
+    check: >-
+      Comparez un fichier aux autres fichiers du même projet et du même langage avant de le dire hors
+      norme. Un nombre élevé partout dans un projet décrit son style : dites-le une fois dans le résumé,
+      sans en faire un constat sur chaque fichier.
+  MET-010:
+    title: Donner les métriques sans verdict
+    source: 'c1171891'
+    check: >-
+      Écrivez les constats de métriques en nombres simples avec le chemin du fichier, comme « 412
+      lignes, 9 fonctions, complexité 58, imbrication maximale 5 ». Laissez le jugement aux règles de
+      qualité du code et d'architecture, et ne comptez pas ces constats dans le score de qualité.

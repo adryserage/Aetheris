@@ -1,0 +1,126 @@
+name: Règles de données personnelles
+summary: Trouve les données personnelles journalisées, stockées, envoyées ou gardées d'une façon qui enfreint des règles de confidentialité comme le RGPD, HIPAA et PCI DSS.
+source: '8c094970'
+rules:
+  PRIV-001:
+    title: Données personnelles écrites dans les journaux
+    source: '3342d01b'
+    check: >-
+      Cherchez des appels de journalisation, d'affichage ou de télémétrie qui contiennent des courriels, numéros de
+      téléphone, noms avec adresse, identifiants officiels, numéros de carte, données de santé, mots de passe,
+      jetons, objets utilisateur entiers ou corps de requête entiers. Montez à critical pour des mots de passe,
+      jetons de session, clés d'API, données de carte ou identifiants officiels. Journaliser un identifiant
+      d'utilisateur opaque ou une valeur masquée (`j***@example.com`) n'est pas une violation.
+  PRIV-002:
+    title: Vraies données personnelles dans le source ou les données de test
+    source: '9832ea56'
+    check: >-
+      Cherchez des courriels, numéros de téléphone, numéros d'assurance sociale ou de sécurité sociale, numéros de
+      carte ou adresses en littéral qui ressemblent à ceux de vraies personnes, dans le code, les fichiers
+      d'amorçage ou les données de test. Les valeurs clairement fictives (domaines `example.com`, numéros en `555`,
+      numéros de carte de test comme `4111 1111 1111 1111`) et les correspondances du contrôle sur des numéros de
+      version ou des dates ne sont pas des violations.
+  PRIV-003:
+    title: Données sensibles stockées en clair
+    source: '7e56270a'
+    check: >-
+      Cherchez des colonnes de base de données, fichiers ou caches qui gardent des identifiants officiels, dossiers
+      de santé, coordonnées bancaires ou secrets d'authentification sans chiffrement au repos ni hachage. Un
+      chiffrement assuré par la couche de stockage et indiqué dans la configuration (volumes chiffrés, chiffrement
+      de colonne) compte comme chiffré.
+  PRIV-004:
+    title: Données de carte stockées ou journalisées
+    source: 'e7d1492c'
+    check: >-
+      Cherchez des codes CVV ou CVC, des données de piste magnétique ou des codes PIN stockés où que ce soit, et des
+      numéros de carte complets (PAN) stockés ou journalisés sans chiffrement ni masquage. Des champs de carte
+      envoyés au serveur de l'application la font entrer dans le périmètre PCI : signalez-le en medium. Garder le
+      jeton du prestataire de paiement, les quatre derniers chiffres ou la marque de la carte n'est pas une
+      violation.
+  PRIV-005:
+    title: Jetons ou données personnelles dans le stockage du navigateur
+    source: '9c49874a'
+    check: >-
+      Cherchez des jetons d'authentification, mots de passe ou données personnelles écrits dans `localStorage`,
+      `sessionStorage` ou IndexedDB. Des préférences d'interface non sensibles gardées dans le navigateur ne sont
+      pas des violations.
+  PRIV-006:
+    title: Données personnelles envoyées en HTTP simple
+    source: 'ee7fb7d8'
+    check: >-
+      Cherchez des URL `http://`, un TLS désactivé ou des protocoles non chiffrés (FTP, SMTP sans STARTTLS) qui
+      envoient des données personnelles ou d'authentification à un autre service. Les requêtes vers `localhost` ou
+      vers un sidecar interne par une interface de bouclage ne sont pas des violations.
+  PRIV-007:
+    title: Suivi sans consentement
+    source: '649887aa'
+    check: >-
+      Cherchez des appels de mesure d'audience, de publicité ou d'enregistrement de session (`gtag`,
+      `analytics.track`, `mixpanel.track`, pixel Facebook, Hotjar) et des cookies non essentiels déclenchés avant
+      une vérification du consentement. Les cookies strictement nécessaires (session, CSRF, répartition de charge)
+      et le suivi qui ne démarre qu'après l'accord donné au gestionnaire de consentement ne sont pas des
+      violations.
+  PRIV-008:
+    title: Aucune durée de conservation pour des données personnelles
+    source: '073b2fbe'
+    check: >-
+      Cherchez des tables, buckets, journaux ou sauvegardes qui gardent des données personnelles sans tâche de
+      suppression, durée de vie ni réglage de conservation, et des options de conservation ou de nettoyage à false
+      ou null. Ne signalez que ce que montre le dépôt. Une politique de conservation peut se trouver dans une
+      infrastructure hors du dépôt : posez le constat comme une question quand le réglage n'est pas visible.
+  PRIV-009:
+    title: Suppression qui laisse des données personnelles
+    source: 'e6fb48c4'
+    check: >-
+      Cherchez des suppressions de compte ou des effacements qui ne font que poser un indicateur, ou qui suppriment
+      la ligne principale mais laissent des données personnelles dans des tables liées, fichiers, index de recherche,
+      caches ou services tiers. Une suppression logique suivie d'une suppression définitive ou d'une anonymisation
+      planifiée n'est pas une violation.
+  PRIV-010:
+    title: Collecte de plus de données personnelles que nécessaire
+    source: '88371d20'
+    check: >-
+      Cherchez des formulaires, contenus d'API, événements de mesure ou modèles de base de données qui collectent des
+      champs personnels que le code visible ne lit jamais (date de naissance, adresse complète, téléphone), ou gardent
+      des valeurs précises là où une valeur approchée suffirait (adresse IP complète, position exacte). Les champs dont
+      une procédure légale ou commerciale a clairement besoin ne sont pas des violations.
+  PRIV-011:
+    title: Données personnelles envoyées à un tiers
+    source: 'f6e06119'
+    check: >-
+      Cherchez des appels qui envoient des courriels, noms, identifiants d'utilisateur, adresses IP ou textes libres
+      écrits par des utilisateurs à des services extérieurs (mesure d'audience, suivi d'erreurs, API d'IA ou de LLM,
+      CRM). Nommez le service et les champs envoyés. Des données envoyées seulement à l'infrastructure de
+      l'application ne sont pas une violation.
+  PRIV-012:
+    title: Données de santé ou de catégorie particulière sans protection renforcée
+    source: '38db3deb'
+    check: >-
+      Cherchez des champs qui contiennent des données de santé, biométriques, génétiques, religieuses, politiques ou
+      d'orientation sexuelle, stockés, journalisés ou envoyés comme des champs ordinaires, sans chiffrement, accès
+      restreint ni trace d'un consentement explicite. Ne signalez que les champs dont le nom ou l'usage montre
+      clairement de telles données.
+  PRIV-013:
+    title: Données personnelles exposées dans des URL
+    source: '6cd34f72'
+    check: >-
+      Cherchez des courriels, jetons, codes de réinitialisation, identifiants officiels ou identifiants de session
+      placés dans le chemin ou les paramètres d'une URL, d'où ils passent dans les journaux du serveur, l'historique du
+      navigateur et les en-têtes Referer. Des jetons opaques, à usage unique et de courte durée, dans un lien de
+      confirmation de courriel, sont low.
+  PRIV-014:
+    title: Données personnelles dans le suivi d'erreurs ou les rapports de plantage
+    source: 'da463961'
+    check: >-
+      Cherchez une configuration de suivi d'erreurs (Sentry, Bugsnag, Rollbar, Datadog) dont les options envoient les
+      données personnelles par défaut, les corps de requête, les cookies ou les variables locales, sans hook de
+      nettoyage comme `before_send`. Une configuration qui coupe ces options ou nettoie les champs connus n'est pas une
+      violation.
+  PRIV-015:
+    title: Pas d'export des données pour l'utilisateur
+    source: 'ff774970'
+    check: >-
+      Quand l'application garde des comptes de personnes dans l'Union européenne, cherchez une fonction d'export ou de
+      téléchargement qui rend les données personnelles d'un utilisateur dans un format lisible par une machine. Signalez
+      son absence une fois pour toute l'application, pas par modèle, et seulement si le code montre des comptes
+      d'utilisateurs.

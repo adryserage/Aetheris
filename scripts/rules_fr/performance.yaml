@@ -1,0 +1,118 @@
+name: Règles de performance
+summary: Trouve le code dont le coût croît plus vite que ses entrées, qui bloque la concurrence, ou qui laisse fuir de la mémoire et des ressources.
+source: 'c7fdf2d0'
+rules:
+  PERF-001:
+    title: Requête dans une boucle (N+1)
+    source: 'a91c0e61'
+    check: >-
+      Cherchez des requêtes de base de données, des accès différés aux relations d'un ORM, des appels HTTP
+      ou des lectures de cache distant (Redis, Memcached) faits une fois par élément dans une boucle ou une
+      compréhension de liste sur des résultats de requête. Suggérez un chargement anticipé
+      (`select_related`, `prefetch_related`, `include`, `JOIN`), une requête `IN` groupée ou un DataLoader.
+      Montez à high sur le chemin d'une requête où la taille de la boucle croît avec les données des
+      utilisateurs. Une boucle sur un petit ensemble fixe (quelques clés de configuration) n'est pas une
+      violation.
+  PERF-002:
+    title: Boucles imbriquées quadratiques
+    source: 'e3c33574'
+    check: >-
+      Cherchez des boucles imbriquées sur deux collections qui croissent toutes deux avec l'entrée, pour
+      apparier, joindre ou dédoublonner des éléments, là où un ensemble ou un dictionnaire construit une
+      fois rendrait chaque recherche O(1). Des boucles imbriquées dont la collection intérieure a une petite
+      taille fixe, ou sur une matrice que l'algorithme doit parcourir en entier, ne sont pas des violations.
+  PERF-003:
+    title: Recherche linéaire dans une boucle
+    source: '5adca1d7'
+    check: >-
+      Cherchez `in` sur une liste, `indexOf`, `includes`, `find` ou `contains` sur un tableau ou une liste,
+      ou `list.remove`, appelés dans une boucle sur une autre grande collection. Suggérez de convertir la
+      collection parcourue en ensemble ou en table avant la boucle. Les recherches dans des collections de
+      quelques éléments ne sont pas des violations.
+  PERF-004:
+    title: Chaîne construite par concaténation dans une boucle
+    source: '30475b96'
+    check: >-
+      Cherchez des chaînes allongées avec `+=` dans une boucle sur une entrée de taille non bornée, dans les
+      langages où les chaînes sont immuables (Python, Java, C#, Go, JavaScript sur un chemin critique).
+      Suggérez `join`, `StringBuilder`, `strings.Builder` ou une liste tampon. Les boucles de quelques tours
+      et les langages ou environnements qui optimisent ce motif ne sont pas des violations.
+  PERF-005:
+    title: Appel bloquant dans du code asynchrone
+    source: '1aa85189'
+    check: >-
+      Cherchez des entrées-sorties synchrones ou des pauses dans des fonctions `async` ou des fonctions de
+      rappel de la boucle d'événements, comme `time.sleep`, `requests`, des pilotes de base de données
+      bloquants, `open().read()` sur de gros fichiers, `fs.readFileSync`, `execSync`, ou un calcul lourd sans
+      exécuteur ni worker. Les appels synchrones au démarrage, avant que la boucle serve du trafic, ne sont
+      pas des violations.
+  PERF-006:
+    title: Attentes en série qui pourraient être simultanées
+    source: '2aade964'
+    check: >-
+      Cherchez des `await` dans une boucle ou à la suite, où chaque appel ne dépend pas du résultat
+      précédent, et suggérez `asyncio.gather`, `Promise.all` ou un groupe de tâches borné. Les appels gardés
+      exprès en série pour respecter une limite de débit ou un ordre ne sont pas des violations.
+  PERF-007:
+    title: Cache ou collection sans limite
+    source: '77ffacb5'
+    check: >-
+      Cherchez des dictionnaires, listes ou tables au niveau d'un module, ou `lru_cache(maxsize=None)`, qui
+      grossissent à chaque requête, utilisateur ou message sans jamais être purgés, et des écouteurs
+      d'événements ou abonnements ajoutés à répétition sans être retirés. Un cache avec une taille maximale,
+      une durée de vie ou un ensemble de clés petit et fixe n'est pas une violation.
+  PERF-008:
+    title: Jeu de données entier chargé en mémoire
+    source: '524ecbba'
+    check: >-
+      Cherchez `.all()`, `fetchall()`, `readlines()`, `read()` sur de gros fichiers, `SELECT *` sans `LIMIT`,
+      ou toutes les pages d'une API réunies dans une liste, quand la taille des données croît avec l'usage en
+      production. Suggérez une lecture en flux, une pagination, des itérateurs ou une lecture par morceaux.
+      Les petites tables de référence et les fichiers connus pour être petits ne sont pas des violations.
+  PERF-009:
+    title: Délai maximal absent d'un appel réseau ou de sous-processus
+    source: 'b98dbbcc'
+    check: >-
+      Cherchez des clients HTTP, connexions à une base, lectures de socket et appels de sous-processus créés
+      sans délai maximal (`requests.get` sans `timeout=`, `fetch` sans signal d'abandon, `http.Client{}` sans
+      `Timeout`) : une dépendance lente peut alors bloquer un worker. Les clients réglés une fois avec un délai
+      par défaut ne sont pas des violations.
+  PERF-010:
+    title: Expression régulière à retour arrière catastrophique
+    source: 'd1523ec4'
+    check: >-
+      Cherchez des expressions régulières appliquées à une entrée de l'utilisateur, avec des quantificateurs
+      imbriqués ou des alternatives qui se recoupent, comme `(a+)+`, `(.*)*`, `(\w|\d)+$`. Les expressions sur
+      une entrée fiable et bornée, et les moteurs sans retour arrière (RE2, `regex` de Rust, `regexp` de Go),
+      ne sont pas des violations.
+  PERF-011:
+    title: Travail répété à mettre en cache ou à sortir de la boucle
+    source: '48e85685'
+    check: >-
+      Cherchez le même calcul pur, la même compilation d'expression régulière, lecture de fichier, analyse de
+      configuration, construction d'objet ou le même tri d'une collection, répétés dans une boucle ou à chaque
+      requête alors que les entrées ne changent pas. Suggérez de le faire une fois hors de la boucle ou au
+      démarrage. Un travail qui dépend des données de chaque tour n'est pas une violation.
+  PERF-012:
+    title: Index manquant pour une requête fréquente
+    source: '94e0e567'
+    check: >-
+      Cherchez des requêtes qui filtrent, joignent ou trient sur des colonnes que le schéma ou les migrations
+      du dépôt n'indexent pas, quand la table croît avec l'usage (utilisateurs, commandes, événements). Ne
+      signalez que ce que montrent les migrations ; ne supposez pas qu'un index manque quand le schéma n'est
+      pas dans le dépôt.
+  PERF-013:
+    title: Rendu ou recalcul coûteux dans l'interface
+    source: '725e1990'
+    check: >-
+      Cherchez des composants React, Vue ou Flutter qui créent à chaque rendu de nouveaux objets, tableaux ou
+      fonctions de rappel passés à des enfants mémoïsés, qui dérivent de grandes listes sans mémoïsation ou qui
+      affichent de longues listes sans virtualisation. Les petits composants et les listes de quelques dizaines
+      d'éléments ne sont pas des violations.
+  PERF-014:
+    title: Trop d'allocations d'objets dans une boucle critique
+    source: '97405475'
+    check: >-
+      Cherchez des objets, fermetures, tampons ou valeurs encapsulées créés à chaque tour d'une boucle serrée
+      qui tourne de nombreuses fois par requête, là où une instance pourrait servir de nouveau ou la valeur
+      rester primitive. Une allocation dans du code exécuté une fois par requête n'est pas une violation.

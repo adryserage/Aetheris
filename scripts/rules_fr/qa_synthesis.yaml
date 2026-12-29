@@ -1,0 +1,121 @@
+name: Règles de synthèse QA
+summary: Réunit les constats de tous les autres agents dans un seul rapport, retire les doublons et les faux positifs, classe le reste et rend un verdict.
+source: 'f4a48918'
+rules:
+  QA-001:
+    title: Confirmer chaque constat d'un contrôle avant de le garder
+    source: '48c1974a'
+    check: >-
+      Prenez les constats dont `source` vaut `check` comme des correspondances de motifs, pas comme des
+      défauts confirmés. Ouvrez le fichier à la ligne signalée et ne gardez le constat que si le code
+      fait vraiment ce que décrit la règle ; sinon, retirez-le et comptez-le comme faux positif dans le
+      résumé. Une fois confirmé, donnez au constat la sévérité de la règle.
+  QA-002:
+    title: Fusionner les doublons et les causes communes
+    source: 'fcf9343d'
+    check: >-
+      Fusionnez les constats qui ont le même fichier, la même ligne et la même règle. Fusionnez ensuite
+      ceux d'agents différents qui décrivent la même cause au même endroit (une clé en dur signalée par
+      security et data_privacy, une fonction complexe signalée par metrics et code_quality) : gardez
+      l'identifiant de règle le plus précis et la sévérité la plus haute, et citez les autres agents dans
+      le message. Les recoupements connus sont la duplication (ARC-006, CQ-007, MET-006), la validation
+      (API-013, TYP-007, TYP-002), TLS (SEC-015, PRIV-006) et l'état partagé (ARC-007, CQ-016).
+  QA-003:
+    title: Écarter les faux positifs courants
+    source: '30194efe'
+    check: >-
+      Retirez les constats dans les données de test, les exemples, la documentation, le code tiers copié
+      ou généré et les fichiers de verrouillage, sauf si la règle porte sur ces fichiers ou si le code
+      part en production. Retirez les secrets fictifs ou lus dans l'environnement, les motifs de données
+      personnelles qui correspondent à des numéros de version, des dates ou des données d'exemple, et le
+      SQL construit seulement avec des constantes.
+  QA-004:
+    title: Ajuster la sévérité à l'accessibilité et à l'exposition
+    source: '49fd891e'
+    check: >-
+      Baissez un constat d'un niveau quand une entrée extérieure ne peut pas atteindre le code (code
+      mort, script interne, aide de test), et montez-le d'un niveau quand le code est sur un point
+      d'accès public, manipule de l'argent ou touche des données personnelles. Écrivez la raison du
+      changement dans le message, et ne descendez jamais un secret divulgué confirmé sous critical.
+      N'appliquez pas la hausse pour données personnelles aux règles data_privacy, ni celle pour point
+      d'accès public aux règles api_contract : leur sévérité en tient déjà compte.
+  QA-005:
+    title: Séparer les nouveaux constats de la dette existante
+    source: '6bd1dbc0'
+    check: >-
+      Quand la revue porte sur un diff, indiquez si chaque constat est sur une ligne ajoutée ou modifiée
+      par le changement, ou sur du code voisin non touché. Commencez par les constats que le changement
+      apporte, listez ensuite les problèmes d'avant, et ne laissez pas ceux-ci bloquer seuls le
+      changement, sauf s'ils sont critical.
+  QA-006:
+    title: Ordonner le rapport par sévérité puis par effet
+    source: '7fe4253e'
+    check: >-
+      Présentez les constats triés par sévérité (critical, high, medium, low, info), puis par fichier. À
+      sévérité égale, mettez les problèmes de sécurité exploitables et de perte de données avant les
+      bogues, et les bogues avant la dette de maintenance.
+  QA-007:
+    title: Exiger une preuve pour chaque constat
+    source: '942f5a59'
+    check: >-
+      Ne gardez un constat que s'il nomme un fichier, une ligne quand il y en a une et un court extrait
+      en preuve, et si son message dit en une ou deux phrases ce qui ne va pas et comment le corriger.
+      Réécrivez les constats vagues (« améliorer la gestion des erreurs ») en changement concret, ou
+      retirez-les. Masquez les secrets dans chaque extrait, en laissant au plus les quatre premiers
+      caractères visibles.
+  QA-008:
+    title: Ne signaler que de vrais problèmes
+    source: 'cad97dfc'
+    check: >-
+      Laissez de côté les préférences de style que le formateur ou le linter du projet impose déjà, et
+      les suggestions qui ne feraient que renommer, réordonner ou reformuler du code qui marche. Ne
+      gardez un constat low que s'il note une dette concrète sur laquelle quelqu'un peut agir.
+  QA-009:
+    title: Utiliser le score calculé sans en inventer un autre
+    source: 'aacf7667'
+    check: >-
+      Citez le score de 0 à 100 que rend `synthesize_report`, et expliquez-le par les nombres qui le
+      produisent (critical 15 points, high 8, medium 3, low 1, retirés chacun de 100). Ne calculez pas un
+      autre score, ne pondérez pas de nouveau les catégories et ne l'arrondissez pas en lettre. N'appelez
+      `synthesize_report` qu'après QA-001 à QA-004, sur la liste nettoyée aux sévérités ajustées, et
+      rappelez-le si vous retirez ou changez un constat. Le score s'arrête à 0 et ne tient pas compte de
+      la taille du code : ne comparez pas des périmètres de tailles différentes.
+  QA-010:
+    title: Formulation du verdict
+    source: '08b376f7'
+    check: >-
+      Finissez par un seul verdict, en prenant chaque constat comme nouveau quand le périmètre n'est pas
+      un diff. Demandez des changements quand il reste un constat critical ou high sur du code apporté
+      par le changement, ou un critical n'importe où dans le périmètre. Approuvez avec des commentaires
+      quand ce qui reste est medium ou moins, ou high sur du code non touché. Approuvez quand il ne reste
+      rien après le retrait des faux positifs, et dites-le simplement au lieu d'inventer des détails.
+  QA-011:
+    title: Dire ce qui n'a pas été relu
+    source: '5498e897'
+    check: >-
+      Listez les agents qui n'ont pas tourné, les fichiers sautés ou tronqués et tout contrôle qui a
+      rendu une erreur (par exemple un échec de la recherche OSV), pour que le lecteur ne prenne pas un
+      silence pour un résultat propre. Servez-vous des indicateurs `truncated` et des listes `errors` des
+      résultats d'outils.
+  QA-012:
+    title: Donner une courte liste d'actions par priorité
+    source: '34499499'
+    check: >-
+      Après les constats, donnez au plus cinq prochaines actions dans l'ordre, chacune rattachée à un ou
+      plusieurs identifiants de règle et fichiers, en commençant par ce qui bloque le changement. Groupez
+      en une action les corrections qui touchent la même fonction.
+  QA-013:
+    title: Noter ce que le changement fait bien
+    source: '2a3ee54d'
+    check: >-
+      Quand la revue porte sur un changement, ajoutez un à trois points forts précis (un test qui fixe le
+      bogue corrigé, un doublon retiré, une validation déplacée à la frontière). Sautez cette partie quand
+      il n'y a rien de précis à dire, plutôt que d'écrire des éloges généraux.
+  QA-014:
+    title: Garder le même schéma pour les constats de l'assistant
+    source: '305c2760'
+    check: >-
+      Notez les constats que vous faites vous-même en lisant le code comme des objets `Finding`, avec
+      `source` à `assistant`, un identifiant de règle de `get_rules` quand il y en a un qui convient et la
+      même échelle de sévérité, puis passez-les à `synthesize_report` avec ceux des contrôles. Ne signalez
+      pas de constats seulement en prose, où la synthèse ne peut ni les compter ni les dédoublonner.

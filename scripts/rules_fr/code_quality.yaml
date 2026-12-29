@@ -1,0 +1,145 @@
+name: Règles de qualité du code
+summary: Trouve les bogues, les erreurs mal gérées, les tests manquants et la dette de maintenance, dans chaque fichier et dans les lignes que touche un changement.
+source: 'a92f287c'
+rules:
+  CQ-001:
+    title: Erreur de logique ou cas limite non géré
+    source: 'b5c12ecf'
+    check: >-
+      Lisez chaque fonction modifiée et cherchez des conditions inversées, décalées d'une unité, qui
+      utilisent la mauvaise variable, comparent à tort avec `is` ou `==`, ou oublient un cas limite que
+      les entrées permettent (collection vide, zéro, nombre négatif, clé absente, `None`, premier ou
+      dernier élément). Ne signalez qu'un cas dont vous pouvez donner l'entrée concrète qui produit le
+      mauvais résultat.
+  CQ-002:
+    title: Exception avalée
+    source: '2bcc9eca'
+    check: >-
+      Cherchez `except:` ou `except Exception: pass`, des blocs `catch {}` vides, et des gestionnaires
+      qui journalisent puis continuent dans un état devenu faux (écriture partielle, valeur manquante
+      utilisée plus loin). Une exception précise attrapée exprès, avec un commentaire ou une valeur de
+      repli juste dans ce cas, n'est pas une violation.
+  CQ-003:
+    title: Ressource non libérée
+    source: 'a9b6c55d'
+    check: >-
+      Cherchez des fichiers, sockets, connexions à une base, curseurs, verrous ou dossiers temporaires
+      ouverts sans `with`, `try/finally`, `using`, `defer` ou équivalent, de sorte qu'une exception les
+      laisse ouverts. Les objets qui vivent aussi longtemps que le processus et les ressources remises
+      à un appelant clairement chargé de les fermer ne sont pas des violations.
+  CQ-004:
+    title: Complexité cyclomatique élevée
+    source: '25bbba6f'
+    check: >-
+      Cherchez des fonctions dont la complexité cyclomatique dépasse 15, d'après le contrôle des
+      métriques, et proposez un découpage concret (extraire la branche de validation, remplacer une
+      chaîne de conditions par une table, sortir plus tôt). Un `switch` ou un `match` plat qui associe
+      beaucoup de cas à des résultats d'une ligne donne un nombre élevé mais se lit bien : signalez-le
+      en low.
+  CQ-005:
+    title: Imbrication profonde
+    source: 'e091996d'
+    check: >-
+      Cherchez du code imbriqué sur plus de quatre niveaux de boucles, conditions et blocs try, et
+      suggérez des clauses de garde ou l'extraction du bloc intérieur dans une fonction nommée. Une
+      imbrication due seulement à une classe, une fonction et un gestionnaire de contexte est normale.
+  CQ-006:
+    title: Fonction longue
+    source: '8a49c746'
+    check: >-
+      Cherchez des fonctions de plus de 80 lignes qui font plusieurs étapes distinctes, et nommez
+      celles qui devraient devenir des fonctions. Une longue fonction faite d'une seule suite
+      d'instructions simples, comme une table d'enregistrement de routes ou un littéral de données,
+      n'est pas une violation.
+  CQ-007:
+    title: Bloc dupliqué
+    source: 'c4bd6c4c'
+    check: >-
+      Cherchez des blocs de cinq lignes ou plus répétés dans un fichier ou entre fichiers, où seuls des
+      noms ou des littéraux changent, et suggérez la fonction ou la boucle commune. Des cas de test qui
+      répètent exprès une courte forme préparer-agir-vérifier, pour rester lisibles, ne sont pas des
+      violations.
+  CQ-008:
+    title: Comportement changé sans test
+    source: 'f72535c5'
+    check: >-
+      Pour chaque comportement qu'un changement ajoute ou corrige, vérifiez qu'un test l'affirme, et
+      nommez le cas manquant par son entrée et le résultat attendu. Les refactorisations pures déjà
+      couvertes, les changements de documentation et les ajustements de configuration n'ont pas besoin
+      de nouveaux tests.
+  CQ-009:
+    title: Test qui ne peut pas échouer
+    source: '06dae93f'
+    check: >-
+      Cherchez des tests sans assertion, des assertions sur la valeur de retour du mock lui-même, un
+      `assert` sur une constante, des tests qui attrapent l'exception qu'ils devraient vérifier, et des
+      tests sautés ou marqués en échec attendu sans raison. Un test de fumée qui ne sert qu'à importer
+      un module ou démarrer un processus, et dont le nom le dit, n'est pas une violation.
+  CQ-010:
+    title: Code mort ou inatteignable
+    source: '40883de9'
+    check: >-
+      Cherchez des fonctions, classes, branches et variables que rien ne lit, du code après un `return`
+      ou un `raise` inconditionnel, des blocs de code en commentaire et des feature flags toujours
+      actifs ou toujours inactifs. L'API publique que des appelants extérieurs peuvent utiliser et les
+      points d'entrée enregistrés par leur nom (plugins, commandes CLI, hooks de framework) ne sont pas
+      du code mort.
+  CQ-011:
+    title: Nombre ou chaîne magique
+    source: '6a3bc9e5'
+    check: >-
+      Cherchez des littéraux numériques ou textuels sans explication qui portent une règle métier, une
+      limite, un délai ou un code d'état et reviennent à plus d'un endroit. `0`, `1`, `-1`, les chaînes
+      vides et les littéraux dont la ligne donne le sens (`range(len(x))`, HTTP 404 à côté d'un message
+      d'absence) ne sont pas des violations.
+  CQ-012:
+    title: Valeur par défaut modifiable ou état partagé entre appels
+    source: 'bea24765'
+    check: >-
+      Cherchez des arguments par défaut modifiables (Python seulement : `def f(x=[])`,
+      `def f(opts={})`), des listes ou dictionnaires de classe modifiés par les instances, et des
+      fermetures créées en boucle sur une variable `var` (JavaScript) ou à liaison tardive (Python) qui
+      capturent la variable de boucle par référence. Une valeur par défaut modifiable jamais modifiée,
+      seulement lue, est low.
+  CQ-013:
+    title: Nom ou commentaire trompeur
+    source: 'b0e20914'
+    check: >-
+      Cherchez des noms qui contredisent ce que fait le code (une fonction `get_` qui écrit, un booléen
+      nommé comme un compteur), et des commentaires ou docstrings qui décrivent un comportement disparu.
+      Les noms courts dans une petite portée (`i`, `k`, `v`, `e`) ne sont pas des violations.
+  CQ-014:
+    title: Code de débogage ou temporaire oublié
+    source: '964e85b3'
+    check: >-
+      Cherchez `print`, `console.log`, `debugger`, `breakpoint()`, `pdb.set_trace`, `dump`, des URL vers
+      localhost, et des commentaires TODO ou FIXME ajoutés par le changement. Une sortie qui est la
+      vraie interface du programme (une CLI qui écrit son résultat sur stdout) et les appels de
+      journalisation structurée ne sont pas des violations.
+  CQ-015:
+    title: Trop de paramètres
+    source: '9b11220c'
+    check: >-
+      Cherchez des fonctions à plus de cinq paramètres, ou avec plusieurs booléens qui changent le
+      comportement, et suggérez un objet d'options ou des fonctions séparées. Les constructeurs de
+      simples classes de données et les fonctions de rappel d'un framework à signature fixe ne sont pas
+      des violations.
+  CQ-016:
+    title: Risque de concurrence
+    source: '55af6f8c'
+    check: >-
+      Cherchez des suites vérifier-puis-agir sur des données partagées (lire, tester, écrire) sans
+      verrou ni opération atomique, des coroutines ou promesses non attendues, des fonctions de rappel
+      `async` passées là où une fonction synchrone est attendue (comme `forEach`), et des collections
+      partagées modifiées par plusieurs threads. Du code qui tourne dans un seul thread ou une seule
+      boucle d'événements, sans état partagé, n'est pas une violation.
+  CQ-017:
+    title: Écriture destructrice ou en plusieurs étapes sans protection
+    source: '60ed5dbf'
+    check: >-
+      Cherchez des instructions `DELETE` ou `UPDATE` sans clause `WHERE`, des migrations qui suppriment
+      une colonne ou une table, et des écritures liées (un débit et son crédit, une commande et ses
+      lignes) faites hors d'une transaction. Montez à critical quand la perte est irréversible, comme
+      des données supprimées sans sauvegarde, suppression logique ni migration inverse. Les
+      instructions sur une table temporaire et les écritures liées placées dans une transaction ne sont
+      pas des violations.
