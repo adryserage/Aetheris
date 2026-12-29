@@ -44,6 +44,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Un fichier JavaScript avec des milliers de routes et de commandes shell est lu en temps linéaire (#170).
 - Trier ce qui reste de l'élément d'une boucle, comme `sorted(item - others)`, n'est plus signalé comme un tri à sortir de la boucle (#182).
 - `python -m aetheris` et `adryserage-aetheris` acceptent les mêmes arguments que `aetheris`, comme `check`. Avant, ces commandes les ignoraient et démarraient le serveur MCP ; sans argument, elles le démarrent toujours. Un argument inconnu les arrête maintenant avec une erreur (#185).
+- En mode hébergé, un seul chemin fait de milliers de dossiers pouvait bloquer l'agent `security` et épuiser la mémoire (#195).
+- `aetheris check` ne s'arrête plus avec le code 2 quand sa sortie va dans un tube qui n'est pas en UTF-8, comme sous Windows, et qu'un résultat contient un caractère absent de cet encodage. Le SARIF est toujours en UTF-8 (#195).
+- Les avertissements de Python sur le code relu n'apparaissent plus parmi les messages d'Aetheris (#195).
+- Avec `base`, l'agent `dependency` est beaucoup plus rapide sur un projet qui a beaucoup de manifestes : il lançait deux commandes git pour chacun, dans chaque contrôle (#195).
 
 ## [7.1.0] - 2026-12-27
 

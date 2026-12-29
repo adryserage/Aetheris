@@ -14,6 +14,7 @@ from aetheris.checks.base import (
     MAX_PER_FILE_PATTERN,
     CheckContext,
     make_finding,
+    may_name,
     parse_python,
     split_lines,
 )
@@ -63,6 +64,7 @@ _FILES = {
 }
 _CONVERTED = {"int", "float", "bool", "len", "UUID", "uuid.UUID", "isinstance", "bson.ObjectId"}
 _CLEANED = {"werkzeug.utils.secure_filename", "shlex.quote", "bson.objectid.ObjectId"}
+_REQUEST_NAME = re.compile("request")
 
 
 def _is_route(function: Function) -> bool:
@@ -93,7 +95,7 @@ def _reads_request(node: ast.AST, tainted: set[str], names: dict[str, str]) -> b
 
 
 def _python(content: str) -> Iterator[int]:
-    tree = parse_python(content)
+    tree = parse_python(content) if may_name(content, _REQUEST_NAME) else None
     if tree is None:
         return
     names = imported_names(tree)

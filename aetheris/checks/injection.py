@@ -9,6 +9,7 @@ from aetheris.checks.base import (
     MAX_PER_FILE_PATTERN,
     CheckContext,
     make_finding,
+    may_name,
     parse_python,
     split_lines,
 )
@@ -49,6 +50,7 @@ _SHELL_IF_ASKED = {
 _QUOTED = {"shlex.quote", "shlex.join", "pipes.quote", "int", "float", "len"}
 _OF_THE_MACHINE = {"sys.executable", "sys.platform", "os.sep", "os.linesep", "os.name"}
 _READS_A_FILE = {"read", "read_text", "read_bytes"}
+_RUNS_CODE = re.compile(r"system|popen|subprocess|\bexec\b")  # one is in all that runs_shell knows
 
 
 def runs_shell(call: ast.Call, names: dict[str, str]) -> bool:
@@ -88,7 +90,7 @@ def _is_from_file(value: ast.expr) -> bool:
 
 
 def _python(content: str) -> Iterator[Place]:
-    tree = parse_python(content)
+    tree = parse_python(content) if may_name(content, _RUNS_CODE) else None
     if tree is None:
         return
     names, constants = imported_names(tree), module_constants(tree)

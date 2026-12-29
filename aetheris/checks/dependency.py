@@ -14,17 +14,18 @@ import requests
 import yaml
 
 from aetheris.cache import Cache, lookup
-from aetheris.changes import content_at, files_at, tree_of
+from aetheris.changes import contents_of, files_at, sizes_of, tree_of
 from aetheris.checks.base import MAX_MATCHING, CheckContext, make_finding, unix_newlines
 from aetheris.checks.vulnerabilities import Package, package_name, rank_packages
 from aetheris.domain import Finding
-from aetheris.files import MAX_LOCKFILE_BYTES
+from aetheris.files import MAX_FILE_BYTES, MAX_LOCKFILE_BYTES, is_lockfile
 
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 15
 BATCH_SIZE = 1000  # the most OSV takes in one request
 MAX_PAGES = 20  # of the answer for one package
 MAX_PACKAGES = 10_000
+READ_AHEAD_BYTES = 16 * 1024 * 1024
 
 _EXACT = re.compile(r"^[0-9][\w.+\-]*$")
 _PY_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*+)(?!\*)")
@@ -352,10 +353,15 @@ def _is_resolved(package: Package, is_exact: bool, locked: list[_Versions]) -> b
 
 
 def parse_lockfile(ctx: CheckContext, lock: str) -> list[Package] | Exception:
-    text = ctx.read_lockfile(lock)
-    if text is None:
-        return ValueError("binary, unreadable or too large")
-    return _parse(_LOCK_PARSERS[Path(lock).name], unix_newlines(text))
+    """Parsed once for all the checks: it can be 32 MB."""
+    if lock not in ctx.locked:
+        text = ctx.read_lockfile(lock)
+        ctx.locked[lock] = (
+            ValueError("binary, unreadable or too large")
+            if text is None
+            else _parse(_LOCK_PARSERS[Path(lock).name], unix_newlines(text))
+        )
+    return ctx.locked[lock]
 
 
 def _parse(parser: Callable[[str], list[Package]], text: str) -> list[Package] | Exception:
@@ -370,25 +376,56 @@ class PastContext(CheckContext):
     no folder to read: files holds all of them."""
 
     def __init__(self, root: Path, base: str) -> None:
-        self._top, self._tree = root, tree_of(root, base)
-        wanted = {*_PARSERS, *_LOCK_PARSERS, "pnpm-workspace.yaml"}
-        names = {rel for rel in files_at(root, self._tree) if rel.rpartition("/")[2] in wanted}
-        super().__init__(root=None, files=sorted(names))
-        self._names = names
+        wanted = {*_PARSERS, *_LOCK_PARSERS, "pnpm-workspace.yaml", ".yarnrc.yml"}
+        found = files_at(root, tree_of(root, base)).items()
+        self._top = root
+        self._ids = {rel: one for rel, one in found if rel.rpartition("/")[2] in wanted}
+        self._sizes = sizes_of(root, self._ids.values())
+        self._lockfiles: dict[str, str | None] = {}
+        super().__init__(root=None, files=sorted(self._ids))
+
+    def _size(self, rel: str) -> int:
+        one = self._ids[rel]
+        if one not in self._sizes:  # not in this partial clone, or damaged
+            found = sizes_of(self._top, [one], fetch=True)
+            self._sizes[one] = found.get(one, MAX_LOCKFILE_BYTES + 1)
+        return self._sizes[one]
+
+    def _text(self, rel: str) -> str | None:
+        return contents_of(self._top, [self._ids[rel]], fetch=True).get(self._ids[rel])
 
     def read(self, rel: str) -> str | None:
         if rel not in self._cache:
-            found = content_at(self._top, self._tree, rel) if self.has_file(rel) else None
-            self._cache[rel] = found
+            if self.has_file(rel) and self._size(rel) <= MAX_FILE_BYTES:
+                self._read_from(rel)
+            else:
+                self._cache[rel] = None
         return self._cache[rel]
 
+    def _read_from(self, rel: str) -> None:
+        """Read a file, and other manifests with it: one git command for each takes minutes in a
+        project that has thousands."""
+        batch, left = [rel], READ_AHEAD_BYTES - self._size(rel)
+        for other in self.files:
+            size = self._sizes.get(self._ids[other], MAX_FILE_BYTES + 1)
+            if other == rel or other in self._cache or is_lockfile(other) or size > MAX_FILE_BYTES:
+                continue
+            if (left := left - size) < 0:
+                break
+            batch.append(other)
+        texts = contents_of(self._top, [self._ids[name] for name in batch])
+        self._cache |= {name: texts[one] for name in batch if (one := self._ids[name]) in texts}
+        if self._ids[rel] not in texts:  # a damaged file stops the whole command
+            self._cache[rel] = self._text(rel)
+
     def read_lockfile(self, rel: str) -> str | None:
-        if not self.has_file(rel):
-            return None
-        return content_at(self._top, self._tree, rel, MAX_LOCKFILE_BYTES)
+        if rel not in self._lockfiles:
+            readable = self.has_file(rel) and self._size(rel) <= MAX_LOCKFILE_BYTES
+            self._lockfiles[rel] = self._text(rel) if readable else None
+        return self._lockfiles[rel]
 
     def has_file(self, rel: str) -> bool:
-        return rel in self._names
+        return rel in self._ids
 
     def matching(self, patterns: Iterable[str]) -> set[str] | None:
         found: set[str] = set()
@@ -406,14 +443,22 @@ class PastContext(CheckContext):
         return found
 
 
+def past_of(ctx: CheckContext) -> CheckContext | None:
+    """The files at ctx.base, the same for all the checks. None without a base, or a disk."""
+    if ctx.past is None and ctx.root and ctx.base:
+        ctx.past = PastContext(ctx.root, ctx.base)
+    return ctx.past
+
+
 class Before:
     """What the files under review held at ctx.base. An unknown base raises at once: it must never
     look like a review without any finding. Without a base, or a disk, nothing was there before.
     """
 
     def __init__(self, ctx: CheckContext) -> None:
-        self.ctx = PastContext(ctx.root, ctx.base) if ctx.root and ctx.base else None
+        self.ctx = past_of(ctx)
         self.parsed: dict[str, list[Package]] = {}
+        self.versions: dict[str, set[tuple[str, str]]] = {}  # the same, to compare them
         if self.ctx:
             now = dict.fromkeys(
                 path for rel in ctx.files for path in (rel, *lockfiles_of(ctx, rel))
@@ -423,6 +468,9 @@ class Before:
                 path: found
                 for path, found in manifests(self.ctx, old)
                 if not isinstance(found, Exception)
+            }
+            self.versions = {
+                path: set(map(version_of, found)) for path, found in self.parsed.items()
             }
 
     def _sources(self, rel: str) -> list[str]:
@@ -447,8 +495,8 @@ class Before:
 
     def added(self, rel: str, packages: list[Package]) -> list[Package]:
         """The packages the file did not hold in the same version."""
-        held = {version_of(p) for found in self.held(rel).values() for p in found}
-        return [p for p in packages if version_of(p) not in held]
+        held = [self.versions[path] for path in self._sources(rel) if path in self.versions]
+        return [p for p in packages if not any(version_of(p) in versions for versions in held)]
 
 
 def version_of(package: Package) -> tuple[str, str]:

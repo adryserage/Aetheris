@@ -44,6 +44,10 @@ and a small change raises the last number of the version, new features or a secu
 - A JavaScript file with thousands of routes and shell commands is read in linear time (#170).
 - Sorting what is left of the item of a loop, as in `sorted(item - others)`, is no longer reported as a sort to move out of the loop (#182).
 - `python -m aetheris` and `adryserage-aetheris` take the same arguments as `aetheris`, such as `check`. They ignored them and started the MCP server, which they still do without arguments. An argument they do not know now stops them with an error (#185).
+- In hosted mode, one path with thousands of folders could block the `security` agent and use up the memory (#195).
+- `aetheris check` no longer stops with code 2 when its output goes to a pipe that is not in UTF-8, as on Windows, and a finding holds a character missing from that encoding. SARIF is always in UTF-8 (#195).
+- Python's warnings about the code under review no longer show up among the messages of Aetheris (#195).
+- With `base`, the `dependency` agent is much faster on a project with many manifests: it ran two git commands for each one, in each check (#195).
 
 ## [7.1.0] - 2026-12-27
 

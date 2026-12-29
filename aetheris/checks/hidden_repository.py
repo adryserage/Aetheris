@@ -16,6 +16,7 @@ from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
 from aetheris.files import to_rel
 
+MAX_PATH_CHARS = 4096  # git cannot open a longer one
 # What git reads of HEAD: its first bytes, a reference or an object id with anything after it.
 _HEAD_BYTES = 256
 _HEAD = re.compile(r"ref:\s*refs/|(?i:[0-9a-f]{40})")
@@ -67,13 +68,18 @@ def _folders(ctx: CheckContext) -> Iterator[tuple[str, dict[str, str]]]:
             if inside and any(name.lower() == "head" for name in (*dirs, *files)):
                 yield to_rel(ctx.root, Path(folder)) + "/", _by_lower((*dirs, *files))
         return
-    sent: dict[str, set[str]] = {}
-    for path in ctx.files:
-        parts = path.split("/")
-        if ".git" in (p.lower() for p in parts):
-            continue
+    paths = [path.split("/") for path in ctx.files if len(path) <= MAX_PATH_CHARS]
+    paths = [parts for parts in paths if ".git" not in map(str.lower, parts)]
+    sent: dict[str, set[str]] = {
+        "/".join(parts[:depth]) + "/": set()
+        for parts in paths
+        for depth, name in enumerate(parts)
+        if depth and name.lower() == "head"
+    }
+    for parts in paths if sent else ():
         for depth, name in enumerate(parts[1:], start=1):
-            sent.setdefault("".join(p + "/" for p in parts[:depth]), set()).add(name)
+            if (folder := "/".join(parts[:depth]) + "/") in sent:
+                sent[folder].add(name)
     for folder, names in sent.items():
         yield folder, _by_lower(names)
 

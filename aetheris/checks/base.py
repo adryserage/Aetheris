@@ -4,12 +4,15 @@ import ast
 import os
 import posixpath
 import re
+import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from aetheris.checks.vulnerabilities import Package
 from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
@@ -23,6 +26,9 @@ from aetheris.files import (
     printable,
     read_text,
 )
+
+if TYPE_CHECKING:
+    from aetheris.checks.metrics import FileMetrics
 
 MAX_PER_FILE_PATTERN = 20
 MAX_LINE_CHARS = 2000
@@ -43,8 +49,14 @@ class CheckContext:
     base: str | None = None  # the git revision the files are compared with
     failed: set[str] = field(default_factory=set)
     """The checks that could not do their job: no finding from them proves nothing."""
+    past: "CheckContext | None" = None  # the files at base, once a check needed them
     _cache: dict[str, str | None] = field(default_factory=dict)
     _scripts: dict[str, str] = field(default_factory=dict)
+    _found: dict[str, bool] = field(default_factory=dict)
+    locked: dict[str, list[Package] | Exception] = field(default_factory=dict)
+    """The packages of each lockfile, or why it cannot be parsed."""
+    measured: dict[str, "FileMetrics"] = field(default_factory=dict)
+    """The metrics of each file, for the two agents that use them."""
 
     @classmethod
     def from_contents(cls, files: Iterable[tuple[str, str]]) -> "CheckContext":
@@ -76,7 +88,9 @@ class CheckContext:
     def has_file(self, rel: str) -> bool:
         if self.root is None:
             return rel in self._cache
-        return is_in_root(self.root, rel) and (self.root / rel).is_file()
+        if rel not in self._found:
+            self._found[rel] = is_in_root(self.root, rel) and (self.root / rel).is_file()
+        return self._found[rel]
 
     def matching(self, patterns: Iterable[str]) -> set[str] | None:
         """The files of the project that glob patterns find: `*` and `?`, within one name.
@@ -315,6 +329,18 @@ _ENDLESS_NAME = re.compile(
     rf"(?:(?<![{_LETTERS}.])(?:import|from)|,){_GAP}(?:\.{_GAP})*+[{_LETTERS}]*+"
     rf"(?:{_GAP}\.{_GAP}[{_LETTERS}]++){{200}}"
 )
+
+
+# The doubtful escapes of the code under review are not for the user of Aetheris to read.
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="<unknown>")
+
+
+def may_name(content: str, names: re.Pattern[str]) -> bool:
+    """Whether Python code can hold one of these names: a quick look, before it is parsed.
+
+    Python reads `\uff45xec` as `exec`, so only a file in ASCII can be ruled out.
+    """
+    return not content.isascii() or bool(names.search(content))
 
 
 def parse_python(content: str) -> ast.Module | None:
