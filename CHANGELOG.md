@@ -17,6 +17,11 @@ and a small change raises the last number of the version, new features or a secu
 
 - `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).
 
+### 🐛 Fixed
+
+- Files that start with a byte order mark or are in UTF-16, as Windows tools write them, are read like the others. The first package of such a `requirements.txt`, or all of them after a `pip freeze >` in Windows PowerShell 5, were not looked up and nothing said so (#208).
+- PHP pre-releases written `2.0b2` or `2.0-a1`, and advisories written `>=2.0@RC`, are compared as Composer does (#208).
+
 ## [7.2.0] - 2026-12-31
 
 ### ✨ Added

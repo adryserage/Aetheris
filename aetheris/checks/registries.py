@@ -55,9 +55,8 @@ def folders_of(rel: str, most: int | None = None) -> Iterator[str]:
 
 
 def text_of(ctx: CheckContext, rel: str) -> str | None:
-    """A file without its byte order mark, or None: out of the project, too large or binary."""
-    text = ctx.read(rel) if ctx.has_file(rel) else None
-    return text if text is None else text.removeprefix("\ufeff")
+    """A file, or None: out of the project, too large or binary."""
+    return ctx.read(rel) if ctx.has_file(rel) else None
 
 
 class _Yaml(yaml.SafeLoader):

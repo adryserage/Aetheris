@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from aetheris.files import (
     PathOutsideRootError,
+    decode,
     project_root,
     read_text,
     resolve_in_root,
@@ -97,6 +98,28 @@ def test_a_gitignore_line_git_would_skip_does_not_stop_the_walk(repo):
     write(repo, "skipped.py", "x = 1\n")
     write(repo, "a.py", "x = 1\n")
     assert select_files(repo).files == [".gitignore", "a.py"]
+
+
+def test_a_gitignore_with_a_byte_order_mark_keeps_its_first_rule(repo):
+    write(repo, ".gitignore", "\ufeffskipped.py\n")
+    write(repo, "skipped.py", "x = 1\n")
+    assert select_files(repo).files == [".gitignore"]
+
+
+@given(text=st.text(), encoding=st.sampled_from(["utf-8-sig", "utf-16"]))
+def test_the_mark_and_the_encoding_of_windows_change_no_text(text, encoding):
+    assert decode(text.encode(encoding)) == text
+
+
+@given(st.binary() | st.binary().map(b"\xff\xfe".__add__))
+def test_any_bytes_are_decoded(data):
+    assert isinstance(decode(data), str)
+
+
+def test_a_binary_file_is_skipped_whatever_its_first_bytes(repo):
+    for start in (b"", b"\xef\xbb\xbf", b"\xff\xfe\0\0"):
+        (repo / "a.py").write_bytes(start + b"x\0\0\0")
+        assert read_text(repo, "a.py") is None
 
 
 def test_a_name_too_long_for_the_system_is_no_crash(repo):

@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from aetheris.files import is_in_root
+from aetheris.files import decode, is_in_root
 
 GIT_TIMEOUT_SECONDS = 20
 _SAFE_REV = re.compile(r"^[\w./~^@{}\-]+$")
@@ -122,6 +122,6 @@ def contents_of(root: Path, ids: Iterable[str], fetch: bool = False) -> dict[str
         at = end + 1
         if len(header) == 3:  # else `<id> missing`
             size = int(header[2])
-            found[header[0]] = output[at : at + size].decode("utf-8", errors="replace")
+            found[header[0]] = decode(output[at : at + size])
             at += size + 1
     return found

@@ -73,7 +73,7 @@ class CheckContext:
                 raise ValueError(f"path sent twice: {rel}")
             if len(content.encode("utf-8")) > MAX_FILE_BYTES:
                 raise ValueError(f"{rel}: content exceeds the limit of {MAX_FILE_BYTES} bytes")
-            cache[rel] = None if "\0" in content[:1024] else content
+            cache[rel] = None if "\0" in content[:1024] else content.removeprefix("\ufeff")
         return cls(root=None, files=list(cache), _cache=cache)
 
     def read(self, rel: str) -> str | None:

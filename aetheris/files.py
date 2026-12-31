@@ -1,5 +1,6 @@
 """File selection inside the project root: sandbox, ignore rules, size and binary filters."""
 
+import codecs
 import os
 import re
 import stat
@@ -329,6 +330,12 @@ def is_lockfile(rel: str) -> bool:
     return Path(rel).name in LOCKFILES
 
 
+def decode(data: bytes) -> str:
+    """The text of a file, without its byte order mark. Windows PowerShell writes UTF-16."""
+    is_utf16 = data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+    return data.decode("utf-16" if is_utf16 else "utf-8-sig", errors="replace")
+
+
 def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
     """File content, or None when it is missing, too large or binary."""
     try:
@@ -338,9 +345,8 @@ def read_text(root: Path, rel: str, limit: int = MAX_FILE_BYTES) -> str | None:
         data = path.read_bytes()
     except OSError:
         return None
-    if b"\0" in data[:1024]:
-        return None
-    return data.decode("utf-8", errors="replace")
+    text = decode(data)
+    return None if "\0" in text[:1024] else text
 
 
 def _is_candidate(path: str) -> bool:
@@ -367,7 +373,9 @@ _Specs = tuple[tuple[int, _Rules], ...]
 
 def _load_gitignore(directory: str) -> _Rules:
     try:
-        with open(os.path.join(directory, ".gitignore"), encoding="utf-8", errors="replace") as f:
+        with open(
+            os.path.join(directory, ".gitignore"), encoding="utf-8-sig", errors="replace"
+        ) as f:
             lines = f.read().splitlines()
     except OSError:
         return []
