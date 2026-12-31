@@ -136,6 +136,19 @@ def test_without_a_lockfile_the_packages_are_told(repo, php):
     )
 
 
+def test_a_package_installed_from_a_branch_is_told(repo, php):
+    write(repo, "composer.json", '{"require": {"v/a": "dev-main"}}')
+    write(repo, "composer.lock", lock(a="dev-main", b="1.0.0"))
+    for files in (["composer.json"], ["composer.lock"], ["composer.json", "composer.lock"]):
+        found, _ = run(repo, files)
+        assert [(f.file, f.message.partition(": ")[2]) for f in found] == [
+            (
+                "composer.lock",
+                "1 not checked for vulnerabilities. installed from a branch, without a version: v/a",
+            )
+        ]
+
+
 def test_only_what_changed_since_the_base_is_told(git_repo, php):
     write(git_repo, "composer.json", '{"require": {"v/a": "^1.0"}}')
     for command in (["add", "."], ["commit", "-qm", "a"]):

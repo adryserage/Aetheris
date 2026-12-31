@@ -89,17 +89,19 @@ def parse_composer_json(text: str, operators: str = "") -> list[Package]:
     return _sections({"all": composer_requirements(text)}, "Packagist", EXACT_ONLY, "all")
 
 
-def parse_composer_lock(text: str) -> list[Package]:
-    """Without the folders of the project. A branch such as `dev-main` has no version to check."""
+def _composer_locked(text: str) -> dict[str, object]:
+    """The version of each package of a composer.lock, without the folders of the project."""
     data = json.loads(text)
-    return [
-        ("Packagist", entry["name"].lower(), version)
+    return {
+        entry["name"].lower(): entry.get("version")
         for section in ("packages", "packages-dev")
         for entry in data.get(section) or []
-        if (entry.get("dist") or {}).get("type") != "path"
-        and isinstance(entry.get("name"), str)
-        and (version := clean_version(entry.get("version")))
-    ]
+        if (entry.get("dist") or {}).get("type") != "path" and isinstance(entry.get("name"), str)
+    }
+
+
+def parse_composer_lock(text: str) -> list[Package]:
+    return _sections({"all": _composer_locked(text)}, "Packagist", EXACT_ONLY, "all")
 
 
 def parse_requirements(text: str) -> list[Package]:
@@ -656,27 +658,34 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
     return found
 
 
+def _unversioned(ctx: CheckContext, rel: str) -> dict[str, object]:
+    """What a PHP file asks or holds without a version to check: a range, or a branch."""
+    is_lock = rel.endswith(".lock")
+    text = ctx.read_lockfile(rel) if is_lock else ctx.read(rel)
+    try:
+        found = (_composer_locked if is_lock else composer_requirements)(text or "{}")
+    except PARSE_ERRORS:  # manifest_parse tells it
+        return {}
+    return {name: spec for name, spec in found.items() if not clean_version(spec, EXACT_ONLY)}
+
+
 def _unlocked(ctx: CheckContext, before: Before) -> Iterator[Finding]:
     """The PHP packages whose installed version nothing gives: silence would pass for safety."""
-    for rel in ctx.files:
-        if rel.rpartition("/")[2] != "composer.json" or lockfiles_of(ctx, rel):
-            continue
-        try:
-            asked = composer_requirements(ctx.read(rel) or "{}")
-        except PARSE_ERRORS:  # manifest_parse tells it
-            continue
-        try:
-            old = composer_requirements((before.ctx and before.ctx.read(rel)) or "{}")
-        except PARSE_ERRORS:  # every requirement is then an addition
-            old = {}
+    php = [rel for rel in ctx.files if Path(rel).name in ("composer.json", "composer.lock")]
+    for rel in dict.fromkeys(path for one in php for path in lockfiles_of(ctx, one) or [one]):
+        old = _unversioned(before.ctx, rel) if before.ctx else {}
         names = [
             name
-            for name, spec in asked.items()
-            if not clean_version(spec, EXACT_ONLY) and (name not in old or old[name] != spec)
+            for name, spec in _unversioned(ctx, rel).items()
+            if name not in old or old[name] != spec
         ]
-        yield from unchecked(
-            rel, "vulnerabilities", {"no composer.lock gives the version installed": names}
+        is_lock = rel.endswith(".lock")
+        reason = (
+            "installed from a branch, without a version"
+            if is_lock
+            else "no composer.lock gives the version installed"
         )
+        yield from unchecked(rel, "vulnerabilities", {reason: names})
 
 
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
