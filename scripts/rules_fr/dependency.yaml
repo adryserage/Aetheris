@@ -4,9 +4,9 @@ source: '187d53c2'
 rules:
   DEP-001:
     title: Dépendance avec une vulnérabilité connue
-    source: '002147c5'
+    source: '0c0ceb1e'
     check: >-
-      Signalez chaque version de paquet que la recherche OSV relie à un avis, avec l'identifiant de
+      Signalez chaque version de paquet que la recherche OSV, ou Packagist pour PHP, relie à un avis, avec l'identifiant de
       l'avis, son alias CVE s'il en a un et la première version corrigée. Prenez la sévérité de l'avis
       quand il en donne une (critical, high, moderate pour medium, low), et high sinon. Avant de la
       baisser, appelez check_reachability pour le paquet. Ne la baissez à low que sur un verdict
@@ -24,12 +24,13 @@ rules:
       jour qui n'existe pas.
   DEP-003:
     title: Plage de versions résolue autrement que ce qui a été vérifié
-    source: '2d696cbc'
+    source: '34ddb39b'
     check: >-
       Cherchez des plages (`^`, `~`, `>=`, `*`, `latest`, aucune version) dans les manifestes. La
       recherche de vulnérabilités vérifie la version du fichier de verrouillage quand elle sait le lire
-      (npm, pnpm, Yarn, Bun, uv, Poetry, PDM et Dart). Sinon, elle vérifie la version écrite dans la
-      plage sans son opérateur, et la version installée peut donc être différente. Les versions exactes
+      (npm, pnpm, Yarn, Bun, uv, Poetry, PDM, Dart et Composer). Sinon, elle vérifie la version écrite
+      dans la plage sans son opérateur, et la version installée peut donc être différente ; pour
+      Composer, elle nomme les plages non vérifiées. Les versions exactes
       et les plages accompagnées d'un fichier de verrouillage commité ne sont pas des violations.
   DEP-004:
     title: Application sans fichier de verrouillage
@@ -92,12 +93,12 @@ rules:
       éléments déployés séparément dans un monorepo ne sont pas des violations.
   DEP-011:
     title: Recherche en échec ou écosystème non pris en charge
-    source: '2a59987b'
+    source: 'b86fa312'
     check: >-
-      Quand la recherche OSV ou deps.dev rend une erreur, ou qu'un manifeste appartient à un écosystème
+      Quand la recherche OSV, Packagist ou deps.dev rend une erreur, ou qu'un manifeste appartient à un écosystème
       que le contrôle ne lit pas, signalez-le une fois avec le chemin du manifeste, pour que le lecteur
-      sache que ces paquets n'ont pas été vérifiés. Gardez la liste des paquets que deps.dev ne couvre
-      pas (Dart) ou ne connaît pas, comme les paquets privés, et celle des dépendances directes sans
+      sache que ces paquets n'ont pas été vérifiés. Gardez la liste des paquets PHP sans composer.lock, celle des
+      paquets que deps.dev ne couvre pas (Dart, PHP) ou ne connaît pas, comme les paquets privés, et celle des dépendances directes sans
       dépôt GitHub connu ou sans score OpenSSF Scorecard. Ne décrivez jamais des paquets non vérifiés
       comme sûrs.
   DEP-012:

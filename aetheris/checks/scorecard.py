@@ -16,7 +16,7 @@ from urllib.parse import quote
 import requests
 
 from aetheris.cache import Cache, lookup
-from aetheris.checks.base import CheckContext, make_finding
+from aetheris.checks.base import MAX_NAMES, CheckContext, make_finding, unchecked
 from aetheris.checks.dependency import (
     EXACT_ONLY,
     PARSE_ERRORS,
@@ -30,7 +30,7 @@ from aetheris.checks.dependency import (
     read_toml,
     toml_at,
 )
-from aetheris.checks.depsdev import MAX_NAMES, NAMES, SYSTEMS, VERSION_URL, unchecked
+from aetheris.checks.depsdev import NAMES, SYSTEMS, VERSION_URL
 from aetheris.checks.vulnerabilities import (
     Package,
     dicts,

@@ -72,6 +72,8 @@ _SEVERITIES: dict[str, Severity] = {
 
 def package_name(ecosystem: str, name: str) -> str:
     """The name, written one way: PyPI takes `Foo_Bar` and `foo-bar` for the same package."""
+    if ecosystem == "Packagist":
+        return name.lower()
     return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "PyPI" else name
 
 
@@ -83,7 +85,7 @@ def get_json(
     return response.json()
 
 
-_FETCH_ERRORS = (requests.RequestException, ValueError, RecursionError)
+FETCH_ERRORS = (requests.RequestException, ValueError, RecursionError)
 # RuntimeError: an encrypted archive, or one in a format zipfile does not read.
 _ARCHIVE_ERRORS = (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError, LookupError)
 
@@ -105,7 +107,7 @@ def read_each(
                 return
             try:
                 answer = read(key, session)
-            except _FETCH_ERRORS as exc:
+            except FETCH_ERRORS as exc:
                 with lock:
                     failures.append(type(exc).__name__)
                     in_a_row += 1
@@ -123,12 +125,20 @@ def read_each(
 
 _VERSION = re.compile(r"v?(?:(\d{1,9})!)?(\d{1,18}(?:\.\d{1,18})*)([\w.\-]*)(?:\+[\w.\-]*)?")
 _VersionKey = tuple[Any, ...]
+# Composer orders `1.0-p1` after 1.0, and the branch `1.x-dev` after every 1.0.
+_COMPOSER_PATCH = re.compile(r"[.\-]?(?:patch|pl|p)[.\-]?(\d*)$", re.I)
+_COMPOSER_BRANCH = re.compile(r"\.x-dev$", re.I)
 
 
 @functools.lru_cache(maxsize=20_000)
-def version_key(version: str) -> _VersionKey | None:
-    """Orders the versions of npm, Pub and PyPI, pre-releases included. None: not a version."""
-    match = _VERSION.fullmatch(version.strip()) if len(version) <= 100 else None
+def version_key(version: str, ecosystem: str = "") -> _VersionKey | None:
+    """Orders the versions of an ecosystem, pre-releases included. None: not a version."""
+    if len(version) > 100:
+        return None
+    if ecosystem == "Packagist":
+        version = _COMPOSER_PATCH.sub(r".post\1", version.strip())
+        version = _COMPOSER_BRANCH.sub(".9999999-dev", version)
+    match = _VERSION.fullmatch(version.strip())
     if match is None:
         return None
     release = [int(part) for part in match[2].split(".")]
@@ -211,7 +221,7 @@ def _functions(specific: dict[str, Any]) -> list[str]:
     return _cut(found)
 
 
-def _trim(advisory: object) -> dict[str, Any]:
+def trim_advisory(advisory: object) -> dict[str, Any]:
     """The parts of an advisory that are used: the rest can be 100 times it.
 
     They keep their places, so that trimming twice changes nothing. Only the functions of Go move,
@@ -266,7 +276,7 @@ def is_valid(trim: Callable[[Any], Any]) -> Callable[[Any], bool]:
 def _read_advisories(ids: list[str]) -> tuple[dict[str, Any], str]:
     found, failure = read_each(
         ids[:MAX_ADVISORIES],
-        lambda advisory, session: _trim(get_json(ADVISORY_URL + advisory, session=session)),
+        lambda advisory, session: trim_advisory(get_json(ADVISORY_URL + advisory, session=session)),
     )
     if failure:
         return found, f"osv_lookup: OSV advisories unreadable ({failure})"
@@ -287,7 +297,7 @@ def _read_kev(_: list[str]) -> tuple[dict[str, Any], str]:
         }
         if not listed:
             raise ValueError("no vulnerability in the catalog")
-    except _FETCH_ERRORS as exc:
+    except FETCH_ERRORS as exc:
         return {}, f"osv_lookup: CISA KEV catalog unreadable ({type(exc).__name__})"
     return {"catalog": listed}, ""
 
@@ -372,7 +382,7 @@ def _read_vulncheck(token: str) -> tuple[dict[str, Any], str]:
         }
         if not listed:
             raise ValueError("no vulnerability in the catalog")
-    except (*_FETCH_ERRORS, *_ARCHIVE_ERRORS) as exc:
+    except (*FETCH_ERRORS, *_ARCHIVE_ERRORS) as exc:
         return {}, f"osv_lookup: {VULNCHECK} catalog unreadable ({type(exc).__name__})"
     return {"catalog": listed}, ""
 
@@ -393,7 +403,7 @@ def _read_epss(cves: list[str]) -> tuple[dict[str, Any], str]:
         batch = cves[start : start + EPSS_BATCH]
         try:
             rows = dicts(_dict(get_json(EPSS_URL, {"cve": ",".join(batch)})).get("data"))
-        except _FETCH_ERRORS as exc:
+        except FETCH_ERRORS as exc:
             return found, f"osv_lookup: EPSS unreachable ({type(exc).__name__})"
         scores = {
             row["cve"]: [row.get("epss"), row.get("percentile")]
@@ -490,7 +500,7 @@ def _events(advisory: dict[str, Any], package: Package) -> list[Events]:
                         for event in found["events"]
                         for kind, version in event.items()
                         if kind in _ORDER and isinstance(version, str)
-                        if (key := version_key(version)) is not None
+                        if (key := version_key(version, package[0])) is not None
                     ),
                     key=lambda event: (event[0], _ORDER[event[1]]),
                 )
@@ -510,7 +520,7 @@ def _flaw(ids: list[str], advisories: dict[str, dict[str, Any]], package: Packag
         details=max((a["details"] for a in read), key=len, default=""),
         functions=_cut(chain(*(_affected_functions(advisory, package) for advisory in read))),
     )
-    version = version_key(package[2])
+    version = version_key(package[2], package[0])
     if version is not None:
         _set_fixed(flaw, version)
     return flaw
@@ -577,9 +587,9 @@ def _fixes(ranges: list[Events], version: _VersionKey) -> list[tuple[_VersionKey
     )
 
 
-def _upgrade(flaws: list[Flaw], version: str) -> str | None:
+def _upgrade(flaws: list[Flaw], package: Package) -> str | None:
     """The first version that fixes every flaw that has a fix, without another of them."""
-    current = version_key(version)
+    current = version_key(package[2], package[0])
     fixable = [flaw for flaw in flaws if flaw.fixed]
     if current is None or not fixable:
         return None
@@ -622,7 +632,7 @@ def _risk(package: Package, flaws: list[Flaw], catalogs: dict[str, dict[str, Any
         f"Priority: {_priority(flaws, highest)} ({_reason(flaws, highest, severity, catalogs)})"
     )
     if not malicious:
-        message += _advice(flaws, version)
+        message += _advice(flaws, package)
     if exploited:
         message = _attacks(exploited, catalogs) + message
         severity = "critical"
@@ -668,8 +678,8 @@ def _reason(
     return f"{reason}, not listed in {' or '.join(catalogs)}"
 
 
-def _advice(flaws: list[Flaw], version: str) -> str:
-    upgrade = _upgrade(flaws, version)
+def _advice(flaws: list[Flaw], package: Package) -> str:
+    upgrade = _upgrade(flaws, package)
     if not upgrade:
         return ""
     unfixed = sum(not flaw.fixed for flaw in flaws)
@@ -696,16 +706,22 @@ def _attacks(exploited: list[Flaw], catalogs: dict[str, dict[str, Any]]) -> str:
 
 
 def known_flaws(
-    known: dict[Package, list[str]], cache: Cache, errors: list[str]
+    known: dict[Package, list[str]],
+    cache: Cache,
+    errors: list[str],
+    given: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[Package, list[Flaw]], dict[str, dict[str, Any]], bool]:
     """(the vulnerabilities of each package that has ids, the catalogs asked, is all current).
+
+    given: the advisories already read, by id. The others are asked to OSV.
 
     Current: every advisory and catalog was read, and none is an expired answer of the cache.
     """
     problems = len(errors)
     # An id that is not one never hides the package: OSV did find something.
     known = {package: _ids(found) or ["unknown"] for package, found in known.items() if found}
-    ids = sorted(set(chain(*known.values())))
+    given = given or {}
+    ids = sorted(set(chain(*known.values())) - given.keys())
     raw = lookup(
         cache,
         "advisory",
@@ -713,9 +729,9 @@ def known_flaws(
         _read_advisories,
         "{left} of {total} advisories without severity, CVE and fixed version",
         errors,
-        is_valid(_trim),
+        is_valid(trim_advisory),
     )
-    advisories = {key: _trim(value) for key, value in raw.items()}
+    advisories = given | {key: trim_advisory(value) for key, value in raw.items()}
     flaws = {
         package: [_flaw(same, advisories, package) for same in _same(found, advisories)]
         for package, found in known.items()
@@ -727,7 +743,7 @@ def known_flaws(
     wanted = sorted(set(chain(*(cves for _, cves in named))))
     catalogs = _catalogs(cache, errors, is_needed=bool(wanted))
     # lookup reports what is missing, and the expired answers it uses.
-    current = len(advisories) == len(ids) and len(errors) == problems
+    current = len(raw) == len(ids) and len(errors) == problems
     scores: dict[str, Any] = {}
     if wanted:
         scores = lookup(
@@ -785,8 +801,11 @@ def _add_cve(
 
 
 def rank_packages(
-    known: dict[Package, list[str]], cache: Cache, errors: list[str]
+    known: dict[Package, list[str]],
+    cache: Cache,
+    errors: list[str],
+    given: dict[str, dict[str, Any]] | None = None,
 ) -> dict[Package, Risk]:
     """The risk of each package that has vulnerability ids."""
-    flaws, catalogs, _ = known_flaws(known, cache, errors)
+    flaws, catalogs, _ = known_flaws(known, cache, errors, given)
     return {package: _risk(package, found, catalogs) for package, found in flaws.items()}

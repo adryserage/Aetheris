@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import CHECKS, dependency, depsdev, vulnerabilities
+from aetheris.checks import CHECKS, dependency, depsdev, packagist, vulnerabilities
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -47,6 +47,7 @@ def looked_up(repo, monkeypatch):
         return {"results": [{} for _ in payload["queries"]]}
 
     monkeypatch.setattr(dependency, "query_osv", fake_osv)
+    monkeypatch.setattr(packagist, "query", lambda names: {"advisories": []})
     return sent
 
 
@@ -564,6 +565,7 @@ def test_a_lockfile_reviewed_alone_is_looked_up(git_repo, looked_up, name):
     contents = {
         **NPM_LOCKFILES,
         "pubspec.lock": 'packages:\n  a:\n    source: hosted\n    version: "4.6.7"\n',
+        "composer.lock": '{"packages": [{"name": "a", "version": "v4.6.7"}]}',
         **dict.fromkeys(
             ("uv.lock", "poetry.lock", "pdm.lock"), '[[package]]\nname = "a"\nversion = "4.6.7"\n'
         ),

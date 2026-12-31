@@ -69,7 +69,7 @@ t:
       - [pii_patterns, data_privacy, "Card numbers, emails and personal data in logs"]
   privacy:
     title: Aetheris sends your code nowhere
-    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages: in OSV, CISA KEV, EPSS and, if you give it a token, VulnCheck KEV for the vulnerabilities, in the npm and PyPI registries to check that a little-known package exists and is used, in deps.dev for deprecated packages and licences, and in OpenSSF Scorecard for the health of your direct dependencies. When it reviews a diff, it only looks up the packages added or changed. It never sends the names of your private registries to npm or PyPI. It sends the ids of the vulnerabilities found, the `owner/repo` names of the repositories, and this for each package:"
+    text: "Aetheris never calls an AI model. In local mode it reads your project folder and only calls the network to look up your packages: in OSV, Packagist for PHP, CISA KEV, EPSS and, if you give it a token, VulnCheck KEV for the vulnerabilities, in the npm and PyPI registries to check that a little-known package exists and is used, in deps.dev for deprecated packages and licences, and in OpenSSF Scorecard for the health of your direct dependencies. When it reviews a diff, it only looks up the packages added or changed. It never sends the names of your private registries to npm or PyPI. It sends the ids of the vulnerabilities found, the `owner/repo` names of the repositories, and this for each package:"
     inside: Your machine
     items: [Your source code, The secrets it finds, The findings and the report]
     outside: Public databases

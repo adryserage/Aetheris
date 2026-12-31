@@ -241,6 +241,7 @@ LOCKFILES = {
     "yarn.lock": ["a@npm:" * SIZE, 'a@"' * SIZE, "a@1:\n" * SIZE, "\n" * SIZE, "@a/" * SIZE],
     "bun.lock": [' "' * SIZE, ' "a": ["b@1"' * 50_000, " " * SIZE, (" " * 400 + "\n") * 900],
     "pubspec.lock": ["  a:\n    b\n" * 50_000, "  a:\n" + "    b\n" * 80_000],
+    "composer.lock": ['{"packages": ', '{"packages": [{"dist": '],
     "uv.lock": ['[[package]]\nname = "' * 20_000, '[[package]]\nname = "a"\nversion = "1' * 12_000],
 }
 

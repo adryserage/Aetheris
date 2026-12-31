@@ -143,6 +143,6 @@ Ask your assistant to list the Aetheris tools, or run `aetheris --version` in a 
 | `No supported client found` | Nothing was detected. Name the client with `--client`, or add `uvx adryserage-aetheris` by hand as a stdio server. |
 | `plan_review` answers that git failed | The project root is not a git repository. Ask for a review of the whole repository or of given paths, or set `AETHERIS_ROOT`. |
 | A path is refused | It is outside the project root. See [Choosing the project directory](#choosing-the-project-directory). |
-| `osv_lookup`, `depsdev_lookup` or `scorecard_lookup` reports an error | OSV, CISA, FIRST, deps.dev or OpenSSF Scorecard could not be reached. The message says what is missing, or how old the data used is. The other checks still ran; run the `dependency` agent again later. |
+| `osv_lookup`, `depsdev_lookup` or `scorecard_lookup` reports an error | OSV, Packagist, CISA, FIRST, deps.dev or OpenSSF Scorecard could not be reached. The message says what is missing, or how old the data used is. The other checks still ran; run the `dependency` agent again later. |
 | `unverified_package` reports an error | npm, PyPI or a download counter did not answer (run the `dependency` agent again later), or some packages can come from a private registry and were not looked up, which is expected. |
 | `VulnCheck KEV catalog unreadable` | With `HTTPError`, VulnCheck most likely refused the token: check `VULNCHECK_API_TOKEN`, or remove it to turn the option off. The other sources still answered. |
