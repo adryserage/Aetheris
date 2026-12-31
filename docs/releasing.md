@@ -90,4 +90,4 @@ To rerun the workflow for a tag that already exists:
 gh workflow run release.yml --ref v4.0.1 -f tag=v4.0.1
 ```
 
-PyPI refuses a version it already has. When the package is already published, add `-f skip_pypi=true`. Add `-f skip_docs=true` to leave the documentation as it is.
+PyPI refuses a version it already has. When the package is already published, add `-f skip_pypi=true`. Add `-f skip_docs=true` to leave the documentation as it is. The MCP registry also refuses a version it already has: that job then fails, without stopping the others.

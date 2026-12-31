@@ -90,4 +90,4 @@ Pour relancer le workflow d'une étiquette qui existe déjà :
 gh workflow run release.yml --ref v4.0.1 -f tag=v4.0.1
 ```
 
-PyPI refuse une version qu'il a déjà. Quand le paquet est déjà publié, ajoutez `-f skip_pypi=true`. Ajoutez `-f skip_docs=true` pour laisser la documentation telle quelle.
+PyPI refuse une version qu'il a déjà. Quand le paquet est déjà publié, ajoutez `-f skip_pypi=true`. Ajoutez `-f skip_docs=true` pour laisser la documentation telle quelle. Le registre MCP refuse aussi une version qu'il a déjà : ce job échoue alors, sans arrêter les autres.
