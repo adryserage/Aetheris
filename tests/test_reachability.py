@@ -12,7 +12,11 @@ from hypothesis import strategies as st
 
 from aetheris import reachability, registry
 from aetheris.checks import vulnerabilities
-from aetheris.checks.vulnerabilities import MAX_FUNCTION_CHARS, MAX_FUNCTIONS, _trim
+from aetheris.checks.vulnerabilities import (
+    MAX_FUNCTION_CHARS,
+    MAX_FUNCTIONS,
+    trim_advisory,
+)
 from aetheris.server import (
     HOSTED_NEXT_STEPS,
     NEXT_STEPS,
@@ -707,8 +711,8 @@ JUNK = st.recursive(
 def test_wrong_types_never_crash_and_trimming_twice_changes_nothing(junk):
     one = advisory("X-1") | {"summary": junk["summary"], "details": junk["details"]}
     one["affected"][0]["ecosystem_specific"] = junk
-    trimmed = _trim(one)
-    assert _trim(trimmed) == trimmed
+    trimmed = trim_advisory(one)
+    assert trim_advisory(trimmed) == trimmed
     json.dumps(trimmed)
 
 
@@ -716,19 +720,19 @@ def test_wrong_types_never_crash_and_trimming_twice_changes_nothing(junk):
 def test_a_long_go_name_is_cut_once(path, symbols):
     one = advisory("X-1")
     one["affected"][0]["ecosystem_specific"] = {"imports": [{"path": path, "symbols": symbols}]}
-    trimmed = _trim(one)
+    trimmed = trim_advisory(one)
     functions = trimmed["affected"][0]["ecosystem_specific"]["affects"]["functions"]
     assert all(len(name) <= MAX_FUNCTION_CHARS for name in functions)
-    assert _trim(trimmed) == trimmed
+    assert trim_advisory(trimmed) == trimmed
 
 
 def test_a_go_name_over_the_limit_is_the_same_after_two_passes():
     one = advisory("X-1")
     specific = {"imports": [{"path": "p" * 180, "symbols": ["s" * 30]}]}
     one["affected"][0]["ecosystem_specific"] = specific
-    trimmed = _trim(one)
+    trimmed = trim_advisory(one)
     functions = trimmed["affected"][0]["ecosystem_specific"]["affects"]["functions"]
-    assert functions == ["p" * 180 + "." + "s" * 18 + "…"] and _trim(trimmed) == trimmed
+    assert functions == ["p" * 180 + "." + "s" * 18 + "…"] and trim_advisory(trimmed) == trimmed
 
 
 def test_many_functions_are_cut_once():
@@ -736,10 +740,10 @@ def test_many_functions_are_cut_once():
     one["affected"][0]["ecosystem_specific"] = {
         "affects": {"functions": [f"f{n}" for n in range(200)]}
     }
-    trimmed = _trim(one)
+    trimmed = trim_advisory(one)
     functions = trimmed["affected"][0]["ecosystem_specific"]["affects"]["functions"]
     assert len(functions) == MAX_FUNCTIONS and functions[-1] == "…"
-    assert _trim(trimmed) == trimmed
+    assert trim_advisory(trimmed) == trimmed
 
 
 @pytest.mark.parametrize(

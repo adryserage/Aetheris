@@ -9,6 +9,10 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
+### ✨ Added
+
+- The `dependency` agent checks PHP packages: it reads `composer.json` and `composer.lock`, and completes OSV with the advisories of Packagist, those of `composer audit`. On a Laravel application, it goes from 0 to the 21 vulnerable packages `composer audit` finds. Without a `composer.lock`, it names the packages it could not check, where it said nothing (#205).
+
 ### 🔄 Changed
 
 - `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).

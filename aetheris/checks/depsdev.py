@@ -14,7 +14,7 @@ import requests
 import yaml
 
 from aetheris.cache import Cache, lookup
-from aetheris.checks.base import CheckContext, make_finding
+from aetheris.checks.base import CheckContext, make_finding, short, unchecked
 from aetheris.checks.dependency import (
     PARSE_ERRORS,
     Before,
@@ -33,7 +33,6 @@ from aetheris.files import printable
 
 VERSION_URL = "https://api.deps.dev/v3/systems/{}/packages/{}/versions/{}"
 MAX_REQUESTS = 5000  # in one run: about 30 seconds
-MAX_NAMES = 50
 MAX_VERSIONS = 5
 MAX_REASON = 300
 MAX_LICENCE = 200
@@ -337,10 +336,10 @@ def _policy(ctx: CheckContext) -> Policy:
         if unknown := sorted(
             (data.keys() - {"licenses"}) | (table.keys() - {"refused", "allowed"})
         ):
-            raise ValueError(f"unknown key `{_short(unknown[0], 100)}`")
+            raise ValueError(f"unknown key `{short(unknown[0], 100)}`")
         lists = {key: _entries(value, key) for key, value in table.items()}
     except PARSE_ERRORS as exc:
-        why = printable(_short(str(exc), 200))
+        why = printable(short(str(exc), 200))
         ctx.errors.append(
             f"depsdev_lookup: {POLICY_FILE}: {why}. The licence policy is not applied"
         )
@@ -362,11 +361,6 @@ def _is_supported(package: Package) -> bool:
     return bool(names and names.fullmatch(name) and _VERSION.fullmatch(version))
 
 
-def _short(text: str, limit: int) -> str:
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 3] + "..."
-
-
 def _trim(answer: object) -> dict[str, Any] | None:
     """The parts that are used, in the same places. None: deps.dev does not know the package."""
     if answer is None:
@@ -384,11 +378,11 @@ def _trim(answer: object) -> dict[str, Any] | None:
         licences = ["non-standard"]  # cut, it could mean something else
     return {
         "isDeprecated": answer["isDeprecated"],
-        "deprecatedReason": _short(_text(answer.get("deprecatedReason")), MAX_REASON),
+        "deprecatedReason": short(_text(answer.get("deprecatedReason")), MAX_REASON),
         "licenses": licences,
         "projectStatus": {
             "status": _text(status.get("status"))[:20],
-            "reason": _short(_text(status.get("reason")), MAX_REASON),
+            "reason": short(_text(status.get("reason")), MAX_REASON),
         },
     }
 
@@ -451,7 +445,7 @@ def _licence_finding(
 ) -> tuple[str, Severity, str]:
     """(name of the finding, severity, message), the name empty when there is nothing to say."""
     licences = answer["licenses"]
-    shown = _short(", ".join(licences), MAX_LICENCE)
+    shown = short(", ".join(licences), MAX_LICENCE)
     level = _together(map(licence_level, licences))
     if level != UNKNOWN:  # no list makes an unknown licence known
         judged, rule = policy.judge(licences)
@@ -473,7 +467,7 @@ def _licence_finding(
     if project is None:
         return "license_conflict", "info", text + "declares no licence that could be recognized"
     severity: Severity = "medium" if project.level == FINE else "info"
-    return "license_conflict", severity, f"{text}is under {_short(project.text, MAX_LICENCE)}"
+    return "license_conflict", severity, f"{text}is under {short(project.text, MAX_LICENCE)}"
 
 
 def _versions(versions: Iterable[str]) -> str:
@@ -509,7 +503,7 @@ def _file_findings(
     findings = []
     for (kind, severity, name, text), found in versions.items():
         if kind == "deprecated_package":
-            reason = _short(" / ".join(dict.fromkeys(reasons[name])), MAX_REASON)
+            reason = short(" / ".join(dict.fromkeys(reasons[name])), MAX_REASON)
             text = f"is deprecated: {reason}"
         message = f"{name}@{_versions(found)} {text}"
         findings.append(make_finding(kind, "dependency", severity, message, rel))
@@ -525,6 +519,10 @@ def _pubspec(text: str | None) -> dict[Any, Any]:
     }
 
 
+def _names_of(ecosystem: str, packages: list[Package]) -> list[str]:
+    return list(dict.fromkeys(name for found, name, _ in packages if found == ecosystem))
+
+
 def _dart_names(
     ctx: CheckContext,
     rel: str,
@@ -533,7 +531,7 @@ def _dart_names(
     before: Before,
 ) -> list[str]:
     """Also those declared as a range that no lockfile holds: deps.dev has none of them anyway."""
-    names = [name for ecosystem, name, _ in packages if ecosystem == "Pub"]
+    names = _names_of("Pub", packages)
     if rel.rpartition("/")[2] == "pubspec.yaml":
         listed = {name for lock in lockfiles_of(ctx, rel) for name in locked.get(lock, ())}
         try:
@@ -548,21 +546,6 @@ def _dart_names(
             and not (isinstance(spec, dict) and spec.keys() & {"sdk", "git", "path"})
         ]
     return list(dict.fromkeys(names))
-
-
-def unchecked(rel: str, subject: str, groups: dict[str, list[str]]) -> list[Finding]:
-    """One finding that names the packages without data, by reason."""
-    if not (total := sum(map(len, groups.values()))):
-        return []
-    parts = []
-    left = MAX_NAMES
-    for reason, names in groups.items():
-        if shown := names[:left]:
-            left -= len(shown)
-            parts.append(f"{reason}: {', '.join(_short(name, 100) for name in shown)}")
-    more = f" (+{total - MAX_NAMES} more)" if total > MAX_NAMES else ""
-    message = f"{total} not checked for {subject}. {'; '.join(parts)}{more}"
-    return [make_finding("unchecked_packages", "dependency", "info", message, rel)]
 
 
 def _newly_installed(
@@ -610,6 +593,7 @@ def depsdev_lookup(ctx: CheckContext) -> list[Finding]:
             )
         groups = {
             "deps.dev does not cover Dart": dart,
+            "deps.dev does not cover PHP": _names_of("Packagist", packages),
             "deps.dev does not know": _not_known(covered, known),
         }
         findings += unchecked(rel, "deprecation and licence", groups)

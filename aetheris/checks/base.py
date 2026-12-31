@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from aetheris.checks.metrics import FileMetrics
 
 MAX_PER_FILE_PATTERN = 20
+MAX_NAMES = 50  # of packages, in one finding
 MAX_LINE_CHARS = 2000
 COMMENT_PREFIXES = ("//", "#", "*", "/*")
 MAX_MATCHING = 50_000  # folder entries and paths looked at by one CheckContext.matching
@@ -426,3 +427,23 @@ def scan_patterns(
                     )
                 )
     return findings
+
+
+def short(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def unchecked(rel: str, subject: str, groups: dict[str, list[str]]) -> list[Finding]:
+    """One finding that names the packages without data, by reason."""
+    if not (total := sum(map(len, groups.values()))):
+        return []
+    parts = []
+    left = MAX_NAMES
+    for reason, names in groups.items():
+        if shown := names[:left]:
+            left -= len(shown)
+            parts.append(f"{reason}: {', '.join(short(name, 100) for name in shown)}")
+    more = f" (+{total - MAX_NAMES} more)" if total > MAX_NAMES else ""
+    message = f"{total} not checked for {subject}. {'; '.join(parts)}{more}"
+    return [make_finding("unchecked_packages", "dependency", "info", message, rel)]

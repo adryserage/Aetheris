@@ -21,7 +21,7 @@ Votre assistant reçoit ces règles en anglais : cette page en est la traduction
 - Langages : tous
 - Références : CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Signalez chaque version de paquet que la recherche OSV relie à un avis, avec l'identifiant de l'avis, son alias CVE s'il en a un et la première version corrigée. Prenez la sévérité de l'avis quand il en donne une (critical, high, moderate pour medium, low), et high sinon. Avant de la baisser, appelez check_reachability pour le paquet. Ne la baissez à low que sur un verdict `not_reachable` prouvé par un fichier et une ligne, dites-le dans le message et gardez le constat. Ne baissez jamais une vulnérabilité présente dans CISA KEV ou VulnCheck KEV. Gardez la priorité que donne le contrôle : corriger maintenant pour un score EPSS (probabilité d'exploitation dans les 30 prochains jours) de 10 % ou plus, planifier sinon. Gardez aussi le champ `epss`, qui ordonne le rapport. Un score bas ou inconnu ne baisse jamais la sévérité.
+Signalez chaque version de paquet que la recherche OSV, ou Packagist pour PHP, relie à un avis, avec l'identifiant de l'avis, son alias CVE s'il en a un et la première version corrigée. Prenez la sévérité de l'avis quand il en donne une (critical, high, moderate pour medium, low), et high sinon. Avant de la baisser, appelez check_reachability pour le paquet. Ne la baissez à low que sur un verdict `not_reachable` prouvé par un fichier et une ligne, dites-le dans le message et gardez le constat. Ne baissez jamais une vulnérabilité présente dans CISA KEV ou VulnCheck KEV. Gardez la priorité que donne le contrôle : corriger maintenant pour un score EPSS (probabilité d'exploitation dans les 30 prochains jours) de 10 % ou plus, planifier sinon. Gardez aussi le champ `epss`, qui ordonne le rapport. Un score bas ou inconnu ne baisse jamais la sévérité.
 
 ## DEP-002 : Version vulnérable sans correctif disponible {#dep-002-vulnerable-version-with-no-fix-available}
 
@@ -36,7 +36,7 @@ Pour un avis sans version corrigée, dites-le clairement et nommez la mesure d'a
 - Sévérité : medium
 - Langages : tous
 
-Cherchez des plages (`^`, `~`, `>=`, `*`, `latest`, aucune version) dans les manifestes. La recherche de vulnérabilités vérifie la version du fichier de verrouillage quand elle sait le lire (npm, pnpm, Yarn, Bun, uv, Poetry, PDM et Dart). Sinon, elle vérifie la version écrite dans la plage sans son opérateur, et la version installée peut donc être différente. Les versions exactes et les plages accompagnées d'un fichier de verrouillage commité ne sont pas des violations.
+Cherchez des plages (`^`, `~`, `>=`, `*`, `latest`, aucune version) dans les manifestes. La recherche de vulnérabilités vérifie la version du fichier de verrouillage quand elle sait le lire (npm, pnpm, Yarn, Bun, uv, Poetry, PDM, Dart et Composer). Sinon, elle vérifie la version écrite dans la plage sans son opérateur, et la version installée peut donc être différente ; pour Composer, elle nomme les plages non vérifiées. Les versions exactes et les plages accompagnées d'un fichier de verrouillage commité ne sont pas des violations.
 
 ## DEP-004 : Application sans fichier de verrouillage {#dep-004-application-without-a-lockfile}
 
@@ -96,7 +96,7 @@ Cherchez le même paquet déclaré deux fois avec des versions différentes, ent
 - Sévérité : info
 - Langages : tous
 
-Quand la recherche OSV ou deps.dev rend une erreur, ou qu'un manifeste appartient à un écosystème que le contrôle ne lit pas, signalez-le une fois avec le chemin du manifeste, pour que le lecteur sache que ces paquets n'ont pas été vérifiés. Gardez la liste des paquets que deps.dev ne couvre pas (Dart) ou ne connaît pas, comme les paquets privés, et celle des dépendances directes sans dépôt GitHub connu ou sans score OpenSSF Scorecard. Ne décrivez jamais des paquets non vérifiés comme sûrs.
+Quand la recherche OSV, Packagist ou deps.dev rend une erreur, ou qu'un manifeste appartient à un écosystème que le contrôle ne lit pas, signalez-le une fois avec le chemin du manifeste, pour que le lecteur sache que ces paquets n'ont pas été vérifiés. Gardez la liste des paquets PHP sans composer.lock, celle des paquets que deps.dev ne couvre pas (Dart, PHP) ou ne connaît pas, comme les paquets privés, et celle des dépendances directes sans dépôt GitHub connu ou sans score OpenSSF Scorecard. Ne décrivez jamais des paquets non vérifiés comme sûrs.
 
 ## DEP-012 : Action de CI ou image de base non fixée {#dep-012-unpinned-ci-action-or-base-image}
 

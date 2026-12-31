@@ -9,6 +9,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### ✨ Ajouts
+
+- L'agent `dependency` vérifie les paquets PHP : il lit `composer.json` et `composer.lock`, et complète OSV avec les avis de Packagist, ceux de `composer audit`. Sur une application Laravel, il passe de 0 aux 21 paquets vulnérables que trouve `composer audit`. Sans `composer.lock`, il nomme les paquets qu'il n'a pas pu vérifier, là où il ne disait rien (#205).
+
 ### 🔄 Changements
 
 - `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).

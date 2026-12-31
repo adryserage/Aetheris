@@ -15,7 +15,14 @@ import yaml
 
 from aetheris.cache import Cache, lookup
 from aetheris.changes import contents_of, files_at, sizes_of, tree_of
-from aetheris.checks.base import MAX_MATCHING, CheckContext, make_finding, unix_newlines
+from aetheris.checks import packagist
+from aetheris.checks.base import (
+    MAX_MATCHING,
+    CheckContext,
+    make_finding,
+    unchecked,
+    unix_newlines,
+)
 from aetheris.checks.vulnerabilities import Package, package_name, rank_packages
 from aetheris.domain import Finding
 from aetheris.files import MAX_FILE_BYTES, MAX_LOCKFILE_BYTES, is_lockfile
@@ -64,6 +71,35 @@ def parse_package_json(text: str, operators: str = "^~=v ") -> list[Package]:
 def parse_pubspec(text: str, operators: str = "^~=v ") -> list[Package]:
     data = yaml.safe_load(text) or {}
     return _sections(data, "Pub", operators, "dependencies", "dev_dependencies")
+
+
+def composer_requirements(text: str) -> dict[str, object]:
+    """What a composer.json asks of each package. PHP and its extensions are not packages."""
+    data = json.loads(text)
+    return {
+        name.lower(): spec
+        for section in ("require", "require-dev")
+        for name, spec in (data.get(section) or {}).items()
+        if "/" in name
+    }
+
+
+def parse_composer_json(text: str, operators: str = "") -> list[Package]:
+    """The exact versions only, whatever operators says: osv_lookup names the others."""
+    return _sections({"all": composer_requirements(text)}, "Packagist", EXACT_ONLY, "all")
+
+
+def parse_composer_lock(text: str) -> list[Package]:
+    """Without the folders of the project. A branch such as `dev-main` has no version to check."""
+    data = json.loads(text)
+    return [
+        ("Packagist", entry["name"].lower(), version)
+        for section in ("packages", "packages-dev")
+        for entry in data.get(section) or []
+        if (entry.get("dist") or {}).get("type") != "path"
+        and isinstance(entry.get("name"), str)
+        and (version := clean_version(entry.get("version")))
+    ]
 
 
 def parse_requirements(text: str) -> list[Package]:
@@ -260,6 +296,7 @@ _PARSERS: dict[str, Callable[..., list[Package]]] = {
     "pubspec.yaml": parse_pubspec,
     "requirements.txt": parse_requirements,
     "pyproject.toml": parse_pyproject,
+    "composer.json": parse_composer_json,
 }
 _LOCK_PARSERS: dict[str, Callable[[str], list[Package]]] = {
     "npm-shrinkwrap.json": parse_package_lock,
@@ -271,6 +308,7 @@ _LOCK_PARSERS: dict[str, Callable[[str], list[Package]]] = {
     "uv.lock": parse_python_lock,
     "poetry.lock": parse_python_lock,
     "pdm.lock": parse_python_lock,
+    "composer.lock": parse_composer_lock,
 }
 _NPM_LOCKS = ("npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock")
 # requirements.txt has none: pip installs the versions it pins, whatever a lockfile says.
@@ -278,6 +316,7 @@ _LOCKS_OF = {
     "package.json": _NPM_LOCKS,
     "pubspec.yaml": ("pubspec.lock",),
     "pyproject.toml": ("uv.lock", "poetry.lock", "pdm.lock"),
+    "composer.json": ("composer.lock",),
 }
 _MAX_PARENTS = 64  # a path sent in hosted mode can have a million folders
 
@@ -617,8 +656,32 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
     return found
 
 
+def _unlocked(ctx: CheckContext, before: Before) -> Iterator[Finding]:
+    """The PHP packages whose installed version nothing gives: silence would pass for safety."""
+    for rel in ctx.files:
+        if rel.rpartition("/")[2] != "composer.json" or lockfiles_of(ctx, rel):
+            continue
+        try:
+            asked = composer_requirements(ctx.read(rel) or "{}")
+        except PARSE_ERRORS:  # manifest_parse tells it
+            continue
+        try:
+            old = composer_requirements((before.ctx and before.ctx.read(rel)) or "{}")
+        except PARSE_ERRORS:  # every requirement is then an addition
+            old = {}
+        names = [
+            name
+            for name, spec in asked.items()
+            if not clean_version(spec, EXACT_ONLY) and (name not in old or old[name] != spec)
+        ]
+        yield from unchecked(
+            rel, "vulnerabilities", {"no composer.lock gives the version installed": names}
+        )
+
+
 def osv_lookup(ctx: CheckContext) -> list[Finding]:
     before = Before(ctx)
+    unlocked = list(_unlocked(ctx, before))
     entries = [
         (rel, package)
         for rel, found in manifests(ctx)
@@ -627,7 +690,7 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
     ]
     packages = list(dict.fromkeys(package for _, package in entries))
     if not packages:
-        return []
+        return unlocked
     if len(packages) > MAX_PACKAGES:
         ctx.errors.append(
             f"osv_lookup: {len(packages)} packages, only the first {MAX_PACKAGES} were looked up"
@@ -636,10 +699,14 @@ def osv_lookup(ctx: CheckContext) -> list[Finding]:
         ctx.failed.add("osv_lookup")
     cache = Cache.for_project(ctx.root)
     known = known_ids(packages, cache, ctx.errors)
-    if len(known) < len(packages):
+    advisories, is_whole = packagist.advisories_of(packages, cache, ctx.errors)
+    if len(known) < len(packages) or not is_whole:
         ctx.failed.add("osv_lookup")
-    risks = rank_packages(known, cache, ctx.errors)
-    return [
+    given = {advisory["id"]: advisory for found in advisories.values() for advisory in found}
+    for package, found in advisories.items():
+        known[package] = [*known.get(package, []), *(advisory["id"] for advisory in found)]
+    risks = rank_packages(known, cache, ctx.errors, given)
+    return unlocked + [
         make_finding(
             risk.finding,
             "dependency",

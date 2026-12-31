@@ -19,7 +19,7 @@ Checks declared third-party packages for known vulnerabilities through OSV, CISA
 - Languages: all
 - References: CWE-1395, OWASP A06:2021, OWASP A03:2025
 
-Report each package version the OSV lookup matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Before you lower it, call check_reachability for the package. Lower it to low only on a `not_reachable` verdict proven by a file and a line, say so in the message, and keep the finding. Never lower a vulnerability in CISA KEV or VulnCheck KEV. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
+Report each package version the OSV lookup, or Packagist for PHP, matches to an advisory, with the advisory id, the CVE alias when there is one, and the first fixed version. Use the advisory's own severity when it gives one (critical, high, moderate as medium, low) and high otherwise. Before you lower it, call check_reachability for the package. Lower it to low only on a `not_reachable` verdict proven by a file and a line, say so in the message, and keep the finding. Never lower a vulnerability in CISA KEV or VulnCheck KEV. Keep the priority the check gives: fix now for an EPSS score (probability of exploitation in the next 30 days) of 10% or more, plan otherwise. Keep the `epss` field too, which orders the report. A low or unknown score never lowers the severity.
 
 ## DEP-002: Vulnerable version with no fix available
 
@@ -34,7 +34,7 @@ For an advisory with no fixed version, say so explicitly and name the mitigation
 - Severity: medium
 - Languages: all
 
-Look for ranges (`^`, `~`, `>=`, `*`, `latest`, no version at all) in manifests. The vulnerability lookup checks the version in the lockfile when it can read one (npm, pnpm, Yarn, Bun, uv, Poetry, PDM and Dart). Otherwise it checks the version written in the range with its operator removed, so the installed version can differ from the one checked. Exact pins and ranges backed by a committed lockfile are not violations.
+Look for ranges (`^`, `~`, `>=`, `*`, `latest`, no version at all) in manifests. The vulnerability lookup checks the version in the lockfile when it can read one (npm, pnpm, Yarn, Bun, uv, Poetry, PDM, Dart and Composer). Otherwise it checks the version written in the range with its operator removed, so the installed version can differ from the one checked; for Composer, it names the ranges it did not check. Exact pins and ranges backed by a committed lockfile are not violations.
 
 ## DEP-004: Application without a lockfile
 
@@ -94,7 +94,7 @@ Look for the same package declared twice with different versions, across `requir
 - Severity: info
 - Languages: all
 
-When the OSV or deps.dev lookup returns an error, or a manifest belongs to an ecosystem the check does not parse, report it once with the manifest path so the reader knows those packages were not checked. Keep the list of packages deps.dev does not cover (Dart) or does not know, such as private ones, and the list of direct dependencies without a known GitHub repository or without an OpenSSF Scorecard score. Never describe unchecked packages as safe.
+When the OSV, Packagist or deps.dev lookup returns an error, or a manifest belongs to an ecosystem the check does not parse, report it once with the manifest path so the reader knows those packages were not checked. Keep the list of PHP packages without a composer.lock, the list of packages deps.dev does not cover (Dart, PHP) or does not know, such as private ones, and the list of direct dependencies without a known GitHub repository or without an OpenSSF Scorecard score. Never describe unchecked packages as safe.
 
 ## DEP-012: Unpinned CI action or base image
 

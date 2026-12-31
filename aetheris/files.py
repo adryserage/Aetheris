@@ -41,7 +41,13 @@ LANGUAGES: dict[str, str] = {
     ".hpp": "cpp",
 }
 
-MANIFESTS = ("package.json", "pubspec.yaml", "requirements.txt", "pyproject.toml")
+MANIFESTS = (
+    "package.json",
+    "pubspec.yaml",
+    "requirements.txt",
+    "pyproject.toml",
+    "composer.json",
+)
 LOCKFILES = frozenset(
     {
         "npm-shrinkwrap.json",
@@ -53,6 +59,7 @@ LOCKFILES = frozenset(
         "uv.lock",
         "poetry.lock",
         "pdm.lock",
+        "composer.lock",
     }
 )
 
