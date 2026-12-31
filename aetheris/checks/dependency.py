@@ -89,19 +89,23 @@ def parse_composer_json(text: str, operators: str = "") -> list[Package]:
     return _sections({"all": composer_requirements(text)}, "Packagist", EXACT_ONLY, "all")
 
 
-def _composer_locked(text: str) -> dict[str, object]:
+def _composer_locked(text: str) -> list[tuple[str, object]]:
     """The version of each package of a composer.lock, without the folders of the project."""
     data = json.loads(text)
-    return {
-        entry["name"].lower(): entry.get("version")
+    return [
+        (entry["name"].lower(), entry.get("version"))
         for section in ("packages", "packages-dev")
         for entry in data.get(section) or []
         if (entry.get("dist") or {}).get("type") != "path" and isinstance(entry.get("name"), str)
-    }
+    ]
 
 
 def parse_composer_lock(text: str) -> list[Package]:
-    return _sections({"all": _composer_locked(text)}, "Packagist", EXACT_ONLY, "all")
+    return [
+        ("Packagist", name, version)
+        for name, found in _composer_locked(text)
+        if (version := clean_version(found, EXACT_ONLY))
+    ]
 
 
 def parse_requirements(text: str) -> list[Package]:
@@ -659,14 +663,25 @@ def known_ids(packages: list[Package], cache: Cache, errors: list[str]) -> _Ids:
 
 
 def _unversioned(ctx: CheckContext, rel: str) -> dict[str, object]:
-    """What a PHP file asks or holds without a version to check: a range, or a branch."""
+    """What a PHP file asks or holds without a version to check: a range, or a branch.
+
+    `3.x-dev` is looked up too, as the end of its branch: the commit installed can be older.
+    """
     is_lock = rel.endswith(".lock")
     text = ctx.read_lockfile(rel) if is_lock else ctx.read(rel)
     try:
-        found = (_composer_locked if is_lock else composer_requirements)(text or "{}")
+        found = (
+            _composer_locked(text or "{}")
+            if is_lock
+            else list(composer_requirements(text or "{}").items())
+        )
     except PARSE_ERRORS:  # manifest_parse tells it
         return {}
-    return {name: spec for name, spec in found.items() if not clean_version(spec, EXACT_ONLY)}
+    return {
+        name: spec
+        for name, spec in found
+        if not clean_version(spec, EXACT_ONLY) or str(spec).endswith("-dev")
+    }
 
 
 def _unlocked(ctx: CheckContext, before: Before) -> Iterator[Finding]:

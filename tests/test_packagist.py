@@ -149,6 +149,19 @@ def test_a_package_installed_from_a_branch_is_told(repo, php):
         ]
 
 
+def test_a_numbered_branch_is_looked_up_and_told(repo, php):
+    php.advisories["v/a"] = [entry("PKSA-1", ">=3.0", "CVE-2026-0002")]
+    write(repo, "composer.lock", lock(a="3.x-dev"))
+    found, _ = run(repo)
+    assert [f.rule_id for f in found] == ["DEP-011", "DEP-001"]
+
+
+def test_a_package_held_twice_is_looked_up_in_both_versions(repo, php):
+    write(repo, "composer.lock", lock(a="1.0.0", dev={"a": "2.0.0"}))
+    run(repo)
+    assert php.sent == [("v/a", "1.0.0"), ("v/a", "2.0.0")]
+
+
 def test_only_what_changed_since_the_base_is_told(git_repo, php):
     write(git_repo, "composer.json", '{"require": {"v/a": "^1.0"}}')
     for command in (["add", "."], ["commit", "-qm", "a"]):
