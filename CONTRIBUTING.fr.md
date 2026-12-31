@@ -26,8 +26,8 @@ Il vous faut Python 3.13 ou plus récent, et git.
 git clone https://github.com/adryserage/aetheris
 cd aetheris
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[hosted]" pytest pytest-cov hypothesis black isort flake8 mypy types-requests types-PyYAML
-pytest tests -q
+pip install -e ".[hosted]" pytest pytest-xdist hypothesis black isort flake8 mypy types-requests types-PyYAML
+pytest tests -q -n 4
 ```
 
 Lancez le serveur de votre clone dans n'importe quel client MCP avec `uvx --from /path/to/aetheris adryserage-aetheris`.
@@ -44,7 +44,7 @@ Lancez le serveur de votre clone dans n'importe quel client MCP avec `uvx --from
    isort --check-only --profile black aetheris tests scripts
    flake8 aetheris tests scripts --max-line-length=100 --extend-ignore=E203,W503,E501,E402,F401
    mypy aetheris
-   pytest tests -q
+   pytest tests -q -n 4
    mkdocs build --strict
    ```
 
