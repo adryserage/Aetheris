@@ -9,6 +9,10 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### 🔄 Changements
+
+- `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).
+
 ## [7.2.0] - 2026-12-31
 
 ### ✨ Ajouts

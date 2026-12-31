@@ -19,10 +19,16 @@ from aetheris.checks.literals import blank
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 
+_BLOCKS = ("body", "handlers", "orelse", "finalbody", "cases")  # in the order of ast.walk
+
+
 def imported_names(tree: ast.Module) -> dict[str, str]:
     """What each imported name stands for: {"run": "subprocess.run", "sp": "subprocess"}."""
     names: dict[str, str] = {}
-    for node in ast.walk(tree):
+    statements: list[ast.AST] = [tree]
+    for node in statements:  # it grows. Expressions, most of a tree, hold no import.
+        for block in _BLOCKS:
+            statements += getattr(node, block, ())
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:

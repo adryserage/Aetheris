@@ -9,6 +9,10 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
+### 🔄 Changed
+
+- `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).
+
 ## [7.2.0] - 2026-12-31
 
 ### ✨ Added
