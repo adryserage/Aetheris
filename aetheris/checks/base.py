@@ -4,6 +4,7 @@ import ast
 import os
 import posixpath
 import re
+import unicodedata
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
@@ -360,9 +361,10 @@ warnings.filterwarnings("ignore", category=SyntaxWarning, module="<unknown>")
 def may_name(content: str, names: re.Pattern[str]) -> bool:
     """Whether Python code can hold one of these names: a quick look, before it is parsed.
 
-    Python reads `\uff45xec` as `exec`, so only a file in ASCII can be ruled out.
+    Python reads `\uff45xec` as `exec`, so the text is normalized as Python does with names.
     """
-    return not content.isascii() or bool(names.search(content))
+    text = content if content.isascii() else unicodedata.normalize("NFKC", content)
+    return bool(names.search(text))
 
 
 def parse_python(content: str) -> ast.Module | None:

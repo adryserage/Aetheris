@@ -1,6 +1,8 @@
 """The usual flaws of AI-generated code (#145): what is reported, and what must not be."""
 
+import ast
 import textwrap
+import unicodedata
 
 import pytest
 from hypothesis import given
@@ -8,12 +10,17 @@ from hypothesis import strategies as st
 
 from aetheris.checks import injection, input_validation
 from aetheris.checks.base import may_name
-from aetheris.checks.calls import Script
+from aetheris.checks.calls import Script, imported_names
 from aetheris.registry import PRESETS
 from aetheris.server import NamedFile, list_agents, plan_sent_files, run_checks
 from tests.conftest import write
 
 CHILD = "const { exec, execSync, execFile, spawn } = require('child_process');\n"
+
+
+def _read_as(character):
+    """What Python reads for a character of a name."""
+    return unicodedata.normalize("NFKC", character) if f"a{character}".isidentifier() else ""
 
 
 def found(repo, agent, name, file, code):
@@ -243,6 +250,56 @@ def test_the_quick_look_rules_out_no_call_that_runs_code():
     for name in injection._ALWAYS_SHELL | injection._SHELL_IF_ASKED | {"exec"}:
         assert may_name(f"import x\n{name}(a)\n", injection._RUNS_CODE)
     assert not may_name("import x\nexecute(a)\n", injection._RUNS_CODE)
+
+
+def test_an_import_is_found_in_every_block():
+    blocks = """
+        class A:
+            async def f():
+                async with a: import m1 as with_
+                async for b in c: import m2 as for_
+                else: import m3 as for_else
+        try: import m4 as try_
+        except E: import m5 as except_
+        else: import m6 as try_else
+        finally: import m7 as finally_
+        try: pass
+        except* E: import m8 as group
+        while a: import m9 as while_
+        else: import m10 as while_else
+        if a: import m11 as if_
+        elif b: import m12 as elif_
+        else: import m13 as else_
+        match a:
+            case 1:
+                import m14 as case
+                import m15 as twice
+        import m16 as twice
+    """
+    names = imported_names(ast.parse(textwrap.dedent(blocks)))
+    assert sorted(names.values()) == sorted(f"m{n}" for n in range(1, 16))
+    assert names["twice"] == "m15"  # the deepest one, as before
+
+
+def test_an_accent_does_not_have_the_file_parsed():
+    """Otherwise every file of a project with comments in French is, for each check."""
+    assert not may_name("# d\u00e9j\u00e0 fait\nimport x\nexecute(a)\n", injection._RUNS_CODE)
+
+
+LOOKALIKES = {
+    letter: [letter, *(c for c in map(chr, range(128, 0x20000)) if _read_as(c) == letter)]
+    for letter in "exc"
+}
+
+
+@given(
+    st.tuples(*(st.sampled_from(LOOKALIKES[letter]) for letter in "exec")).map("".join),
+    st.text("\u00e9\u0301\u0316\uff08\u00a0 e#", max_size=8),
+)
+def test_no_way_to_write_a_name_escapes_the_quick_look(name, comment):
+    code = f"{name}(a)  # {comment}\n"
+    assert "exec" in {getattr(node, "id", "") for node in ast.walk(ast.parse(code))}
+    assert may_name(code, injection._RUNS_CODE)
 
 
 def test_a_name_python_normalizes_is_still_seen(repo):
