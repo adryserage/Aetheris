@@ -273,10 +273,14 @@ def _written(ctx: CheckContext) -> Iterator[tuple[str, str]]:
             yield rel, content
 
 
-def _measured(files: Iterator[tuple[str, str]]) -> Iterator[tuple[str, FileMetrics]]:
+def _measured(
+    ctx: CheckContext, files: Iterator[tuple[str, str]]
+) -> Iterator[tuple[str, FileMetrics]]:
     for rel, content in files:
         if content.strip():
-            yield rel, compute_metrics(content, language_of(rel))
+            if rel not in ctx.measured:
+                ctx.measured[rel] = compute_metrics(content, language_of(rel))
+            yield rel, ctx.measured[rel]
 
 
 def file_metrics(ctx: CheckContext) -> list[Finding]:
@@ -290,7 +294,7 @@ def file_metrics(ctx: CheckContext) -> list[Finding]:
             f"functions={len(m.functions)}",
             rel,
         )
-        for rel, m in _measured(ctx.code_files())
+        for rel, m in _measured(ctx, ctx.code_files())
     ]
 
 
@@ -300,7 +304,7 @@ def metric_thresholds(ctx: CheckContext) -> list[Finding]:
     def add(name: str, severity: Severity, message: str) -> None:
         findings.append(make_finding(name, "code_quality", severity, message, rel, fn.line))
 
-    for rel, measured in _measured(_written(ctx)):
+    for rel, measured in _measured(ctx, _written(ctx)):
         for fn in measured.functions:
             if fn.complexity > COMPLEXITY_LIMIT:
                 add(

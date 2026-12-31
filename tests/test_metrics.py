@@ -1,3 +1,4 @@
+from aetheris.checks import CHECKS, CheckContext, metrics
 from aetheris.checks.metrics import compute_metrics, find_duplicate_blocks
 from aetheris.server import run_checks
 from tests.conftest import write
@@ -65,3 +66,14 @@ def test_nested_functions_and_ternaries_are_all_counted():
     assert [f.line for f in functions] == list(range(1, depth + 1))
     assert {f.complexity for f in functions} == {4}
     assert functions[0].length == 2 * depth + 1 and functions[0].nesting == depth - 1
+
+
+def test_a_file_is_measured_once_for_the_agents_of_a_run(monkeypatch):
+    measured = []
+    compute = metrics.compute_metrics
+    monkeypatch.setattr(metrics, "compute_metrics", lambda *a: measured.append(a) or compute(*a))
+    ctx = CheckContext.from_contents([("a.py", BRANCHY)])
+    for agent in ("metrics", "code_quality"):
+        for check in CHECKS[agent].values():
+            check(ctx)
+    assert len(measured) == 1

@@ -34,6 +34,9 @@ and a small change raises the last number of the version, new features or a secu
 - The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
 - The `dependency` agent also asks [deps.dev](https://deps.dev) for the repository your direct npm and PyPI dependencies declare, and sends [OpenSSF Scorecard](https://scorecard.dev) only the `owner/repo` name of these repositories (#150).
 - Aetheris now requires the current releases of its dependencies, or later ones: `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 and `pyyaml` 6.0.5 (#175).
+- Each page of the documentation site has its own title, description and share card, and its language links give full addresses. The site also has an `llms.txt` file, and the PyPI page links to the documentation (#193).
+- The documentation site moves to https://adryserage.github.io/aetheris/, in lower case, the address that search engines know. The former address, with a capital A, no longer answers (#193).
+- The rule pages of the documentation site are now in French too. Your assistant still receives the rules in English (#193).
 
 ### 🐛 Fixed
 
@@ -43,6 +46,14 @@ and a small change raises the last number of the version, new features or a secu
 - A JavaScript file with thousands of routes and shell commands is read in linear time (#170).
 - Sorting what is left of the item of a loop, as in `sorted(item - others)`, is no longer reported as a sort to move out of the loop (#182).
 - `python -m aetheris` and `adryserage-aetheris` take the same arguments as `aetheris`, such as `check`. They ignored them and started the MCP server, which they still do without arguments. An argument they do not know now stops them with an error (#185).
+- In hosted mode, one path with thousands of folders could block the `security` agent and use up the memory (#195).
+- `aetheris check` no longer stops with code 2 when its output goes to a pipe that is not in UTF-8, as on Windows, and a finding holds a character missing from that encoding. SARIF is always in UTF-8 (#195).
+- Python's warnings about the code under review no longer show up among the messages of Aetheris (#195).
+- With `base`, the `dependency` agent is much faster on a project with many manifests: it ran two git commands for each one, in each check (#195).
+- A link replaced by a regular file is no longer left out of the review of a diff (#199).
+- An answer of OSV that is not in the expected shape no longer makes the vulnerabilities of the other packages disappear: the packages it was about are told as not checked (#199).
+- `aetheris install` and `aetheris uninstall` say when a configuration cannot be written and go on with the other clients, instead of stopping there. The exit code is still 1 (#199).
+- `aetheris check` takes about half the time on a large JavaScript or TypeScript project: 11 s instead of 24 s on 2,000 files, without the `dependency` agent (#199).
 
 ## [7.1.0] - 2026-12-27
 

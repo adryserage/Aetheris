@@ -1,3 +1,8 @@
+---
+title: "Proposer une règle, un contrôle ou une correction"
+description: "Comment signaler un bogue ou un faux positif dans Aetheris, proposer une règle de revue, lancer les tests et modifier ce site."
+---
+
 # Contribuer
 
 Aetheris est surtout fait de règles de revue et de contrôles : une meilleure règle aide autant qu'un meilleur code.
@@ -17,7 +22,7 @@ Seul l'administrateur du dépôt publie les versions, comme l'explique la page [
 
 L'anglais est la langue par défaut de la documentation, et chaque page a sa traduction française à côté, nommée `.fr.md`. Changez les deux dans la même pull request.
 
-Les pages de règles de ce site sont générées à partir de `aetheris/rules/*.yaml`. Après avoir changé une règle, lancez `python scripts/gen_rules_docs.py` et commitez les pages de `docs/rules/` mises à jour. Les tests échouent quand elles sont périmées.
+Les pages de règles de ce site sont générées à partir de `aetheris/rules/*.yaml`. Après avoir changé une règle, traduisez-la dans `scripts/rules_fr/`, lancez `python scripts/gen_rules_docs.py` et commitez les pages de `docs/rules/` mises à jour. Les tests échouent quand elles sont périmées.
 
 Les textes de la page d'accueil sont en tête de `docs/index.md` et de `docs/index.fr.md`, et sa mise en page dans `overrides/home.html`. Ses agents et ses règles sont lus dans les fichiers YAML à chaque construction. Pour voir le site pendant que vous le modifiez :
 

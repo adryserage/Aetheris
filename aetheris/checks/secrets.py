@@ -192,7 +192,7 @@ def secret_scan(ctx: CheckContext) -> list[Finding]:
         active = [entry for entry in _COMPILED if entry[0] in lowered]
         if not active:
             continue
-        for number, line in numbered_lines(content):
+        for number, line in numbered_lines(content, {entry[0] for entry in active}):
             if len(line) > MAX_LINE_CHARS or line.isspace():
                 continue
             hits = find_secrets(line, active)

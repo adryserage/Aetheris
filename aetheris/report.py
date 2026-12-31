@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import sys
@@ -30,7 +31,7 @@ MAX_RESULTS = 25_000  # GitHub refuses a run with more
 SCHEMA = (
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 )
-SITE = "https://adryserage.github.io/Aetheris/"
+SITE = "https://adryserage.github.io/aetheris/"
 _LEVELS: dict[Severity, str] = {
     "critical": "error",
     "high": "error",
@@ -214,6 +215,9 @@ def main(args: argparse.Namespace) -> int:
         if args.output:
             args.output.write_text(text, encoding="utf-8")
         else:
+            if isinstance(sys.stdout, io.TextIOWrapper):  # on Windows, a pipe is not in UTF-8
+                encoding = "utf-8" if args.format == "sarif" else None
+                sys.stdout.reconfigure(encoding=encoding, errors="backslashreplace")
             sys.stdout.write(text)
     except (ValueError, GitError, OSError) as exc:
         print(printable(f"aetheris check: {exc}"), file=sys.stderr)

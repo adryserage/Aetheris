@@ -15,8 +15,8 @@ from hypothesis import strategies as st
 
 from aetheris import cache as cache_module
 from aetheris import changes
-from aetheris.changes import GitError, content_at, tree_of
-from aetheris.checks import CHECKS, packages, registries
+from aetheris.changes import GitError, tree_of
+from aetheris.checks import CHECKS, dependency, packages, registries
 from aetheris.checks.packages import popular, resembles
 from aetheris.files import MAX_FILE_BYTES
 from aetheris.server import SentFile, check_sent_files, plan_review, run_checks
@@ -942,12 +942,93 @@ def test_an_unknown_base_is_told(old_manifests, registry, base):
 
 
 def test_a_file_that_was_not_there_is_not_an_unknown_revision(old_manifests, monkeypatch):
-    tree = tree_of(old_manifests, "HEAD")
-    assert content_at(old_manifests, tree, "nope/package.json") is None
-    monkeypatch.setattr(changes, "MAX_FILE_BYTES", 5)
-    assert content_at(old_manifests, tree, "requirements.txt") is None
-    monkeypatch.undo()
-    assert "zz-before" in content_at(old_manifests, tree, "requirements.txt")
+    past = dependency.PastContext(old_manifests, "HEAD")
+    assert past.read("nope/package.json") is None and past.read_lockfile("uv.lock") is None
+    assert "zz-before" in past.read("requirements.txt")
+    monkeypatch.setattr(dependency, "MAX_FILE_BYTES", 5)
+    assert dependency.PastContext(old_manifests, "HEAD").read("requirements.txt") is None
+
+
+def test_a_lockfile_of_the_base_has_its_own_limit(git_repo, monkeypatch):
+    write(git_repo, "uv.lock", "x" * 10)
+    commit(git_repo)
+    monkeypatch.setattr(dependency, "MAX_FILE_BYTES", 5)
+    monkeypatch.setattr(dependency, "MAX_LOCKFILE_BYTES", 10)
+    assert dependency.PastContext(git_repo, "HEAD").read_lockfile("uv.lock") == "x" * 10
+    monkeypatch.setattr(dependency, "MAX_LOCKFILE_BYTES", 9)
+    assert dependency.PastContext(git_repo, "HEAD").read_lockfile("uv.lock") is None
+
+
+def test_a_partial_clone_only_downloads_what_is_read(old_manifests, tmp_path):
+    git = ["git", "-C", str(old_manifests)]
+    subprocess.run([*git, "config", "uploadpack.allowFilter", "true"], check=True)
+    subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+    clone = tmp_path / "clone"
+    command = ["git", "clone", "-q", "--no-checkout", "--filter=blob:none"]
+    subprocess.run([*command, old_manifests.as_uri(), str(clone)], check=True)
+    past = dependency.PastContext(clone, "HEAD")
+    here = changes.sizes_of(clone, past._ids.values())
+    assert here == {}
+    assert "zz-before" in past.read("requirements.txt")
+    assert len(changes.sizes_of(clone, past._ids.values())) == 1
+
+
+def test_a_damaged_file_at_the_base_does_not_hide_the_others(git_repo):
+    for name in ("a", "b", "c"):
+        write(git_repo, f"{name}/package.json", f'{{"name": "{name}"}}')
+    commit(git_repo)
+    damaged = changes.files_at(git_repo, tree_of(git_repo, "HEAD"))["b/package.json"]
+    blob = git_repo / ".git" / "objects" / damaged[:2] / damaged[2:]
+    blob.chmod(0o600)
+    blob.write_bytes(b"damaged")
+    past = dependency.PastContext(git_repo, "HEAD")
+    assert [past.read(f"{name}/package.json") for name in ("a", "b", "c")] == [
+        '{"name": "a"}',
+        None,
+        '{"name": "c"}',
+    ]
+
+
+def test_a_file_that_could_not_be_read_is_told_to_every_check(old_manifests, monkeypatch):
+    """The second check must not take it for a file that was not there."""
+    past = dependency.PastContext(old_manifests, "HEAD")
+    monkeypatch.setattr(changes, "GIT_TIMEOUT_SECONDS", 0)
+    for _ in range(2):
+        with pytest.raises(changes.GitError):
+            past.read("requirements.txt")
+
+
+@pytest.mark.parametrize("ahead", [0, 100, 10**6])
+def test_the_manifests_of_the_base_are_read_together(git_repo, monkeypatch, ahead):
+    texts = {f"p{i}/package.json": f'{{"name": "p{i}"}}' for i in range(20)}
+    for name, text in texts.items():
+        write(git_repo, name, text)
+    commit(git_repo)
+    monkeypatch.setattr(dependency, "READ_AHEAD_BYTES", ahead)
+    ran = []
+    git = changes._git
+    monkeypatch.setattr(changes, "_git", lambda *a, **k: ran.append(a) or git(*a, **k))
+    past = dependency.PastContext(git_repo, "HEAD")
+    assert {name: past.read(name) for name in texts} == texts
+    assert len(ran) == 3 + {0: 20, 100: 4, 10**6: 1}[ahead]
+
+
+def test_the_checks_of_a_run_share_what_they_read(git_repo, monkeypatch):
+    lock = {"packages": {"node_modules/zz-before": {"version": "1.0.0"}}}
+    for i in range(20):
+        write(git_repo, f"p{i}/package.json", '{"dependencies": {"zz-before": "^1.0.0"}}')
+    write(git_repo, "package-lock.json", json.dumps(lock))
+    commit(git_repo)
+    ran, parsed = [], []
+    git, parse = changes._git, dependency._parse
+    monkeypatch.setattr(changes, "_git", lambda *a, **k: ran.append(a) or git(*a, **k))
+    monkeypatch.setattr(
+        dependency, "_parse", lambda parser, text: parsed.append(parser) or parse(parser, text)
+    )
+    result = run_checks("dependency", base="HEAD")
+    assert result["errors"] == [] and result["findings"] == []
+    assert len(ran) == 5  # one more for each manifest and each check, before
+    assert parsed.count(dependency.parse_package_lock) == 2  # now, and at the base
 
 
 def test_the_plan_of_a_diff_gives_the_base(git_repo):

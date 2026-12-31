@@ -53,7 +53,7 @@ Run the server from your checkout in any MCP client with `uvx --from /path/to/ae
 
 ## Language and documentation
 
-English is the default language: code, comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/tools.md` and `docs/tools.fr.md`). Change both in the same pull request: the tests compare their structure. `LICENSE`, `NOTICE`, the rules, the playbooks and the GitHub templates exist in English only.
+English is the default language: code, comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/tools.md` and `docs/tools.fr.md`). Change both in the same pull request: the tests compare their structure. `LICENSE`, `NOTICE`, `CLAUDE.md`, the playbooks and the GitHub templates exist in English only. The rules are in English, the text your assistant receives, and [`scripts/rules_fr/`](scripts/rules_fr) has their French translation for the website.
 
 Some files are generated. After you change a rule, a check or a playbook, run these and commit the result:
 
@@ -81,6 +81,8 @@ Rules live in [`aetheris/rules/`](aetheris/rules), one YAML file per agent. The 
 - `check`: one to four sentences in imperative English. Say exactly what code to look for, and what is *not* a violation, so the assistant does not flag safe code.
 - `languages`: empty for every language, otherwise lowercase names such as `python` or `typescript`.
 - `references`: only real, checkable identifiers (CWE, OWASP, RFC, GDPR article). Leave the list empty rather than guess.
+
+Then translate its title and its `check` in the file of the same name in [`scripts/rules_fr/`](scripts/rules_fr). `source` is the digest of the English text: when a rule and its translation do not match, `python scripts/gen_rules_docs.py` stops and gives the new value to write once the translation is up to date.
 
 ## Writing a check
 

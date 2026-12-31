@@ -53,7 +53,7 @@ Lancez le serveur de votre clone dans n'importe quel client MCP avec `uvx --from
 
 ## Langue et documentation
 
-L'anglais est la langue par défaut : code, commentaires, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/tools.md` et `docs/tools.fr.md`). Changez les deux dans la même pull request : les tests comparent leur structure. `LICENSE`, `NOTICE`, les règles, les playbooks et les modèles GitHub n'existent qu'en anglais.
+L'anglais est la langue par défaut : code, commentaires, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/tools.md` et `docs/tools.fr.md`). Changez les deux dans la même pull request : les tests comparent leur structure. `LICENSE`, `NOTICE`, `CLAUDE.md`, les playbooks et les modèles GitHub n'existent qu'en anglais. Les règles sont en anglais, le texte que reçoit votre assistant, et [`scripts/rules_fr/`](scripts/rules_fr) contient leur traduction française pour le site.
 
 Certains fichiers sont générés. Après avoir changé une règle, un contrôle ou un playbook, lancez ceci et commitez le résultat :
 
@@ -81,6 +81,8 @@ Les règles sont dans [`aetheris/rules/`](aetheris/rules), un fichier YAML par a
 - `check` : une à quatre phrases en anglais, à l'impératif. Dites exactement quel code chercher, et ce qui n'est *pas* une violation, pour que l'assistant ne signale pas du code sûr.
 - `languages` : vide pour tous les langages, sinon des noms en minuscules comme `python` ou `typescript`.
 - `references` : seulement de vrais identifiants vérifiables (CWE, OWASP, RFC, article du RGPD). Laissez la liste vide plutôt que de deviner.
+
+Traduisez ensuite son titre et son `check` dans le fichier du même nom de [`scripts/rules_fr/`](scripts/rules_fr). `source` est l'empreinte du texte anglais : quand une règle et sa traduction ne correspondent plus, `python scripts/gen_rules_docs.py` s'arrête et donne la nouvelle valeur à écrire une fois la traduction à jour.
 
 ## Écrire un contrôle
 

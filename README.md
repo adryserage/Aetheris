@@ -17,7 +17,7 @@ Your assistant chooses which tools to call, reads your code and writes the revie
 
 ![Your assistant calls Aetheris over MCP; Aetheris reads your project, and it only calls the network to look up your packages](https://raw.githubusercontent.com/adryserage/aetheris/main/docs/assets/diagrams/how-it-works.en.svg)
 
-The [website](https://adryserage.github.io/Aetheris/) walks through a real review and holds the full documentation. The [architecture page](https://adryserage.github.io/Aetheris/architecture/) shows how the package is built.
+The [website](https://adryserage.github.io/aetheris/) walks through a real review and holds the full documentation. The [architecture page](https://adryserage.github.io/aetheris/architecture/) shows how the package is built.
 
 ## Install
 
@@ -58,7 +58,7 @@ Run `uvx adryserage-aetheris` as a stdio server.
 
 ### Shared instance over HTTP
 
-`aetheris serve --http` serves the same tools over MCP streamable HTTP, with bearer token or OAuth authentication. The assistant sends file contents and the server reads no disk. Install it with `pip install "adryserage-aetheris[hosted]"` or build the `Dockerfile`. Configuration and limits are in the [hosted mode guide](https://adryserage.github.io/Aetheris/hosted/).
+`aetheris serve --http` serves the same tools over MCP streamable HTTP, with bearer token or OAuth authentication. The assistant sends file contents and the server reads no disk. Install it with `pip install "adryserage-aetheris[hosted]"` or build the `Dockerfile`. Configuration and limits are in the [hosted mode guide](https://adryserage.github.io/aetheris/hosted/).
 
 Then ask your assistant something like "review my staged changes with Aetheris" or "run an Aetheris security audit on this repository".
 
@@ -82,11 +82,11 @@ The 10 agents hold 157 rules, stored as YAML files in [`aetheris/rules/`](https:
 
 ## Without an assistant
 
-`aetheris check` runs the same checks in a terminal or in CI, and can write a SARIF file for GitHub Code Scanning. It does not judge the rules, which need an assistant. See [Checks in CI](https://adryserage.github.io/Aetheris/ci/).
+`aetheris check` runs the same checks in a terminal or in CI, and can write a SARIF file for GitHub Code Scanning. It does not judge the rules, which need an assistant. See [Checks in CI](https://adryserage.github.io/aetheris/ci/).
 
 ## What leaves your machine
 
-In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent (`run_checks` with `agent="dependency"`, or `aetheris check`) and of `check_reachability`. `osv_lookup` and `check_reachability` send package names and versions to the OSV API and CVE ids to the EPSS API, and download the CISA KEV catalog, plus the VulnCheck KEV catalog if you set the optional `VULNCHECK_API_TOKEN`. `depsdev_lookup` sends the names and versions of the npm and PyPI packages to the deps.dev API. The `unverified_package` check of the agent sends the names of little-known packages to the npm and PyPI registries and their download counters, never those of your private registries; to know them, it reads the npm, pip, uv and PDM settings of your machine. `scorecard_lookup` asks deps.dev for the repository of the direct npm and PyPI dependencies, and sends the `owner/repo` names of those on GitHub to the OpenSSF Scorecard API. In the review of a diff, only the packages added or changed are sent. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/Aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
+In local mode, Aetheris reads files under your project directory (or a git worktree of it) and sends nothing to any AI provider. The only network calls are those of the dependency agent (`run_checks` with `agent="dependency"`, or `aetheris check`) and of `check_reachability`. `osv_lookup` and `check_reachability` send package names and versions to the OSV API and CVE ids to the EPSS API, and download the CISA KEV catalog, plus the VulnCheck KEV catalog if you set the optional `VULNCHECK_API_TOKEN`. `depsdev_lookup` sends the names and versions of the npm and PyPI packages to the deps.dev API. The `unverified_package` check of the agent sends the names of little-known packages to the npm and PyPI registries and their download counters, never those of your private registries; to know them, it reads the npm, pip, uv and PDM settings of your machine. `scorecard_lookup` asks deps.dev for the repository of the direct npm and PyPI dependencies, and sends the `owner/repo` names of those on GitHub to the OpenSSF Scorecard API. In the review of a diff, only the packages added or changed are sent. The answers are cached on your machine for 24 hours: see [Security](https://adryserage.github.io/aetheris/security/). Your assistant's own provider still sees whatever your assistant reads, as it does without Aetheris.
 
 ## Contributing
 
@@ -99,7 +99,7 @@ A small change raises the last number of the version (4.0.1), new features or a 
 Releases are rare: the maintainer cuts one when a change matters to many users. Until then, merged changes wait under `[Unreleased]`. To run the current `main` branch instead of the last release:
 
 ```bash
-uvx --from git+https://github.com/adryserage/Aetheris adryserage-aetheris
+uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 ```
 
 ## Author

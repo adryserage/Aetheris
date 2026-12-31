@@ -23,8 +23,8 @@ import requests
 import yaml
 
 from aetheris.cache import Cache, lookup
-from aetheris.changes import content_at, tree_of
 from aetheris.checks.base import CheckContext, make_finding
+from aetheris.checks.dependency import past_of
 from aetheris.checks.registries import (
     MAX_PARENTS,
     Registries,
@@ -300,11 +300,6 @@ def _reader(npm: _NpmProject, rel: str) -> tuple[str, Callable[[str], Names]] | 
     return ("PyPI", _requirements_names) if base == "requirements.txt" else None
 
 
-def _text_at(root: Path, tree: str, rel: str) -> str | None:
-    text = content_at(root, tree, rel)
-    return text if text is None else text.removeprefix("\ufeff")
-
-
 def _npm_of(ctx: CheckContext) -> _NpmProject:
     return _NpmProject(functools.partial(text_of, ctx), None if ctx.root else MAX_PARENTS)
 
@@ -313,7 +308,7 @@ def _added(ctx: CheckContext) -> dict[str, list[Name]]:
     """The names each manifest declares, without those it already had at ctx.base."""
     added: dict[str, list[Name]] = {}
     npm = _npm_of(ctx)
-    old: tuple[Callable[[str], str | None], _NpmProject] | None = None
+    npm_before: _NpmProject | None = None
     for rel in ctx.files:
         found = _reader(npm, rel)
         text = text_of(ctx, rel) if found else None
@@ -326,15 +321,12 @@ def _added(ctx: CheckContext) -> dict[str, list[Name]]:
             if not rel.endswith(".json"):  # manifest_parse reports those
                 ctx.errors.append(f"{CHECK}: cannot parse {printable(rel)} ({type(exc).__name__})")
             continue
-        if ctx.base and ctx.root and names:
-            if old is None:
-                read_old = functools.partial(_text_at, ctx.root, tree_of(ctx.root, ctx.base))
-                old = read_old, _NpmProject(read_old)
-            before, npm_before = old
+        if names and (past := past_of(ctx)):
+            npm_before = npm_before or _NpmProject(functools.partial(text_of, past))
             # With the settings of that time: a catalog can now give a name another source.
             found = _reader(npm_before, rel)
             try:
-                names -= found[1](before(rel) or "")[0] if found else set()
+                names -= found[1](text_of(past, rel) or "")[0] if found else set()
             except _PARSE_ERRORS:  # new, or broken before: every name is an addition
                 pass
         added[rel] = [(ecosystem, name) for name in sorted(names)]

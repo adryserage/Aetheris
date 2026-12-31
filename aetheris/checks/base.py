@@ -4,12 +4,15 @@ import ast
 import os
 import posixpath
 import re
+import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from aetheris.checks.vulnerabilities import Package
 from aetheris.domain import EXPLOITED_RULE, VULNERABLE_RULE, AgentId, Finding, Severity
 from aetheris.files import (
     MAX_FILE_BYTES,
@@ -23,6 +26,9 @@ from aetheris.files import (
     printable,
     read_text,
 )
+
+if TYPE_CHECKING:
+    from aetheris.checks.metrics import FileMetrics
 
 MAX_PER_FILE_PATTERN = 20
 MAX_LINE_CHARS = 2000
@@ -43,8 +49,14 @@ class CheckContext:
     base: str | None = None  # the git revision the files are compared with
     failed: set[str] = field(default_factory=set)
     """The checks that could not do their job: no finding from them proves nothing."""
+    past: "CheckContext | None" = None  # the files at base, once a check needed them
     _cache: dict[str, str | None] = field(default_factory=dict)
     _scripts: dict[str, str] = field(default_factory=dict)
+    _found: dict[str, bool] = field(default_factory=dict)
+    locked: dict[str, list[Package] | Exception] = field(default_factory=dict)
+    """The packages of each lockfile, or why it cannot be parsed."""
+    measured: dict[str, "FileMetrics"] = field(default_factory=dict)
+    """The metrics of each file, for the two agents that use them."""
 
     @classmethod
     def from_contents(cls, files: Iterable[tuple[str, str]]) -> "CheckContext":
@@ -76,7 +88,9 @@ class CheckContext:
     def has_file(self, rel: str) -> bool:
         if self.root is None:
             return rel in self._cache
-        return is_in_root(self.root, rel) and (self.root / rel).is_file()
+        if rel not in self._found:
+            self._found[rel] = is_in_root(self.root, rel) and (self.root / rel).is_file()
+        return self._found[rel]
 
     def matching(self, patterns: Iterable[str]) -> set[str] | None:
         """The files of the project that glob patterns find: `*` and `?`, within one name.
@@ -292,17 +306,39 @@ def split_lines(content: str) -> list[str]:
     return lines
 
 
-def numbered_lines(content: str) -> Iterator[tuple[int, str]]:
+def _numbers_of(hints: Iterable[str], content: str) -> Iterator[int]:
+    """The numbers of the lines that hold one of these lower-case texts, in order."""
+    text = unix_newlines(content).lower()
+    starts = set()
+    for hint in hints:
+        at = text.find(hint)
+        while at >= 0:
+            starts.add(text.rfind("\n", 0, at) + 1)
+            end = text.find("\n", at)
+            at = text.find(hint, end) if end >= 0 else -1
+    number, done = 1, 0
+    for start in sorted(starts):
+        number += text.count("\n", done, start)
+        done = start
+        yield number
+
+
+def numbered_lines(content: str, hints: Iterable[str] | None = None) -> Iterator[tuple[int, str]]:
     """(number, text) of the lines that are not empty, in several parts when one holds a U+2028:
-    for JavaScript it ends a line, so code can hide behind it in a comment."""
-    for number, line in enumerate(split_lines(content), start=1):
-        for part in line.splitlines():
+    for JavaScript it ends a line, so code can hide behind it in a comment.
+
+    hints: only the lines that hold one of these lower-case texts. Few do, and it is much faster.
+    """
+    lines = split_lines(content)
+    numbers = range(1, len(lines) + 1) if hints is None else _numbers_of(hints, content)
+    for number in numbers:
+        for part in lines[number - 1].splitlines():
             yield number, part
 
 
-def code_lines(content: str) -> Iterator[tuple[int, str]]:
+def code_lines(content: str, hints: Iterable[str] | None = None) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
-    for number, line in numbered_lines(content):
+    for number, line in numbered_lines(content, hints):
         stripped = line.strip()
         if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
             yield number, line
@@ -315,6 +351,18 @@ _ENDLESS_NAME = re.compile(
     rf"(?:(?<![{_LETTERS}.])(?:import|from)|,){_GAP}(?:\.{_GAP})*+[{_LETTERS}]*+"
     rf"(?:{_GAP}\.{_GAP}[{_LETTERS}]++){{200}}"
 )
+
+
+# The doubtful escapes of the code under review are not for the user of Aetheris to read.
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="<unknown>")
+
+
+def may_name(content: str, names: re.Pattern[str]) -> bool:
+    """Whether Python code can hold one of these names: a quick look, before it is parsed.
+
+    Python reads `\uff45xec` as `exec`, so only a file in ASCII can be ruled out.
+    """
+    return not content.isascii() or bool(names.search(content))
 
 
 def parse_python(content: str) -> ast.Module | None:
@@ -355,7 +403,7 @@ def scan_patterns(
             if hint in lowered
         ]
         counts: Counter[str] = Counter()
-        for number, line in code_lines(content) if active else ():
+        for number, line in code_lines(content, {hint for hint, _ in active}):
             lowered = line.lower()
             # A dict: a pattern is tried once even when the line holds two of its hints.
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):

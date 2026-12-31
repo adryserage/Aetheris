@@ -7,6 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aetheris.checks import injection, input_validation
+from aetheris.checks.base import may_name
 from aetheris.checks.calls import Script
 from aetheris.registry import PRESETS
 from aetheris.server import NamedFile, list_agents, plan_sent_files, run_checks
@@ -235,3 +236,24 @@ def test_the_arguments_of_a_call_are_disjoint_and_inside_it(text):
         places = script.arguments(opening)
         assert places[0][0] == opening + 1 and places[-1][1] == closing
         assert all(a[1] + 1 == b[0] for a, b in zip(places, places[1:]))
+
+
+def test_the_quick_look_rules_out_no_call_that_runs_code():
+    """A file without any of these words is not parsed."""
+    for name in injection._ALWAYS_SHELL | injection._SHELL_IF_ASKED | {"exec"}:
+        assert may_name(f"import x\n{name}(a)\n", injection._RUNS_CODE)
+    assert not may_name("import x\nexecute(a)\n", injection._RUNS_CODE)
+
+
+def test_a_name_python_normalizes_is_still_seen(repo):
+    assert found(repo, "security", "dynamic_eval", "a.py", "\uff45xec(x)\n")
+    route = "@app.post('/a')\ndef f():\n    open(\uff52equest.args['a'])\n"
+    assert found(repo, "api_contract", "unvalidated_input", "b.py", route)
+
+
+def test_a_script_that_names_no_command_is_not_split(monkeypatch):
+    def refuse(*_):
+        raise AssertionError("split for nothing")
+
+    monkeypatch.setattr(Script, "read", refuse)
+    assert list(injection._javascript("run(`ls ${dir}`)\n", "javascript")) == []

@@ -32,6 +32,15 @@ def test_a_changed_link_that_leaves_the_project_is_skipped(git_repo, tmp_path):
     assert plan_review("diff")["files"] == ["new.py"]
 
 
+def test_a_link_replaced_by_a_file_is_reviewed(git_repo):
+    (git_repo / "link.py").symlink_to("tracked.py")
+    for args in (["add", "."], ["commit", "-q", "-m", "link"]):
+        subprocess.run(["git", "-C", str(git_repo), *args], check=True)
+    (git_repo / "link.py").unlink()
+    write(git_repo, "link.py", "eval(x)\n")
+    assert plan_review("diff")["files"] == ["link.py"]
+
+
 def test_clean_repo_has_no_changes(git_repo):
     assert changed_files(git_repo) == []
 
@@ -68,12 +77,40 @@ def test_a_repository_hidden_in_committed_files_never_runs_a_command(git_repo, t
     assert not marker.exists()
 
 
-def test_a_larger_limit_can_be_asked(git_repo, monkeypatch):
-    monkeypatch.setattr(changes, "MAX_FILE_BYTES", 2)
-    tree = changes.tree_of(git_repo, "HEAD")
-    assert changes.content_at(git_repo, tree, "tracked.py") is None
-    assert changes.content_at(git_repo, tree, "tracked.py", 5) is None
-    assert changes.content_at(git_repo, tree, "tracked.py", 6) == "x = 1\n"
+def test_the_contents_of_a_tree_are_read_in_one_command(git_repo, monkeypatch):
+    texts = {
+        "tracked.py": "x = 1\n",
+        "empty": "",
+        "caf\u00e9\n(1)/a b": "a\r\n\n",
+        "no newline": "a",
+    }
+    for name, text in texts.items():
+        (git_repo / name).parent.mkdir(exist_ok=True)
+        (git_repo / name).write_bytes(text.encode())
+    subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(git_repo), "commit", "-qm", "b"], check=True)
+    ids = changes.files_at(git_repo, changes.tree_of(git_repo, "HEAD"))
+    asked = [*ids.values(), "0" * 40]  # the last one does not exist
+    ran = []
+    git = changes._git
+    monkeypatch.setattr(changes, "_git", lambda *a, **k: ran.append(a) or git(*a, **k))
+    contents = changes.contents_of(git_repo, asked)
+    assert {name: contents[one] for name, one in ids.items()} == texts
+    sizes = changes.sizes_of(git_repo, asked)
+    assert {name: sizes[one] for name, one in ids.items()} == {
+        name: len(text.encode()) for name, text in texts.items()
+    }
+    assert "0" * 40 not in contents and "0" * 40 not in sizes and len(ran) == 2
+
+
+def test_a_download_that_takes_too_long_is_told(git_repo, monkeypatch):
+    """Read ahead, a file can be left out. Asked for, it must not look like one that was not there."""
+    ids = list(changes.files_at(git_repo, changes.tree_of(git_repo, "HEAD")).values())
+    monkeypatch.setattr(changes, "GIT_TIMEOUT_SECONDS", 0)
+    assert changes.contents_of(git_repo, ids) == changes.sizes_of(git_repo, ids) == {}
+    for read in (changes.contents_of, changes.sizes_of):
+        with pytest.raises(GitError):
+            read(git_repo, ids, fetch=True)
 
 
 def test_the_files_of_a_changed_folder_are_not_changes(git_repo, tmp_path):

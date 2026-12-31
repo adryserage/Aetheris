@@ -32,7 +32,7 @@ t:
     outro: C'est une vraie exécution sur un petit fichier, avec le paquet que vous installez. Les constats que votre assistant ajoute en lisant le code comptent de la même façon.
   agents:
     title: Dix agents, 157 règles
-    text: Chaque barre est une règle. Plus elle est haute, plus l'écart est grave. Survolez-en une pour la lire, ouvrez-la pour le texte complet (en anglais).
+    text: Chaque barre est une règle. Plus elle est haute, plus l'écart est grave. Survolez-en une pour la lire, ouvrez-la pour le texte complet.
     count: règles
     names:
       security: [Sécurité, "Injections, contrôle d'accès défaillant, secrets exposés, cryptographie faible."]
@@ -108,7 +108,7 @@ t:
   footer: Logiciel libre sous licence Apache 2.0
 ---
 
-La documentation est en anglais et en français. Les 157 règles restent en anglais, telles que votre assistant les reçoit, et viennent des fichiers que lit le serveur. Ces pages suivent la branche `main` : le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md) liste sous `[Unreleased]` ce qui n'est pas encore publié, et la page [Installation](installation.md#mettre-a-jour-et-lancer-une-version-pas-encore-publiee) dit comment l'utiliser dès maintenant.
+La documentation est en anglais et en français. Votre assistant reçoit les 157 règles en anglais, depuis les mêmes fichiers que les pages de ce site, qui en donnent aussi la traduction. Ces pages suivent la branche `main` : le [journal des changements](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.fr.md) liste sous `[Unreleased]` ce qui n'est pas encore publié, et la page [Installation](installation.md#mettre-a-jour-et-lancer-une-version-pas-encore-publiee) dit comment l'utiliser dès maintenant.
 
 | Page | Contenu |
 | --- | --- |
@@ -116,7 +116,7 @@ La documentation est en anglais et en français. Les 157 règles restent en angl
 | [Déroulé d'une revue](review-flow.md) | Les outils dans l'ordre, sur un exemple réel |
 | [Outils](tools.md) | Arguments, valeurs par défaut, résultats et limites de chaque outil |
 | [Agents](agents.md) | Les 10 agents, leurs contrôles, les préréglages et les langages |
-| [Règles](rules/index.md) | Le texte complet de chaque règle (en anglais) |
+| [Règles](rules/index.md) | Le texte complet de chaque règle |
 | [Playbooks](playbooks.md) | Les 7 méthodes de revue et leur origine |
 | [Contrôles en CI](ci.md) | Les mêmes contrôles sans assistant, et GitHub Code Scanning |
 | [Mode hébergé](hosted.md) | Une instance partagée par HTTP : configuration, authentification, limites |

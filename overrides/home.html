@@ -1,6 +1,6 @@
 {#- Home page. Its words are in the front matter of docs/index.md and docs/index.fr.md, the agents
     and rules come from scripts/docs_home.py. Order below: the mosaic, read left to right. -#}
-{% extends "base.html" %}
+{% extends "main.html" %}
 {% set t = page.meta.t %}
 {% set mosaic = ["security", "code_quality", "metrics", "data_privacy", "api_contract", "dependency", "performance", "architecture", "type_safety", "qa_synthesis"] %}
 {% set icon_copy = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7V3.5h9.5V13H13M3.5 7H13v9.5H3.5z"/></svg>' %}
@@ -10,12 +10,19 @@
 {% block extrahead %}
   <link rel="stylesheet" href="{{ 'assets/stylesheets/home.css' | url }}">
   <script>document.documentElement.classList.add("js")</script>
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Aetheris">
-  <meta property="og:description" content="{{ page.meta.description }}">
-  <meta property="og:url" content="{{ page.canonical_url }}">
-  <meta property="og:image" content="{{ config.site_url }}assets/social.png">
-  <meta name="twitter:card" content="summary_large_image">
+  {{ super() }}
+  <script type="application/ld+json">{{ {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": config.site_name,
+    "description": page.meta.description,
+    "url": page.canonical_url,
+    "applicationCategory": "DeveloperApplication",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"},
+    "author": {"@type": "Person", "name": "Adryan Serage", "url": "https://adryanserage.ca/"},
+    "sameAs": [config.repo_url, "https://pypi.org/project/adryserage-aetheris/"]
+  } | tojson }}</script>
 {% endblock %}
 
 {% block tabs %}{% endblock %}

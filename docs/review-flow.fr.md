@@ -1,3 +1,8 @@
+---
+title: "Comment se déroule une revue de code par IA"
+description: "Les outils que votre assistant appelle pendant une revue de code, dans l'ordre et sur un exemple réel : plan, règles, playbooks, contrôles, puis rapport."
+---
+
 # Déroulé d'une revue
 
 Votre assistant fait une revue avec cinq des sept outils, dans un ordre fixe. Le serveur envoie ces instructions au client à la connexion.

@@ -58,6 +58,7 @@ hosted = ["sentry-sdk>=3.1,<4"]
 
 [project.urls]
 Homepage = "https://github.com/adryserage/aetheris"
+Documentation = "https://adryserage.github.io/aetheris/"
 Repository = "https://github.com/adryserage/aetheris"
 Issues = "https://github.com/adryserage/aetheris/issues"
 Changelog = "https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md"

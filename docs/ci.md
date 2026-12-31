@@ -1,3 +1,8 @@
+---
+title: "Code review checks in CI, without an AI"
+description: "Run the checks of Aetheris in GitHub Actions without an assistant or an API key, as text or as a SARIF file for GitHub Code Scanning."
+---
+
 # Checks in CI
 
 `aetheris check` runs the checks of Aetheris without an assistant, for example in GitHub Actions. They are the same checks as those of the [`run_checks`](tools.md#run_checks) tool, and they need no AI and no API key.

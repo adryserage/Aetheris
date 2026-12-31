@@ -34,6 +34,9 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - L'agent `dependency` appelle un service de plus, [deps.dev](https://deps.dev) (données sous CC BY 4.0). Il reçoit l'écosystème, le nom et la version de chaque paquet npm et PyPI, et rien d'autre (#149).
 - L'agent `dependency` demande aussi à [deps.dev](https://deps.dev) le dépôt que déclarent vos dépendances directes npm et PyPI, et n'envoie à [OpenSSF Scorecard](https://scorecard.dev) que le nom `owner/repo` de ces dépôts (#150).
 - Aetheris demande maintenant les versions actuelles de ses dépendances, ou plus récentes : `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 et `pyyaml` 6.0.5 (#175).
+- Chaque page du site de documentation a son titre, sa description et son aperçu de partage, et ses liens de langue donnent des adresses complètes. Le site a aussi un fichier `llms.txt`, et la page PyPI donne le lien de la documentation (#193).
+- Le site de documentation passe à https://adryserage.github.io/aetheris/, en minuscules, l'adresse que les moteurs de recherche connaissent. L'ancienne adresse, avec un A majuscule, ne répond plus (#193).
+- Les pages des règles du site de documentation sont maintenant en français aussi. Votre assistant reçoit toujours les règles en anglais (#193).
 
 ### 🐛 Corrections
 
@@ -43,6 +46,14 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Un fichier JavaScript avec des milliers de routes et de commandes shell est lu en temps linéaire (#170).
 - Trier ce qui reste de l'élément d'une boucle, comme `sorted(item - others)`, n'est plus signalé comme un tri à sortir de la boucle (#182).
 - `python -m aetheris` et `adryserage-aetheris` acceptent les mêmes arguments que `aetheris`, comme `check`. Avant, ces commandes les ignoraient et démarraient le serveur MCP ; sans argument, elles le démarrent toujours. Un argument inconnu les arrête maintenant avec une erreur (#185).
+- En mode hébergé, un seul chemin fait de milliers de dossiers pouvait bloquer l'agent `security` et épuiser la mémoire (#195).
+- `aetheris check` ne s'arrête plus avec le code 2 quand sa sortie va dans un tube qui n'est pas en UTF-8, comme sous Windows, et qu'un résultat contient un caractère absent de cet encodage. Le SARIF est toujours en UTF-8 (#195).
+- Les avertissements de Python sur le code relu n'apparaissent plus parmi les messages d'Aetheris (#195).
+- Avec `base`, l'agent `dependency` est beaucoup plus rapide sur un projet qui a beaucoup de manifestes : il lançait deux commandes git pour chacun, dans chaque contrôle (#195).
+- Un lien remplacé par un fichier ordinaire n'est plus oublié dans la revue d'un diff (#199).
+- Une réponse d'OSV qui n'a pas la forme attendue ne fait plus disparaître les vulnérabilités des autres paquets : ceux qu'elle concernait sont signalés comme non vérifiés (#199).
+- `aetheris install` et `aetheris uninstall` disent quand une configuration ne peut pas être écrite et continuent avec les autres clients, au lieu de s'arrêter là. Le code de sortie reste 1 (#199).
+- `aetheris check` prend environ deux fois moins de temps sur un gros projet JavaScript ou TypeScript : 11 s au lieu de 24 s sur 2 000 fichiers, sans l'agent `dependency` (#199).
 
 ## [7.1.0] - 2026-12-27
 

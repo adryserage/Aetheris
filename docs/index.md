@@ -108,7 +108,7 @@ t:
   footer: Open source under the Apache License 2.0
 ---
 
-The documentation is in English and in French. The 157 rules stay in English, as your assistant receives them, and come from the same files the server reads. These pages follow the `main` branch: the [changelog](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md) lists what is not released yet under `[Unreleased]`, and [Installation](installation.md#updating-and-running-a-version-not-released-yet) says how to use it now.
+The documentation is in English and in French. Your assistant receives the 157 rules in English, from the same files as the pages of this site, which also have a French translation. These pages follow the `main` branch: the [changelog](https://github.com/adryserage/aetheris/blob/main/CHANGELOG.md) lists what is not released yet under `[Unreleased]`, and [Installation](installation.md#updating-and-running-a-version-not-released-yet) says how to use it now.
 
 | Page | What it covers |
 | --- | --- |

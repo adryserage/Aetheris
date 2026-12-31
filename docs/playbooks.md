@@ -1,3 +1,8 @@
+---
+title: "Code review playbooks for AI assistants"
+description: "Review methods your assistant follows step by step, such as differential review and variant analysis, adapted from Trail of Bits Skills."
+---
+
 # Playbooks
 
 A playbook is a review method your assistant follows step by step, such as a differential review of a diff. Aetheris has 7. They are adapted from [Trail of Bits Skills](https://github.com/trailofbits/skills) and served by the `get_playbook` tool.
