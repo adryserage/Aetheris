@@ -25,6 +25,7 @@ from itertools import chain
 from typing import Any
 
 import requests
+from cvss import CVSS3, CVSS4, CVSSError
 
 from aetheris.cache import Cache, lookup
 from aetheris.domain import EPSS_FIX_NOW, Severity, severity_rank
@@ -52,6 +53,7 @@ MAX_SUMMARY_CHARS = 300
 MAX_DETAILS_CHARS = 1500
 MAX_FUNCTIONS = 50
 MAX_FUNCTION_CHARS = 200
+MAX_VECTOR_CHARS = 300  # a CVSS 4 vector with every metric has about 200
 CUT = "…"  # ends a text or a list that was cut
 
 Package = tuple[str, str, str]  # (ecosystem, name, version)
@@ -225,6 +227,11 @@ def _trim(advisory: object) -> dict[str, Any]:
         "database_specific": {
             "severity": str(_dict(advisory.get("database_specific")).get("severity"))[:20]
         },
+        "severity": [
+            {"score": score}
+            for rating in dicts(advisory.get("severity"))[:MAX_SHOWN]
+            if isinstance(score := rating.get("score"), str) and len(score) <= MAX_VECTOR_CHARS
+        ],
         "affected": [
             {
                 "package": {"ecosystem": package.get("ecosystem"), "name": package.get("name")},
@@ -510,9 +517,27 @@ def _flaw(ids: list[str], advisories: dict[str, dict[str, Any]], package: Packag
 
 
 def _severity(advisories: list[dict[str, Any]]) -> Severity | None:
-    levels = (advisory["database_specific"]["severity"].upper() for advisory in advisories)
-    known = [_SEVERITIES[level] for level in levels if level in _SEVERITIES]
-    return min(known, key=severity_rank, default=None)
+    levels = chain(*map(_levels, advisories))
+    return min(levels, key=severity_rank, default=None)
+
+
+def _levels(advisory: dict[str, Any]) -> list[Severity]:
+    """The severity an advisory gives, or else those of its CVSS vectors."""
+    given = _SEVERITIES.get(advisory["database_specific"]["severity"].upper())
+    if given:
+        return [given]
+    ratings = (_cvss_rating(rating["score"]) for rating in advisory["severity"])
+    return [_SEVERITIES[rating] for rating in ratings if rating in _SEVERITIES]
+
+
+def _cvss_rating(vector: str) -> str:
+    """The rating of a CVSS 3 or 4 vector, such as HIGH. Empty for anything else."""
+    try:
+        if vector.startswith("CVSS:4.0/"):
+            return str(CVSS4(vector).severity).upper()
+        return str(CVSS3(vector).severities()[0]).upper()
+    except CVSSError:
+        return ""
 
 
 def _affected_functions(advisory: dict[str, Any], package: Package) -> Iterator[str]:

@@ -67,9 +67,10 @@ L'exemple publie la 4.0.1. Choisissez le numéro à partir de la dernière étiq
 Il construit ensuite le paquet et la documentation. Le paquet attend l'approbation `pypi`, puis part sur PyPI par Trusted Publishing, sans jeton. Une fois sur PyPI :
 
 - la release GitHub est créée, avec les notes de la section de la version dans `CHANGELOG.md`, en anglais ;
-- cette documentation est déployée sur GitHub Pages, en anglais et en français.
+- cette documentation est déployée sur GitHub Pages, en anglais et en français ;
+- la version est ajoutée au [registre MCP](https://registry.modelcontextprotocol.io), à partir de `server.json`, dont le workflow remplit la version. Le registre vérifie la ligne `mcp-name` de `README.md` sur PyPI : gardez-la.
 
-Si l'approbation est refusée ou si l'envoi vers PyPI échoue, ni l'un ni l'autre n'a lieu. Corrigez la cause et relancez (voir plus bas).
+Si l'approbation est refusée ou si l'envoi vers PyPI échoue, rien de tout cela n'a lieu. Corrigez la cause et relancez (voir plus bas).
 
 ## Publier la documentation sans release
 

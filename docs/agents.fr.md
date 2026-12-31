@@ -60,7 +60,7 @@ Avec `base`, la révision git que donne `plan_review`, `osv_lookup`, `depsdev_lo
 
 Un paquet absent de tout fichier de verrouillage est cherché tel que le manifeste le déclare, comme une version exacte qui diffère de ce fichier et chaque version épinglée de `requirements.txt`, car pip ne lit aucun fichier de verrouillage. Dans les deux fichiers Python, il ne cherche que les versions exactes, comme `requests==2.19.0`, ou `requests = "2.19.0"` dans les tables de Poetry. Dans les deux autres, il cherche `^1.2.3` et `~1.2.3` comme la version 1.2.3, qui peut être plus ancienne que celle que vous avez installée. Une plage comme `>=1.2.3` ou `==1.2.*` est ignorée, et un joker npm comme `1.x` est envoyé tel quel : ses vulnérabilités peuvent donc passer inaperçues.
 
-Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, et un avis qui n'en donne pas, ou qui n'a pas pu être lu, compte comme `high`. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
+Chaque paquet vulnérable donne un constat. Sa gravité est la plus haute de ses avis, lue dans son vecteur CVSS 3 ou 4 quand il ne donne que lui. Un avis qui n'a ni l'un ni l'autre, ou qui n'a pas pu être lu, compte comme `high`. Une vulnérabilité publiée sous plusieurs identifiants (GHSA, PYSEC, CVE) compte une fois. Le message liste les cinq plus urgentes avec leur CVE, leur gravité et la version corrigée dans votre série de versions, puis la première version qui les corrige toutes, et une priorité :
 
 | Priorité | Quand |
 | --- | --- |

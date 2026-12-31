@@ -1,4 +1,4 @@
-# Release: version guard, build, publish to PyPI, GitHub release, docs.
+# Release: version guard, build, publish to PyPI, GitHub release, MCP registry, docs.
 # Runs only on a pushed vX.Y.Z tag or a manual dispatch: releases are a deliberate decision.
 
 name: Release
@@ -170,6 +170,48 @@ jobs:
           body_path: release_notes.md
           draft: false
           prerelease: ${{ steps.notes.outputs.prerelease }}
+
+  # The registry reads the mcp-name line of the README on PyPI, to prove that the package is ours.
+  mcp-registry:
+    name: Publish to the MCP registry
+    needs: [guard, build, publish]
+    if: ${{ always() && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.63/mcp-publisher_linux_amd64.tar.gz
+      PUBLISHER_SHA256: f941fe70294f400d98705b584c889d68172409eca22b392cc1e0a59eaf2ae043
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.guard.outputs.tag }}
+          persist-credentials: false
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL --retry 3 -o publisher.tar.gz "$PUBLISHER"
+          echo "$PUBLISHER_SHA256  publisher.tar.gz" | sha256sum -c
+          tar xzf publisher.tar.gz mcp-publisher
+
+      - name: Set the version in server.json
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          jq --arg v "$VERSION" '.version = $v | .packages[].version = $v' server.json > versioned.json
+          mv versioned.json server.json
+
+      - name: Publish server.json
+        run: |
+          ./mcp-publisher login github-oidc
+          # PyPI can take a moment to show the new version.
+          for wait in 15 30 60 0; do
+            ./mcp-publisher publish && exit 0
+            sleep "$wait"
+          done
+          exit 1
 
   build-docs:
     name: Build documentation

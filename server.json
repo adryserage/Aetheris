@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.adryserage/aetheris",
+  "title": "Aetheris",
+  "description": "Code review rules and reproducible checks for AI coding assistants. No API key needed.",
+  "websiteUrl": "https://adryserage.github.io/aetheris/",
+  "repository": {
+    "url": "https://github.com/adryserage/aetheris",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "adryserage-aetheris",
+      "version": "0.0.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

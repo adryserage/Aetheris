@@ -123,7 +123,7 @@ A vulnerable package is often installed without its vulnerable function ever bei
 
 Returns `package`, `version`, `ecosystem` and:
 
-- `vulnerabilities`: the first 30, the most urgent first, and `vulnerability_count` for all of them. Each has its `ids`, `cve`, `severity` (null when the advisory gives none, which counts as `high`), `fixed` version, `summary`, `details`, `functions`, `url`, `exploited` and `can_lower`.
+- `vulnerabilities`: the first 30, the most urgent first, and `vulnerability_count` for all of them. Each has its `ids`, `cve`, `severity` (null when the advisory gives neither a severity nor a CVSS 3 or 4 vector, which counts as `high`), `fixed` version, `summary`, `details`, `functions`, `url`, `exploited` and `can_lower`.
 - `functions`: the vulnerable functions. Only Go and Rust advisories list them. For npm and PyPI, the name is in `summary` or `details`, when the advisory gives it.
 - `exploited`: whether the vulnerability is in CISA KEV or, with its token, in VulnCheck KEV, or null when that is not known, for example without a CVE or with out-of-date data.
 - `can_lower`: `false` for a vulnerability in CISA KEV or VulnCheck KEV, a malicious package, or when an advisory or a KEV catalog could not be read, or only from an expired answer of the cache.

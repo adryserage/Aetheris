@@ -3,7 +3,7 @@ site_description: MCP server that gives AI coding assistants review rules, playb
 site_url: https://adryserage.github.io/aetheris/
 repo_url: https://github.com/adryserage/aetheris
 repo_name: adryserage/aetheris
-copyright: Created by <a href="https://adryanserage.ca/en/">Adryan Serage</a>
+copyright: Created by <a href="https://adryanserage.ca/en/work/aetheris/">Adryan Serage</a>
 
 theme:
   name: material
@@ -57,7 +57,7 @@ plugins:
           name: Français
           build: true
           site_description: Serveur MCP qui donne aux assistants de code IA des règles de revue, des playbooks et des contrôles sans IA
-          copyright: Créé par <a href="https://adryanserage.ca/">Adryan Serage</a>
+          copyright: Créé par <a href="https://adryanserage.ca/realisations/aetheris/">Adryan Serage</a>
           nav_translations:
             Home: Accueil
             Getting started: Pour commencer

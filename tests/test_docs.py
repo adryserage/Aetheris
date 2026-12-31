@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -141,6 +142,12 @@ def test_diagrams_are_up_to_date(tmp_path):
     checks = sum(map(len, CHECK_NAMES.values()))
     drawing = (folder / "architecture.html").read_text(encoding="utf-8")
     assert f"{checks} checks, " in drawing and f"({rules} rules)" in drawing
+
+
+def test_the_readme_proves_the_package_to_the_mcp_registry():
+    server = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"<!-- mcp-name: {server['name']} -->" in readme
 
 
 @pytest.mark.parametrize("suffix", ["", ".fr"])

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 import requests
+from cvss import CVSS3, CVSS4
 from hypothesis import given
 from hypothesis import strategies as st
 from urllib3.connection import HTTPConnection, HTTPSConnection
@@ -134,6 +135,68 @@ def test_the_highest_severity_counts_and_high_when_none_is_given(repo, services)
     install(repo, lodash="1.0.0", silent="1.0.0", half="1.0.0")
     found = {f["message"].split()[1]: f["severity"] for f in run_checks("dependency")["findings"]}
     assert found == {"lodash@1.0.0": "critical", "silent@1.0.0": "high", "half@1.0.0": "high"}
+
+
+V3, V4 = "CVSS:3.1/AV:N/AC:L/PR:N/", "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/"
+
+
+# Scores published by FIRST: https://www.first.org/cvss/v4.0/examples
+@pytest.mark.parametrize(
+    "vector, score, severity",
+    [
+        (V3 + "UI:N/S:C/C:H/I:H/A:H", 10.0, "critical"),
+        (V3 + "UI:N/S:U/C:H/I:N/A:N", 7.5, "high"),
+        (V3 + "UI:R/S:C/C:L/I:L/A:N", 6.1, "medium"),
+        ("CVSS:3.0/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H", 7.8, "high"),
+        ("CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:N", 3.3, "low"),
+        (V4 + "UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N", 9.3, "critical"),
+        (V4 + "UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:A", 8.7, "high"),
+        (V4 + "UI:N/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N", 6.9, "medium"),
+        (V4 + "UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N/E:U/CR:L/IR:L/AR:L", 2.7, "low"),
+    ],
+)
+def test_an_advisory_without_a_severity_takes_the_one_of_its_vector(
+    repo, services, vector, score, severity
+):
+    is_v4 = vector.startswith("CVSS:4")
+    assert float(CVSS4(vector).base_score if is_v4 else CVSS3(vector).scores()[0]) == score
+    ratings = [{"type": "CVSS_V4" if is_v4 else "CVSS_V3", "score": vector}]
+    services.add(advisory("A-1") | {"severity": ratings})
+    install(repo, lodash="1.0.0")
+    assert only_finding()["severity"] == severity
+    assert only_finding()["severity"] == severity  # from the cache
+
+
+@pytest.mark.parametrize(
+    "ratings",
+    [
+        [{"type": "CVSS_V2", "score": "AV:N/AC:L/Au:N/C:N/I:N/A:P"}],
+        [{"type": "CVSS_V3", "score": V3 + "UI:N/S:U/C:N/I:N/A:N"}],  # a score of 0
+        [{"type": "CVSS_V3", "score": V3}],
+        [{"type": "CVSS_V4", "score": V4 + "UI:N/" + "S:P/" * 100}],
+        [{"type": "CVSS_V3", "score": 3.3}, "low", None],
+        "low",
+    ],
+)
+def test_an_advisory_whose_vector_says_nothing_stays_high(repo, services, ratings):
+    services.add(advisory("A-1") | {"severity": ratings})
+    install(repo, lodash="1.0.0")
+    assert only_finding()["severity"] == "high"
+
+
+def test_the_severity_an_advisory_gives_comes_before_its_vector(repo, services):
+    ratings = [{"type": "CVSS_V3", "score": V3 + "UI:N/S:C/C:H/I:H/A:H"}]
+    services.add(advisory("A-1", severity="LOW") | {"severity": ratings})
+    install(repo, lodash="1.0.0")
+    assert only_finding()["severity"] == "low"
+
+
+@given(
+    st.text(max_size=40) | st.from_regex(r"CVSS:(3\.[01]|4\.0)(/[A-Z]{1,3}:[A-Z])*", fullmatch=True)
+)
+def test_any_vector_gives_a_rating_or_nothing(vector):
+    ratings = {"", "NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"}
+    assert vulnerabilities._cvss_rating(vector) in ratings
 
 
 @pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])

@@ -7,7 +7,7 @@ description: "Les deux points d'entrée d'Aetheris, stdio en local et HTTP en mo
 
 Aetheris a deux points d'entrée, qui servent les sept mêmes outils. En mode local, le serveur stdio lit votre projet sur le disque. En mode hébergé, une application HTTP vérifie un jeton Bearer, et votre assistant envoie le contenu des fichiers à chaque appel. Aucun des deux modes n'appelle de modèle de langage.
 
-![Architecture d'Aetheris : le serveur stdio et l'application HTTP hébergée servent les outils MCP, qui utilisent le registre, la sélection des fichiers, les contrôles déterministes et la synthèse](assets/diagrams/architecture.fr.svg)
+![Architecture d'Aetheris : le serveur stdio et l'application HTTP hébergée servent les outils MCP, qui utilisent le registre, la sélection des fichiers, les contrôles déterministes et la synthèse, et aetheris check lance les mêmes contrôles sans assistant](assets/diagrams/architecture.fr.svg)
 
 [Ouvrir le schéma interactif](assets/diagrams/architecture.html) (en anglais). Sélectionnez une boîte pour voir son rôle et les lignes de code d'où elle vient.
 

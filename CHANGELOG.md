@@ -9,7 +9,7 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
-## [7.2.0] - 2026-12-28
+## [7.2.0] - 2026-12-31
 
 ### ✨ Added
 
@@ -25,6 +25,8 @@ and a small change raises the last number of the version, new features or a secu
 - An `aetheris.toml` file at the root of the project can list the licences you refuse and those you allow. A package that breaks the policy is reported with its licence (`refused_license`, DEP-015), and an unknown licence never counts as allowed (#143).
 - New command `aetheris check`: the checks without an assistant, in a terminal or in CI, as text or as a SARIF file for GitHub Code Scanning. `--fail-on` sets the severity that fails the build, and a check that could not do its job never passes for a clean result (#144).
 - The `dependency` agent names the direct dependencies whose `Maintained` control is at 0 on OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), and those without a GitHub repository or a score (`unchecked_packages`, DEP-011) (#143).
+- When an advisory gives a CVSS 3 or 4 vector but no severity, the `dependency` agent and `check_reachability` compute the severity from the vector. It no longer counts as `high` (#177).
+- Aetheris is listed in the official MCP registry, as `io.github.adryserage/aetheris` (#193).
 
 ### 🔄 Changed
 
@@ -33,7 +35,7 @@ and a small change raises the last number of the version, new features or a secu
 - The exact versions in the Poetry tables of `pyproject.toml` are looked up too, for vulnerabilities as well (#149).
 - The `dependency` agent calls one more service, [deps.dev](https://deps.dev) (data under CC BY 4.0). It gets the ecosystem, name and version of each npm and PyPI package, and nothing else (#149).
 - The `dependency` agent also asks [deps.dev](https://deps.dev) for the repository your direct npm and PyPI dependencies declare, and sends [OpenSSF Scorecard](https://scorecard.dev) only the `owner/repo` name of these repositories (#150).
-- Aetheris now requires the current releases of its dependencies, or later ones: `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 and `pyyaml` 6.0.5 (#175).
+- Aetheris now requires the current releases of its dependencies, or later ones: `mcp` 2.4.1, `pydantic` 2.14.4, `pathspec` 1.1.1, `requests` 2.34.2 and `pyyaml` 6.0.5 (#175). It has one more, `cvss` 3.6, which computes CVSS scores (#177).
 - Each page of the documentation site has its own title, description and share card, and its language links give full addresses. The site also has an `llms.txt` file, and the PyPI page links to the documentation (#193).
 - The documentation site moves to https://adryserage.github.io/aetheris/, in lower case, the address that search engines know. The former address, with a capital A, no longer answers (#193).
 - The rule pages of the documentation site are now in French too. Your assistant still receives the rules in English (#193).
