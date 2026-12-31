@@ -67,9 +67,10 @@ The example releases 4.0.1. Pick the number from the last tag:
 It then builds the package and the documentation. The package waits for the `pypi` approval, then goes to PyPI with Trusted Publishing, without a token. Once PyPI has it:
 
 - the GitHub release is created, with the notes taken from the version's section in `CHANGELOG.md`, in English;
-- this documentation is deployed to GitHub Pages, in English and in French.
+- this documentation is deployed to GitHub Pages, in English and in French;
+- the version is added to the [MCP registry](https://registry.modelcontextprotocol.io), from `server.json`, whose version the workflow fills in. The registry checks the `mcp-name` line of `README.md` on PyPI, so keep it.
 
-If the approval is refused or the PyPI upload fails, neither happens. Fix the cause and run the release again (below).
+If the approval is refused or the PyPI upload fails, none of this happens. Fix the cause and run the release again (below).
 
 ## Publishing the documentation without a release
 
@@ -89,4 +90,4 @@ To rerun the workflow for a tag that already exists:
 gh workflow run release.yml --ref v4.0.1 -f tag=v4.0.1
 ```
 
-PyPI refuses a version it already has. When the package is already published, add `-f skip_pypi=true`. Add `-f skip_docs=true` to leave the documentation as it is.
+PyPI refuses a version it already has. When the package is already published, add `-f skip_pypi=true`. Add `-f skip_docs=true` to leave the documentation as it is. The MCP registry also refuses a version it already has: that job then fails, without stopping the others.

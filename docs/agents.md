@@ -60,7 +60,7 @@ With `base`, the git revision `plan_review` gives, `osv_lookup`, `depsdev_lookup
 
 A package that no lockfile holds is looked up as the manifest declares it, and so are an exact version that differs from the lockfile and every pin of `requirements.txt`, because pip reads no lockfile. In the two Python files, it only looks up exact pins, such as `requests==2.19.0`, or `requests = "2.19.0"` in the tables of Poetry. In the other two, it looks up `^1.2.3` and `~1.2.3` as version 1.2.3, which may be older than the one you have installed. A range such as `>=1.2.3` or `==1.2.*` is skipped, and an npm wildcard such as `1.x` is sent as written, so its vulnerabilities can be missed.
 
-Each vulnerable package gives one finding. Its severity is the highest of its advisories, and an advisory without one, or that could not be read, counts as `high`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
+Each vulnerable package gives one finding. Its severity is the highest of its advisories, read in its CVSS 3 or 4 vector when it only gives that. An advisory with neither, or that could not be read, counts as `high`. A vulnerability published under several ids (GHSA, PYSEC, CVE) counts once. The message lists the five most urgent ones with their CVE, severity and fixed version in your release line, then the first version that fixes them all, and a priority:
 
 | Priority | When |
 | --- | --- |

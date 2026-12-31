@@ -1,5 +1,7 @@
 # Aetheris
 
+<!-- mcp-name: io.github.adryserage/aetheris -->
+
 Code review rules and reproducible checks for your AI coding assistant, served over MCP. Your assistant does the reasoning, so Aetheris needs no API key and costs nothing to run.
 
 [![PyPI](https://img.shields.io/pypi/v/adryserage-aetheris)](https://pypi.org/project/adryserage-aetheris/) [![Downloads](https://static.pepy.tech/badge/adryserage-aetheris)](https://pepy.tech/projects/adryserage-aetheris) [![Downloads per month](https://img.shields.io/pypi/dm/adryserage-aetheris)](https://pypistats.org/packages/adryserage-aetheris)
@@ -104,7 +106,7 @@ uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 
 ## Author
 
-Aetheris is created and maintained by [Adryan Serage](https://adryanserage.ca/en/).
+Aetheris is created and maintained by [Adryan Serage](https://adryanserage.ca/en/work/aetheris/).
 
 ## License
 

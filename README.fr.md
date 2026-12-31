@@ -104,7 +104,7 @@ uvx --from git+https://github.com/adryserage/aetheris adryserage-aetheris
 
 ## Auteur
 
-Aetheris est créé et maintenu par [Adryan Serage](https://adryanserage.ca/).
+Aetheris est créé et maintenu par [Adryan Serage](https://adryanserage.ca/realisations/aetheris/).
 
 ## Licence
 
