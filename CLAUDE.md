@@ -4,7 +4,7 @@ MCP server that gives AI coding assistants code review rules and reproducible ch
 
 ## Commands
 
-- Install: `python -m venv .venv && source .venv/bin/activate`, then `pip install -e ".[hosted]" pytest pytest-cov hypothesis black isort flake8 mypy types-requests types-PyYAML -r requirements-docs.txt` (Python 3.13 or later).
+- Install: `python -m venv .venv && source .venv/bin/activate`, then `pip install -e ".[hosted]" pytest pytest-xdist hypothesis black isort flake8 mypy types-requests types-PyYAML -r requirements-docs.txt` (Python 3.13 or later).
 - Check a change, as CI does:
 
   ```bash
@@ -12,10 +12,11 @@ MCP server that gives AI coding assistants code review rules and reproducible ch
   isort --check-only --profile black aetheris tests scripts
   flake8 aetheris tests scripts --max-line-length=100 --extend-ignore=E203,W503,E501,E402,F401
   mypy aetheris
-  pytest tests -q
+  pytest tests -q -n 4
   mkdocs build --strict
   ```
 
+- Before a pull request, run the test files your change touches. Once it is open, read the full suite in its "CI OK" check instead of running it again.
 - After a change to a rule, a check or a playbook: `python scripts/gen_rules_docs.py` and `python scripts/gen_diagrams.py`, then commit the result.
 
 ## Structure
@@ -34,6 +35,11 @@ MCP server that gives AI coding assistants code review rules and reproducible ch
 - Documents are in English with a French version next to them (`<name>.fr.md`): change both. This file has no French version.
 - A pull request that changes `aetheris/` or `pyproject.toml` adds a line under `[Unreleased]` in `CHANGELOG.md` and `CHANGELOG.fr.md`, or carries the `no changelog` label.
 - `main` changes only through a pull request.
+
+## Deployment
+
+- A merge into `main` redeploys the hosted server through Coolify (application `Aetheris`, project `MCP Hub`). The work is done when the deployment of the merged commit is `finished`; if it failed, read its log and deploy again.
+- The documentation site is published by hand or with a release, not by a merge.
 
 ## Release
 

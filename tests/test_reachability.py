@@ -491,9 +491,9 @@ def test_every_generated_import_is_found_at_its_line(quote, before, sub):
 )
 def test_a_hostile_file_of_1_mib_takes_seconds(osv, name, piece):
     content = piece * (2**20 // len(piece))
-    started = time.monotonic()
+    started = time.process_time()
     sent({name: content, "b.js": "lodash"}, **(LODASH if name == "a.js" else YAML))
-    assert time.monotonic() - started < 20
+    assert time.process_time() - started < 20
 
 
 # --- Dependency ---

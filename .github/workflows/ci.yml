@@ -78,17 +78,31 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: pip install -e ".[hosted]" pytest pytest-cov hypothesis
+        run: pip install -e ".[hosted]" pytest pytest-xdist hypothesis
 
-      - name: Run tests (coverage printed on 3.13)
-        env:
-          PYTHON_VERSION: ${{ matrix.python-version }}
-        run: |
-          if [ "$PYTHON_VERSION" = "3.13" ]; then
-            pytest tests/ -v --cov=aetheris --cov-report=term-missing
-          else
-            pytest tests/ -v
-          fi
+      - name: Run tests
+        run: pytest tests -q -n 4
+
+  # Slower than the tests and required by nothing: "CI OK" does not wait for it.
+  coverage:
+    name: Coverage
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install dependencies
+        run: pip install -e ".[hosted]" pytest pytest-cov pytest-xdist hypothesis
+
+      - name: Print the coverage
+        run: pytest tests -q -n 4 --cov=aetheris --cov-report=term-missing
 
   build:
     name: Build and check package
