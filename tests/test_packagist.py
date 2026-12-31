@@ -285,6 +285,11 @@ def test_any_composer_file_is_read_or_told(held, name):
         ("<4.0.0-RC2", ["4.0.0-RC1", "4.0.0-beta9"], ["4.0.0-RC2", "4.0.0"]),
         ("<1.3", ["1.2.x-dev"], ["1.3.x-dev"]),
         ("*", ["0.1", "99"], []),
+        (">=2.0.0@RC <=2.2.17", ["2.0.0-RC1", "2.2.17"], ["2.0.0-beta1", "2.2.18"]),
+        (">=2.0@dev,<3|4.0@beta", ["2.0-dev", "4.0-beta"], ["3.0", "4.0"]),
+        (">=2.0.0-beta.1,<2.1", ["2.0.0b2", "2.0.0-B1"], ["2.0.0a3", "2.0.0-a"]),
+        ("<4.0.0-alpha2", ["4.0.0-a1", "4.0.0a"], ["4.0.0-a2", "4.0.0-b1"]),
+        ("=1.2.0", ["1.2.0-stable"], ["1.2.1-stable"]),
     ],
 )
 def test_the_versions_of_a_constraint_are_those_of_composer(constraint, inside, outside):
@@ -294,7 +299,21 @@ def test_the_versions_of_a_constraint_are_those_of_composer(constraint, inside, 
 
 
 @pytest.mark.parametrize(
-    "constraint", ["", "^1.0", "~1.2", "<4.x", "1.0,", ">=1.0 or 2", "!=1", None, 3, "<1" * 9999]
+    "constraint",
+    [
+        "",
+        "^1.0",
+        "~1.2",
+        "<4.x",
+        "1.0,",
+        ">=1.0 or 2",
+        "!=1",
+        "1.0-beta1@RC",
+        "1.0@x",
+        None,
+        3,
+        "<1" * 9999,
+    ],
 )
 def test_a_constraint_written_otherwise_is_refused(constraint):
     if constraint == "1.0,":

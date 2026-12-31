@@ -127,6 +127,9 @@ _VERSION = re.compile(r"v?(?:(\d{1,9})!)?(\d{1,18}(?:\.\d{1,18})*)([\w.\-]*)(?:\
 _VersionKey = tuple[Any, ...]
 # Composer orders `1.0-p1` after 1.0, and the branch `1.x-dev` after every 1.0.
 _COMPOSER_PATCH = re.compile(r"[.\-]?(?:patch|pl|p)[.\-]?(\d*)$", re.I)
+# For Composer, `2.0b2` is `2.0-beta2`, `2.0-a` is `2.0-alpha` and `2.0-stable` is `2.0`.
+_COMPOSER_STABLE = re.compile(r"[._\-]?stable$", re.I)
+_COMPOSER_SHORT = re.compile(r"(?<=\d)[._\-]?([ab])(?=[.\-]?\d|$)", re.I)
 _COMPOSER_BRANCH = re.compile(r"\.x-dev$", re.I)
 
 
@@ -137,6 +140,10 @@ def version_key(version: str, ecosystem: str = "") -> _VersionKey | None:
         return None
     if ecosystem == "Packagist":
         version = _COMPOSER_PATCH.sub(r".post\1", version.strip())
+        version = _COMPOSER_STABLE.sub("", version)
+        version = _COMPOSER_SHORT.sub(
+            lambda short: "-alpha" if short[1] in "aA" else "-beta", version
+        )
         version = _COMPOSER_BRANCH.sub(".9999999-dev", version)
     match = _VERSION.fullmatch(version.strip())
     if match is None:

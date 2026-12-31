@@ -3,7 +3,14 @@ import json
 import pytest
 import requests
 
-from aetheris.checks import CHECKS, dependency, depsdev, packagist, vulnerabilities
+from aetheris.checks import (
+    CHECKS,
+    CheckContext,
+    dependency,
+    depsdev,
+    packagist,
+    vulnerabilities,
+)
 from aetheris.checks.dependency import (
     parse_package_json,
     parse_pubspec,
@@ -293,6 +300,26 @@ def test_a_dart_package_written_wrong_is_not_read(repo, looked_up, source, versi
     write(repo, "pubspec.lock", lock % (source, version) + '    version: "2.0.0" \t# kept\n')
     run_checks("dependency")
     assert sorted(looked_up) == [("a", "1.0.0"), ("b", "2.0.0")]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16"])
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        ("requirements.txt", "a==1.0\r\nb==2.0\r\n"),
+        ("package.json", '{"dependencies": {"a": "1.0", "b": "2.0"}}'),
+        ("composer.json", '{"require": {"v/a": "1.0", "v/b": "2.0"}}'),
+        ("pyproject.toml", '[project]\ndependencies = ["a==1.0", "b==2.0"]\n'),
+    ],
+)
+def test_no_package_of_a_file_saved_on_windows_is_left_out(git_repo, encoding, name, text):
+    (git_repo / name).write_bytes(text.encode(encoding))
+    commit(git_repo)
+    now = CheckContext(root=git_repo, files=[name])
+    sent = CheckContext.from_contents([(name, "\ufeff" + text)])
+    for ctx in (now, dependency.PastContext(git_repo, "HEAD"), sent):
+        (found,) = dict(dependency.manifests(ctx)).values()
+        assert [package[2] for package in found] == ["1.0", "2.0"]
 
 
 def test_a_comment_does_not_end_the_packages_of_pnpm(repo, looked_up):

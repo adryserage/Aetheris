@@ -32,6 +32,10 @@ _NUMBER = r"v?\d[\w.+\-]*+"
 _BOUND = re.compile(rf"(<=|>=|<|>|==|=|)\s*+({_NUMBER})(?:\s*+,\s*+|\s++|$)", re.ASCII)
 _BRANCH = re.compile(r"v?(\d{1,18}(?:\.\d{1,18}){0,3})\.[x*]", re.ASCII)
 _HYPHEN = re.compile(rf"({_NUMBER})\s++-\s++({_NUMBER})", re.ASCII)
+# `2.0@RC` is `2.0-RC`. On a version that is already a pre-release, the flag is refused.
+_STABILITY = re.compile(
+    r"(?<![\w.+\-])(v?\d[\d.]*+)@(RC|beta|alpha|dev)(?=[\s,]|$)", re.I | re.ASCII
+)
 _HOLDS = {
     "<": lambda version, limit: version < limit,
     "<=": lambda version, limit: version <= limit,
@@ -58,7 +62,7 @@ def _next(version: str) -> str:
 
 def _bounds(text: str) -> _Bounds:
     """Those of one range: `>=1.0,<1.2`, `>=1.0 <1.2` or `1.0 - 1.2`. Raises ValueError."""
-    text = text.strip()
+    text = _STABILITY.sub(r"\1-\2", text.strip())
     if text == "*":
         return []
     if match := _BRANCH.fullmatch(text):

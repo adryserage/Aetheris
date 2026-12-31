@@ -17,6 +17,11 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 - `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).
 
+### 🐛 Corrections
+
+- Les fichiers qui commencent par une marque d'ordre des octets (BOM) ou qui sont en UTF-16, comme les outils de Windows les écrivent, sont lus comme les autres. Le premier paquet d'un tel `requirements.txt`, ou tous après un `pip freeze >` dans Windows PowerShell 5, n'étaient pas vérifiés et rien ne le disait (#208).
+- Les préversions PHP écrites `2.0b2` ou `2.0-a1`, et les avis écrits `>=2.0@RC`, sont comparés comme le fait Composer (#208).
+
 ## [7.2.0] - 2026-12-31
 
 ### ✨ Ajouts
