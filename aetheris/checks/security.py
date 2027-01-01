@@ -182,8 +182,8 @@ def _tagged_sql(content: str, language: str) -> set[int]:
     untagged = blank(content, language, is_safe)
     if untagged == content:
         return set()
-    unsafe = {n for n, line in code_lines(untagged) if SQL.regex.search(line)}
-    return {n for n, _ in code_lines(content)} - unsafe
+    unsafe = {n for n, line in code_lines(untagged, language=language) if SQL.regex.search(line)}
+    return {n for n, _ in code_lines(content, language=language)} - unsafe
 
 
 def _safe_lines(ctx: CheckContext) -> Callable[[LinePattern, str, int, str], bool]:

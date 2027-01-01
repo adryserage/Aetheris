@@ -62,6 +62,11 @@ def test_typescript_cycle(repo):
         ("export * from './b';", True),
         ("import './b';", True),
         ("const b = require('./b');", True),
+        ("// import { b } from './b';", False),
+        ("/*\nimport { b } from './b';\n*/", False),
+        ("const help = `import { b } from './b'`;", False),
+        ("// import { b } from './b';\nimport { b } from './b';", True),
+        ("import { b } from './b.js';", True),
     ],
 )
 def test_only_imports_that_run_when_the_file_loads_make_a_cycle(repo, line, is_cycle):
@@ -84,3 +89,34 @@ def test_a_cycle_through_a_package_is_reported(repo):
     write(repo, "pkg/__init__.py", "from pkg import a\nname = 1\n")
     write(repo, "pkg/a.py", "from pkg import name\n")
     assert len(run_checks("architecture")["findings"]) == 1
+
+
+@pytest.mark.parametrize(
+    "asked, file, is_cycle",
+    [
+        ("b.js", "b.ts", True),
+        ("b.js", "b.tsx", True),
+        ("b.jsx", "b.tsx", True),
+        ("b.mjs", "b.mts", True),
+        ("b.cjs", "b.cts", True),
+        ("b.mjs", "b.ts", False),
+    ],
+)
+def test_typescript_names_a_file_as_once_compiled(repo, asked, file, is_cycle):
+    write(repo, "a.ts", f"import {{ b }} from './{asked}';\n")
+    write(repo, file, "import { a } from './a.js';\n")
+    assert bool(run_checks("architecture")["findings"]) == is_cycle
+
+
+def test_the_file_that_exists_comes_before_its_source(repo):
+    write(repo, "a.ts", "import './b.js';\n")
+    write(repo, "b.js", "")
+    write(repo, "b.ts", "import './a';\n")
+    assert run_checks("architecture")["findings"] == []
+
+
+@pytest.mark.parametrize("test, is_cycle", [("not TYPE_CHECKING", True), ("TYPE_CHECKING", False)])
+def test_the_branch_that_runs_is_read(repo, test, is_cycle):
+    write(repo, "a.py", f"from typing import TYPE_CHECKING\nif {test}:\n    import b\n")
+    write(repo, "b.py", "import a\n")
+    assert bool(run_checks("architecture")["findings"]) == is_cycle

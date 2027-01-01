@@ -38,6 +38,7 @@ _PATTERNS: list[tuple[str, str, str, tuple[str, ...]]] = [
             "ghr_",
         ),
     ),
+    ("github_token", r"github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}", "high", ("github_pat_",)),
     ("gitlab_token", r"glpat-[A-Za-z0-9\-_]{20,}", "high", ("glpat-",)),
     ("slack_token", r"xox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*", "high", ("xox",)),
     (
@@ -48,7 +49,7 @@ _PATTERNS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ),
     (
         "private_key_header",
-        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----",
+        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----",
         "high",
         ("private key",),
     ),
@@ -71,6 +72,12 @@ _PATTERNS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ),
     ("anthropic_api_key", r"sk-ant-[A-Za-z0-9_-]{95,}", "high", ("sk-ant-",)),
     ("openai_api_key", r"sk-[A-Za-z0-9]{48,}", "high", ("sk-",)),
+    (  # those of a project or a service account, with the mark OpenAI puts in each key
+        "openai_api_key",
+        r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}",
+        "high",
+        ("t3blbkfj",),
+    ),
     ("mailgun_api_key", r"key-[A-Za-z0-9]{32}", "high", ("key-",)),
     ("npm_token", r"npm_[A-Za-z0-9]{36}", "high", ("npm_",)),
     ("pypi_token", r"pypi-[A-Za-z0-9_-]{100,}", "high", ("pypi-",)),

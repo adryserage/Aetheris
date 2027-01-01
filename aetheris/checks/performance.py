@@ -5,10 +5,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from aetheris.checks.base import (
-    COMMENT_PREFIXES,
     CheckContext,
     code_lines,
     demote_in_tests,
+    is_comment,
     make_finding,
     pattern,
     scan_patterns,
@@ -16,6 +16,7 @@ from aetheris.checks.base import (
 )
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding, Severity
+from aetheris.files import language_of
 
 _LOOP = re.compile(r"^(?:for|while)\b")
 # An inner loop over a literal or a module constant has a fixed size: no quadratic cost.
@@ -117,9 +118,9 @@ class _Line:
     starts_over: str | None
 
     @classmethod
-    def of(cls, text: str) -> "_Line":
+    def of(cls, text: str, language: str | None) -> "_Line":
         stripped = text.lstrip()
-        if not stripped or stripped.startswith(COMMENT_PREFIXES):
+        if not stripped or is_comment(stripped, language):
             return cls(None, [], None)
         again = _STARTS_OVER.match(text)
         return cls(
@@ -132,11 +133,12 @@ class _Line:
 class _Lines(dict[int, _Line]):
     """The lines of a file, by index, each parsed once: every loop around a line reads it."""
 
-    def __init__(self, texts: list[str]) -> None:
+    def __init__(self, texts: list[str], language: str | None) -> None:
         self.texts = texts
+        self.language = language
 
     def __missing__(self, index: int) -> _Line:
-        self[index] = line = _Line.of(self.texts[index])
+        self[index] = line = _Line.of(self.texts[index], self.language)
         return line
 
 
@@ -210,8 +212,9 @@ def _has_fixed_size(loop: str) -> bool:
 
 def _loops_of(rel: str, content: str) -> Iterator[Finding]:
     stack: list[_Loop] = []
-    lines = _Lines(split_lines(content))
-    for number, line in code_lines(content):
+    language = language_of(rel)
+    lines = _Lines(split_lines(content), language)
+    for number, line in code_lines(content, language=language):
         stripped = line.strip()
         indent = len(line) - len(line.lstrip())
         while stack and indent <= stack[-1].indent:

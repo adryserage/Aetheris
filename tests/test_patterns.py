@@ -1,7 +1,9 @@
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aetheris.checks.base import numbered_lines, split_lines
+from aetheris.checks.base import is_comment, numbered_lines, split_lines
+from aetheris.checks.data_privacy import _CARD, _LONG_NUMBER
 from aetheris.server import run_checks
 from tests.conftest import FAKE_CARD, FAKE_SSN, write
 
@@ -116,3 +118,53 @@ def test_the_lines_that_hold_a_hint_keep_their_number(content, hints):
         if any(hint in line.lower() for hint in hints)
         for part in line.splitlines()
     ]
+
+
+@pytest.mark.parametrize(
+    "file, line",
+    [
+        ("a.js", "#run(x) { return eval(x) }"),
+        ("a.ts", "*run(x) { yield eval(x) }"),
+        ("a.js", "/* a */ eval(x)"),
+        ("a.js", "*/ eval(x)"),
+        ("a.js", "/* a */ /* b */ eval(x)"),
+        ("a.php", "#[A(eval(x))]"),
+        ("a.c", "#define RUN(x) eval(x)"),
+    ],
+)
+def test_code_that_starts_like_a_comment_is_read(repo, file, line):
+    write(repo, file, line + "\n")
+    assert [f["rule_id"] for f in run_checks("security")["findings"]] == ["SEC-004"]
+
+
+@pytest.mark.parametrize(
+    "file, line",
+    [
+        ("a.py", "# eval(x)"),
+        ("a.rb", "# eval(x)"),
+        ("a.php", "# eval(x)"),
+        ("a.js", "// eval(x)"),
+        ("a.js", "* eval(x)"),
+        ("a.js", "** eval(x)"),
+        ("a.js", "/* eval(x)"),
+        ("a.js", "/* eval(x) */"),
+        ("a.js", "/* a */ // eval(x)"),
+        ("a.js", "/* a */ /* eval(x)"),
+    ],
+)
+def test_a_comment_is_not_read(repo, file, line):
+    write(repo, file, line + "\n")
+    assert run_checks("security")["findings"] == []
+
+
+_comments = st.text("ab*/ ").map(lambda text: "/*" + text.replace("*/", "") + " */")
+
+
+@given(st.lists(_comments, min_size=1), st.sampled_from(["", "//", "/* open", "code", "*"]))
+def test_only_what_follows_the_comments_is_code(comments, rest):
+    assert is_comment(" ".join([*comments, rest]), "javascript") == (rest not in ("code", "*"))
+
+
+@given(st.from_regex(_CARD))
+def test_the_quick_look_rules_out_no_card(text):
+    assert _LONG_NUMBER.search(text)

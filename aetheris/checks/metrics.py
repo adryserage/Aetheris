@@ -7,8 +7,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from aetheris.checks.base import (
-    COMMENT_PREFIXES,
     CheckContext,
+    is_comment,
     make_finding,
     parse_python,
     split_lines,
@@ -140,7 +140,7 @@ def _python_metrics(content: str) -> FileMetrics | None:
         for s in scopes
         if isinstance(s.node, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
-    lines, lines_of_code = _count_lines(content)
+    lines, lines_of_code = _count_lines(content, "python")
     return FileMetrics(
         lines=lines,
         code_lines=lines_of_code,
@@ -150,10 +150,10 @@ def _python_metrics(content: str) -> FileMetrics | None:
     )
 
 
-def _count_lines(content: str) -> tuple[int, int]:
+def _count_lines(content: str, language: str | None) -> tuple[int, int]:
     """(lines, lines that are neither blank nor a comment)."""
     lines = [line.strip() for line in split_lines(content)]
-    return len(lines), sum(1 for li in lines if li and not li.startswith(COMMENT_PREFIXES))
+    return len(lines), sum(1 for li in lines if li and not is_comment(li, language))
 
 
 @dataclass
@@ -227,7 +227,7 @@ def compute_metrics(content: str, language: str | None) -> FileMetrics:
         if result is not None:
             return result
     content = unix_newlines(content)
-    lines, lines_of_code = _count_lines(content)
+    lines, lines_of_code = _count_lines(content, language)
     content = blank(content, language)
     blocks, max_nesting = _blocks(content)
     branches = [match.start() for match in _BRANCH.finditer(content)]

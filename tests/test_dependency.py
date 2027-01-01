@@ -189,7 +189,7 @@ NPM_LOCKFILES = {
         {
             "dependencies": {
                 "a": {"version": "4.6.7", "dependencies": {"@s/b": {"version": "2.0.0"}}},
-                "real": {"version": "3.0.0"},
+                "alias": {"version": "npm:real@3.0.0"},
                 "git": {"version": "git+ssh://git@github.com/x/y.git#abc"},
             }
         }

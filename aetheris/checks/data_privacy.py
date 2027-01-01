@@ -98,6 +98,8 @@ _CARD = re.compile(
     r")(?!\w|\.\d)"
 )
 
+_LONG_NUMBER = re.compile(r"\d[\d -]{11}")  # every card holds one, and few files do
+
 
 def _luhn(digits: str) -> bool:
     total = 0
@@ -112,6 +114,8 @@ def _luhn(digits: str) -> bool:
 def _card_findings(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel, content in ctx.code_files():
+        if not _LONG_NUMBER.search(content):
+            continue
         for number, line in numbered_lines(content):
             cards = [c for m in _CARD.finditer(line) if _luhn(re.sub(r"\D", "", c := m.group()))]
             if not cards:

@@ -9,6 +9,17 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### 🐛 Corrections
+
+- Le code qui commence comme un commentaire est maintenant vérifié : un champ privé (`#token = Math.random()`) ou un générateur (`*run(x)`) en JavaScript, `#define` en C, un attribut en PHP, et ce qui suit `/* ... */` sur une ligne. `file_metrics` compte aussi ces lignes comme du code (#219).
+- `secret_scan` trouve les clés OpenAI d'un projet, d'un compte de service ou d'un administrateur, les jetons GitHub à accès limité (« fine-grained ») et les clés privées chiffrées (#219).
+- `circular_imports` ne prend plus un import écrit dans un commentaire ou un texte pour un vrai. En TypeScript, il suit `./b.js` jusqu'à `b.ts`, et en Python il lit ce qui est sous `if not TYPE_CHECKING:` (#219).
+- Dans un fichier de verrouillage de npm 6 ou plus ancien, un paquet installé sous un autre nom est recherché (#219).
+
+### ⚡ Performances
+
+- `pii_patterns` prend environ deux fois moins de temps, et `security_patterns` environ 15 % de moins sur du code Python (#219).
+
 ## [7.2.1] - 2027-01-01
 
 ### 🔧 Modifications

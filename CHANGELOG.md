@@ -9,6 +9,17 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
+### 🐛 Fixed
+
+- Code that starts like a comment is now checked: a private field (`#token = Math.random()`) or a generator (`*run(x)`) in JavaScript, `#define` in C, an attribute in PHP, and what follows `/* ... */` on a line. `file_metrics` counts these lines as code too (#219).
+- `secret_scan` finds the OpenAI keys of a project, a service account or an administrator, the fine-grained tokens of GitHub and encrypted private keys (#219).
+- `circular_imports` no longer takes an import written in a comment or a text for a real one. In TypeScript, it follows `./b.js` to `b.ts`, and in Python it reads what is under `if not TYPE_CHECKING:` (#219).
+- In a lockfile of npm 6 or older, a package installed under another name is looked up (#219).
+
+### ⚡ Performance
+
+- `pii_patterns` takes about half the time, and `security_patterns` about 15% less on Python code (#219).
+
 ## [7.2.1] - 2027-01-01
 
 ### 🔧 Changed
