@@ -50,7 +50,8 @@ _SHELL_IF_ASKED = {
 _QUOTED = {"shlex.quote", "shlex.join", "pipes.quote", "int", "float", "len"}
 _OF_THE_MACHINE = {"sys.executable", "sys.platform", "os.sep", "os.linesep", "os.name"}
 _READS_A_FILE = {"read", "read_text", "read_bytes"}
-_RUNS_CODE = re.compile(r"system|popen|subprocess|\bexec\b")  # one is in all that runs_shell knows
+# One is in all that runs_shell knows.
+_RUNS_CODE = re.compile(r"\bsystem\b|\bpopen\b|subprocess|\bexec\b")
 
 
 def runs_shell(call: ast.Call, names: dict[str, str]) -> bool:
@@ -93,26 +94,40 @@ def _python(content: str) -> Iterator[Place]:
     tree = parse_python(content) if may_name(content, _RUNS_CODE) else None
     if tree is None:
         return
-    names, constants = imported_names(tree), module_constants(tree)
+    names = imported_names(tree)
+    found = [(nodes, calls) for _, nodes in scopes(tree) if (calls := _dangerous(nodes, names))]
+    if not found:  # most files only name them in a text
+        return
+    constants = module_constants(tree)
 
     def is_built(value: ast.expr | None) -> bool:
         if value is None or isinstance(value, (ast.Name, ast.Constant, *LISTS)):
             return False
         return _varies(value, constants, names)
 
-    for _, nodes in scopes(tree):
+    for nodes, calls in found:
         values = assigned(nodes)
         built, read = _where(values, is_built), _where(values, _is_from_file)
-        for node in nodes:
-            if not isinstance(node, ast.Call):
+        for call, is_shell in calls:
+            if not is_shell:
+                if _runs_a_value(argument(call), constants, read):
+                    yield "dynamic_eval", call.lineno
                 continue
-            if runs_shell(node, names):
-                command = argument(node, "args", "cmd", "command")
-                if is_built(command) or isinstance(command, ast.Name) and command.id in built:
-                    yield "command_injection", node.lineno
-            elif isinstance(node.func, ast.Name) and node.func.id == "exec":
-                if _runs_a_value(argument(node), constants, read):
-                    yield "dynamic_eval", node.lineno
+            command = argument(call, "args", "cmd", "command")
+            if is_built(command) or isinstance(command, ast.Name) and command.id in built:
+                yield "command_injection", call.lineno
+
+
+def _dangerous(nodes: list[ast.AST], names: dict[str, str]) -> list[tuple[ast.Call, bool]]:
+    """The calls that run a command (True) or some code (False)."""
+    calls = [node for node in nodes if isinstance(node, ast.Call)]
+    return [
+        (call, is_shell)
+        for call in calls
+        if (is_shell := runs_shell(call, names))
+        or isinstance(call.func, ast.Name)
+        and call.func.id == "exec"
+    ]
 
 
 def _where(values: dict[str, list[ast.expr]], is_wanted: Callable[[ast.expr], bool]) -> set[str]:

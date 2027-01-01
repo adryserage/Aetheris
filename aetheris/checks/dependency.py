@@ -223,7 +223,10 @@ def npm_entries(text: str) -> list[tuple[Package, dict[str, Any]]]:
 
     def add(name: str, entry: dict[str, Any]) -> None:
         local = entry.get("link") or str(entry.get("resolved")).startswith(("git", "file:"))
-        if not local and (version := clean_version(entry.get("version"))):
+        found = entry.get("version")
+        if isinstance(found, str) and (alias := NPM_ALIAS.fullmatch(found)):  # npm 6 and older
+            name, found = alias[1], alias[2]
+        if not local and (version := clean_version(found)):
             out.append((("npm", name, version), entry))
 
     if "packages" in data:

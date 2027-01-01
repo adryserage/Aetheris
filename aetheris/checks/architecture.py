@@ -5,6 +5,7 @@ import re
 from pathlib import PurePosixPath
 
 from aetheris.checks.base import CheckContext, make_finding, parse_python
+from aetheris.checks.literals import blank
 from aetheris.domain import Finding
 from aetheris.files import language_of
 
@@ -16,6 +17,8 @@ _JS_IMPORT = re.compile(
     r"""(?:\{[^{}]*\}|\*(?:\s*as\s+[\w$]+)?|[\w$]+)\s*(?:from\s*|=\s*require\s*\(\s*)['"]"""
     r"""|(?:\bfrom\s*|\bimport\s*+|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]*|\.{1,2})['"]"""
 )
+# TypeScript imports a file by the name it has once compiled: `./b.js` is b.ts.
+_SOURCES = {".js": (".ts", ".tsx"), ".jsx": (".tsx",), ".mjs": (".mts",), ".cjs": (".cts",)}
 MAX_CYCLE_FILES_SHOWN = 6
 
 
@@ -42,7 +45,10 @@ def _toplevel_imports(statements: list[ast.stmt]) -> list[ast.stmt]:
             out.append(stmt)
         elif isinstance(stmt, ast.If):
             names = {getattr(n, "id", getattr(n, "attr", "")) for n in ast.walk(stmt.test)}
-            pending += stmt.orelse if "TYPE_CHECKING" in names else stmt.body + stmt.orelse
+            if "TYPE_CHECKING" not in names:
+                pending += stmt.body + stmt.orelse
+            else:  # `if not TYPE_CHECKING:` runs
+                pending += stmt.body if isinstance(stmt.test, ast.UnaryOp) else stmt.orelse
         elif isinstance(stmt, ast.Try):
             pending += stmt.body + stmt.orelse + stmt.finalbody
         elif isinstance(stmt, ast.ClassDef):
@@ -81,12 +87,13 @@ def _python_edges(rel: str, content: str, modules: dict[str, str]) -> set[str]:
     return targets
 
 
-def _js_edges(rel: str, content: str, known: set[str]) -> set[str]:
+def _js_edges(rel: str, content: str, known: set[str], code: str | None = None) -> set[str]:
+    """code: the same file without its literals, to leave out what a comment or a text quotes."""
     targets: set[str] = set()
     directory = PurePosixPath(rel).parent
     for match in _JS_IMPORT.finditer(content):
         raw = match.group(1)
-        if raw is None:
+        if raw is None or code and code[match.start()].isspace():
             continue
         base = PurePosixPath(*directory.parts, raw)
         parts: list[str] = []
@@ -97,7 +104,9 @@ def _js_edges(rel: str, content: str, known: set[str]) -> set[str]:
             elif part != ".":
                 parts.append(part)
         stem = "/".join(parts)
-        options = [stem] + [stem + ext for ext in _JS_EXTENSIONS]
+        bare, dot, extension = stem.rpartition(".")
+        options = [stem] + [bare + ext for ext in _SOURCES.get(dot + extension, ())]
+        options += [stem + ext for ext in _JS_EXTENSIONS]
         options += [f"{stem}/index{ext}" for ext in _JS_EXTENSIONS]
         for option in options:
             if option in known and option != rel:
@@ -173,9 +182,21 @@ def strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
     return components
 
 
+def _cycles(ctx: CheckContext) -> list[list[str]]:
+    """Telling the strings from the code takes time: only the files of a cycle are read again."""
+    graph = build_import_graph(ctx)
+    found = {rel for component in strongly_connected(graph) for rel in component}
+    for rel in found:
+        language = language_of(rel)
+        if language != "python":
+            content = ctx.code(rel) or ""
+            graph[rel] = _js_edges(rel, content, set(graph), blank(content, language))
+    return strongly_connected({rel: graph[rel] & found for rel in found})
+
+
 def circular_imports(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
-    for component in strongly_connected(build_import_graph(ctx)):
+    for component in _cycles(ctx):
         shown = ", ".join(component[:MAX_CYCLE_FILES_SHOWN])
         extra = len(component) - MAX_CYCLE_FILES_SHOWN
         findings.append(

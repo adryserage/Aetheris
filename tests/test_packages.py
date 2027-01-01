@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -1207,9 +1208,9 @@ def test_a_cache_with_unexpected_values_does_not_stop_the_check(repo, registry, 
 )
 def test_the_time_grows_with_the_size_of_a_range_that_is_not_one(repo, registry, spec):
     write(repo, "package.json", package_json()({"alias": f"npm:{spec}"}))
-    begin = packages.datetime.now()
+    begin = time.process_time()
     assert check() == ([], [])  # not a range, and not a name either
-    assert (packages.datetime.now() - begin).total_seconds() < 10
+    assert time.process_time() - begin < 10
 
 
 @pytest.mark.parametrize(
@@ -1228,6 +1229,6 @@ def test_the_time_grows_with_the_size_of_the_file(repo, registry, file, text):
     write(repo, file, text)
     manifest(repo, "package.json", "react")
     write(repo, "sub/requirements.txt", INVENTED)
-    begin = packages.datetime.now()
+    begin = time.process_time()
     check()
-    assert (packages.datetime.now() - begin).total_seconds() < 10
+    assert time.process_time() - begin < 10

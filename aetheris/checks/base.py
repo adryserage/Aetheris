@@ -34,11 +34,15 @@ if TYPE_CHECKING:
 MAX_PER_FILE_PATTERN = 20
 MAX_NAMES = 50  # of packages, in one finding
 MAX_LINE_CHARS = 2000
-COMMENT_PREFIXES = ("//", "#", "*", "/*")
 MAX_MATCHING = 50_000  # folder entries and paths looked at by one CheckContext.matching
 MAX_MATCHING_CHARS = 4_000_000  # and the characters of the patterns and paths it builds
 MAX_NAME_CHARS = 255  # no file system holds a longer name
 _WILDCARD = re.compile(r"[*?\[]")
+# A line that starts with a comment, or inside one, and holds nothing else.
+_INSIDE_COMMENT = r"(?:[^*]++|\*(?!/))*+(?:\*/\s*+|\Z)"
+_ONLY_COMMENTS = re.compile(
+    rf"(?:\*/\s*+|(?:/\*|\*(?!/)){_INSIDE_COMMENT})(?:/\*{_INSIDE_COMMENT})*+(?://|\Z)", re.S
+)
 
 
 @dataclass
@@ -338,11 +342,29 @@ def numbered_lines(content: str, hints: Iterable[str] | None = None) -> Iterator
             yield number, part
 
 
-def code_lines(content: str, hints: Iterable[str] | None = None) -> Iterator[tuple[int, str]]:
+def is_comment(text: str, language: str | None) -> bool:
+    """Whether a line, without its indent, holds no code. `#id = 1` is a private field in
+    JavaScript, `#define` is code in C, and `/* a */ b()` runs b."""
+    sign, after = text[:1], text[1:2]
+    if sign == "#":
+        return language in (None, "python", "ruby") or language == "php" and after != "["
+    if sign == "*":  # without a blank after it, it is code: `*items() {`, `*pointer = 1`
+        if language == "python":  # a list in a docstring, or the `*args` of a signature
+            return True
+        if after and after not in "*/" and not after.isspace():
+            return False
+    elif sign != "/" or after not in ("/", "*"):
+        return False
+    return sign + after == "//" or "*/" not in text or bool(_ONLY_COMMENTS.match(text))
+
+
+def code_lines(
+    content: str, hints: Iterable[str] | None = None, language: str | None = None
+) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines the patterns scan: not blank, a comment or generated."""
     for number, line in numbered_lines(content, hints):
         stripped = line.strip()
-        if stripped and len(line) <= MAX_LINE_CHARS and not stripped.startswith(COMMENT_PREFIXES):
+        if stripped and len(line) <= MAX_LINE_CHARS and not is_comment(stripped, language):
             yield number, line
 
 
@@ -406,7 +428,7 @@ def scan_patterns(
             if hint in lowered
         ]
         counts: Counter[str] = Counter()
-        for number, line in code_lines(content, {hint for hint, _ in active}):
+        for number, line in code_lines(content, {hint for hint, _ in active}, language):
             lowered = line.lower()
             # A dict: a pattern is tried once even when the line holds two of its hints.
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):
