@@ -104,6 +104,25 @@ def _sql_from_constants(content: str) -> set[int]:
     return {line for line, safe in lines.items() if safe}
 
 
+# The start of a hash, too short to protect anything: `substr(sha1($id), 0, 8)`.
+_SHORT_HASH = re.compile(
+    r"\b(?:mb_)?substr(?:ing)?\s*\(\s*(?:md5|sha1)\s*"
+    r"\((?:[^()]|\((?:[^()]|\([^()]*+\))*+\))*+\)\s*,\s*0\s*,\s*(?:\d|1[0-2])\s*\)",
+    re.I,
+)
+_WEAK_CRYPTO = next(pat for pat in PATTERNS if pat.name == "weak_crypto")
+# A short hash used, or guessed, as one of these is still a weakness.
+_SENSITIVE = re.compile(
+    r"pass|pwd|token|secret|salt|nonce|key|auth|sign|hmac|reset|csrf|session|otp|code"
+    r"|rand|uniqid|time",
+    re.I,
+)
+
+
+def _is_short_identifier(line: str) -> bool:
+    return not _SENSITIVE.search(line) and not _WEAK_CRYPTO.regex.search(_SHORT_HASH.sub("", line))
+
+
 _SQL_TAG = re.compile(r"(?<![\w$])(?:sql|SQL)\Z")
 # These put a value in the text of the query, unless it is only a string.
 _RAW_SQL = re.compile(
@@ -167,8 +186,9 @@ def _tagged_sql(content: str, language: str) -> set[int]:
     return {n for n, _ in code_lines(content)} - unsafe
 
 
-def _safe_sql(ctx: CheckContext) -> Callable[[LinePattern, str, int], bool]:
-    """Whether the SQL of a line receives no input, or only as parameters."""
+def _safe_lines(ctx: CheckContext) -> Callable[[LinePattern, str, int, str], bool]:
+    """Whether the SQL of a line receives no input, or only as parameters, or its hash is an
+    identifier."""
 
     @functools.cache
     def lines(rel: str) -> set[int]:
@@ -179,9 +199,14 @@ def _safe_sql(ctx: CheckContext) -> Callable[[LinePattern, str, int], bool]:
             return _tagged_sql(content, language)
         return set()
 
-    return lambda pat, rel, number: pat.name == "sql_injection" and number in lines(rel)
+    def is_safe(pat: LinePattern, rel: str, number: int, line: str) -> bool:
+        if pat.name == "weak_crypto":
+            return _is_short_identifier(line)
+        return pat.name == "sql_injection" and number in lines(rel)
+
+    return is_safe
 
 
 def security_patterns(ctx: CheckContext) -> list[Finding]:
-    found = scan_patterns(ctx, "security", PATTERNS, evidence, _safe_sql(ctx))
+    found = scan_patterns(ctx, "security", PATTERNS, evidence, _safe_lines(ctx))
     return demote_in_tests(found + injections(ctx))

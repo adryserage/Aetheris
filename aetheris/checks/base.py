@@ -387,7 +387,7 @@ def scan_patterns(
     agent: AgentId,
     patterns: list[LinePattern],
     evidence: Callable[[str], str],
-    is_safe: Callable[[LinePattern, str, int], bool] = lambda pat, rel, number: False,
+    is_safe: Callable[[LinePattern, str, int, str], bool] = lambda *_: False,
 ) -> list[Finding]:
     """Apply single-line patterns to every code file. evidence must mask the secrets.
 
@@ -412,7 +412,7 @@ def scan_patterns(
             for pat in dict.fromkeys(pat for hint, pat in active if hint in lowered):
                 if counts[pat.name] >= MAX_PER_FILE_PATTERN or not pat.regex.search(line):
                     continue
-                if is_safe(pat, rel, number):
+                if is_safe(pat, rel, number, line):
                     continue
                 counts[pat.name] += 1
                 findings.append(

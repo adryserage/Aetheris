@@ -9,20 +9,7 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
-### ✨ Added
-
-- The `dependency` agent checks PHP packages: it reads `composer.json` and `composer.lock`, and completes OSV with the advisories of Packagist, those of `composer audit`. On a Laravel application, it goes from 0 to the 21 vulnerable packages `composer audit` finds. Without a `composer.lock`, it names the packages it could not check, where it said nothing (#205).
-
-### 🔄 Changed
-
-- `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).
-
-### 🐛 Fixed
-
-- Files that start with a byte order mark or are in UTF-16, as Windows tools write them, are read like the others. The first package of such a `requirements.txt`, or all of them after a `pip freeze >` in Windows PowerShell 5, were not looked up and nothing said so (#208).
-- PHP pre-releases written `2.0b2` or `2.0-a1`, and advisories written `>=2.0@RC`, are compared as Composer does (#208).
-
-## [7.2.0] - 2026-12-31
+## [7.2.0] - 2027-01-01
 
 ### ✨ Added
 
@@ -40,6 +27,7 @@ and a small change raises the last number of the version, new features or a secu
 - The `dependency` agent names the direct dependencies whose `Maintained` control is at 0 on OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), and those without a GitHub repository or a score (`unchecked_packages`, DEP-011) (#143).
 - When an advisory gives a CVSS 3 or 4 vector but no severity, the `dependency` agent and `check_reachability` compute the severity from the vector. It no longer counts as `high` (#177).
 - Aetheris is listed in the official MCP registry, as `io.github.adryserage/aetheris` (#193).
+- The `dependency` agent checks PHP packages: it reads `composer.json` and `composer.lock`, and completes OSV with the advisories of Packagist, those of `composer audit`. On a Laravel application, it goes from 0 to the 21 vulnerable packages `composer audit` finds. Without a `composer.lock`, it names the packages it could not check, where it said nothing (#205).
 
 ### 🔄 Changed
 
@@ -52,6 +40,7 @@ and a small change raises the last number of the version, new features or a secu
 - Each page of the documentation site has its own title, description and share card, and its language links give full addresses. The site also has an `llms.txt` file, and the PyPI page links to the documentation (#193).
 - The documentation site moves to https://adryserage.github.io/aetheris/, in lower case, the address that search engines know. The former address, with a capital A, no longer answers (#193).
 - The rule pages of the documentation site are now in French too. Your assistant still receives the rules in English (#193).
+- `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).
 
 ### 🐛 Fixed
 
@@ -69,6 +58,9 @@ and a small change raises the last number of the version, new features or a secu
 - An answer of OSV that is not in the expected shape no longer makes the vulnerabilities of the other packages disappear: the packages it was about are told as not checked (#199).
 - `aetheris install` and `aetheris uninstall` say when a configuration cannot be written and go on with the other clients, instead of stopping there. The exit code is still 1 (#199).
 - `aetheris check` takes about half the time on a large JavaScript or TypeScript project: 11 s instead of 24 s on 2,000 files, without the `dependency` agent (#199).
+- Files that start with a byte order mark or are in UTF-16, as Windows tools write them, are read like the others. The first package of such a `requirements.txt`, or all of them after a `pip freeze >` in Windows PowerShell 5, were not looked up and nothing said so (#208).
+- PHP pre-releases written `2.0b2` or `2.0-a1`, and advisories written `>=2.0@RC`, are compared as Composer does (#208).
+- Fewer false positives: in JavaScript and TypeScript, `token: body.token`, also in a diff; a connection string whose password is `${VAR}`; `/etc/passwd` in a mount; a text joined to a function call; the header of a private key alone in its string; `substr(sha1($id), 0, 8)`; and a sort in the `sys.exit` that ends a loop. A folder named `essais` is a test folder (#210).
 
 ## [7.1.0] - 2026-12-27
 

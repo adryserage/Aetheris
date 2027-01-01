@@ -303,7 +303,7 @@ def code_text(rel: str, content: str) -> str:
     return "".join(parts) + re.sub(r"\S", " ", content[done:])
 
 
-TEST_DIRS = frozenset({"tests", "test", "__tests__", "fixtures", "testdata"})
+TEST_DIRS = frozenset({"tests", "test", "__tests__", "fixtures", "testdata", "essais"})
 
 
 def is_test_file(rel: str) -> bool:

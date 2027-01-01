@@ -6,8 +6,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from aetheris.checks.base import split_lines
 from aetheris.checks.data_privacy import _CARD, _luhn
-from aetheris.checks.secrets import find_secrets
+from aetheris.checks.secrets import _Source, find_secrets
 from aetheris.files import is_test_file
 from aetheris.server import run_checks
 from tests.conftest import FAKE_AWS_KEY, FAKE_CARD, FAKE_SSN, PASSWORD_LINE, write
@@ -42,6 +43,7 @@ def test_bearer_auth_param_is_not_a_token():
         "a.test.js",
         "Tests/A.cs",
         "src/UserTest.java",
+        "essais/import.php",
     ],
 )
 def test_test_files_are_recognized(path):
@@ -334,6 +336,115 @@ def test_a_value_is_still_a_secret(line):
     assert find_secrets(line)
 
 
+SECRET, PASSWD = "sec" + "ret", "pass" + "wd"
+KEY_HEADER = "-----BEGIN " + "PRIVATE KEY-----"
+KEY_DATA = "MC4CAQAwBQYDK2VwBCIEIA" + "b3" * 21
+URL = "mysql" + "://app:"
+
+
+def secrets(repo, file: str, text: str) -> int:
+    write(repo, file, text + "\n")
+    return sum(f["message"].startswith("secret_scan") for f in findings("security"))
+
+
+def diff_of(file: str, line: str) -> str:
+    return f"--- a/{file}\n+++ b/{file}\n@@ -1 +1 @@\n+{line}"
+
+
+REFERENCES = [
+    f"{{ {TOKEN}: body.token, notes: body.notes }}",
+    f"  client{SECRET.title()}: prepared.clientSecret,",
+    f"{{ identity: fields.email, {PASSWORD}: fields.{PASSWORD} ?? '' }}",
+    f"  {TOKEN}: body?.session!.token // from the form",
+]
+
+
+@pytest.mark.parametrize("line", REFERENCES)
+def test_a_property_is_not_a_secret_in_javascript(repo, line):
+    assert not secrets(repo, "a.ts", line)
+    assert not secrets(repo, "a.ts", diff_of("src/a.js", line))
+    (repo / "a.ts").unlink()
+    assert not secrets(repo, "a.patch", diff_of("src/a.js", line))
+    assert not secrets(repo, "a.patch", f"--- a/a.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-{line}")
+    # The same text in YAML can be a real secret.
+    assert secrets(repo, "a.patch", diff_of("a.ts", "x") + "\n" + diff_of("a.yml", line))
+
+
+@pytest.mark.parametrize(
+    "file, text",
+    [
+        ("a.yml", f"{PASSWORD}: hunter.twoHunter"),
+        (".env", f"{PASSWORD}=hunter.twoHunter"),
+        ("a.html", f"<p>{PASSWORD}: hunter.twoHunter</p>\n{PASSWORD}: hunter.twoHunter"),
+        ("a.ts", f'{{ {PASSWORD}: "hunter.twoHunter" }}'),
+        ("a.ts", f"{{ {PASSWORD}: fields.{PASSWORD} ?? 'hunterTwoHunter' }}"),
+        ("a.ts", f"// {PASSWORD}: hunter.twoHunter"),
+        ("a.ts", f"const s = '{PASSWORD}: hunter.twoHunter, x';"),
+        ("a.ts", f"const s = `\n{PASSWORD}: hunter.twoHunter\n`;"),
+        ("a.patch", diff_of("a.ts", f"// {PASSWORD}: hunter.twoHunter")),
+        ("a.sh", f"/{PASSWORD}:/hunterTwoHunter"),
+        ("a.sh", f"{PASSWD}:/hunterTwoHunter"),
+        ("a.py", f'url = "{URL}hunterTwo@db/app"'),
+        ("a.py", f'url = "{URL}$ecretTwo@db/app"'),
+        ("a.py", f'url = "{URL}${{DB:-hunterTwo}}@db/app"'),
+        ("a.py", f'url = "{URL}hunterTwo@db,{URL}${{DB}}@db"'),
+        ("a.py", f'{SECRET} = "hunterTwoHunter".encode()'),
+        ("a.py", f'{SECRET} = "hunterTwoHunter" + other'),
+        ("a.php", f"${SECRET} = 'hunterTwoHunter' . $other;"),
+        ("a.json", f'"key": "{KEY_HEADER}\\n{KEY_DATA}"'),
+        ("a.pem", f"{KEY_HEADER}\n{KEY_DATA}"),
+        ("a.js", f'["{KEY_HEADER}",\n"{KEY_DATA}"]'),
+        ("a.js", f'"{KEY_HEADER}" + "{KEY_DATA}"'),
+        ("a.js", f'["{KEY_HEADER}",\n"Proc-Type: 4",\n"DEK-Info: A",\n"",\n"{KEY_DATA}"]'),
+    ],
+)
+def test_a_real_secret_is_still_reported(repo, file, text):
+    assert secrets(repo, file, text)
+
+
+@pytest.mark.parametrize(
+    "file, text",
+    [
+        ("a.sh", f'-v "$cache/{PASSWD}:/etc/{PASSWD}:ro"'),
+        ("a.py", f"url = '{URL}${{SERVICE_PASSWORD_MYSQL}}@database/app'"),
+        ("a.sh", f'url="{URL}$DB_PASS@database:3306/app"'),
+        ("a.php", f"${SECRET} = 'hunterTwo' . uniqid();"),
+        ("a.php", f"${SECRET} = 'hunterTwo'.$this->unique();"),
+        ("a.js", f"const {SECRET} = 'hunterTwo' + crypto.randomUUID();"),
+        ("fr.json", f'"p8-placeholder": "{KEY_HEADER}",\n"next": "A text",'),
+    ],
+)
+def test_what_holds_no_secret_is_not_reported(repo, file, text):
+    assert not secrets(repo, file, text)
+
+
+@given(st.text(alphabet="ab.$?!|:=,;'\"`/{}()\n +-", max_size=60))
+def test_a_quoted_password_is_found_whatever_comes_before_it(before):
+    """No rule that leaves out a reference may hide a real value further on the line."""
+    line = f'{before} {PASSWORD}: "hunter2hunter2"'.splitlines()[-1]
+    source = _Source("a.ts", before + "\n" + line)
+    number = len(split_lines(source.content))
+    hits = [h for h in find_secrets(line) if source.is_secret(h, line, number)]
+    assert any(h.value == "hunter2hunter2" for h in hits)
+
+
+@pytest.mark.parametrize(
+    "line, reported",
+    [
+        ("$n = 'W-' . strtoupper(substr(sha1((string) $p['id']), 0, 8));", False),
+        ("$n = substr(md5(trim(strval($id))), 0, 12);", False),
+        ("$n = substr(sha1($id), 0, 32);", True),
+        ("$n = substr(sha1($id), 0, 8) . sha1($id);", True),
+        ("$n = sha1($id);", True),
+        (f"${TOKEN} = substr(sha1($id), 0, 8);", True),
+        ("$n = substr(md5(uniqid()), 0, 8);", True),
+    ],
+)
+def test_a_short_identifier_is_not_weak_crypto(repo, line, reported):
+    write(repo, "a.php", line + "\n")
+    assert any(f["message"].startswith("weak_crypto") for f in findings("security")) == reported
+
+
 def emails(repo, line: str) -> int:
     write(repo, "a.py", line + "\n")
     return sum(f["message"].startswith("email_literal") for f in findings("data_privacy"))
@@ -403,6 +514,9 @@ def test_the_address_of_somebody_is_personal_data(repo, domain):
         ("sort_in_loop", "kept = kept + [item]\n    kept.sort()", True),
         ("sort_in_loop", "# rows = read(item)\n    x = sorted(rows)", True),
         ("sort_in_loop", "for y in others:\n        x = sorted(item)", True),
+        # The loop ends there.
+        ("sort_in_loop", "sys.exit(f\"no {', '.join(sorted(set(others) - b))}\")", False),
+        ("sort_in_loop", "on_exit(sorted(others))", True),
         # A string that starts over on each turn does not grow.
         ("string_concat_in_loop", "n += 'scope'.length;", False),
         ("string_concat_in_loop", 'n += "it\'s".length  // the prefix', False),
