@@ -9,6 +9,12 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
+## [7.2.1] - 2027-01-01
+
+### 🔧 Changed
+
+- No change in the code. This version is published from the repository under its new name, `adryserage/aetheris`, so that PyPI stops showing "Change of provenance": 7.2.0 was the first one published since the rename (#217).
+
 ## [7.2.0] - 2027-01-01
 
 ### ✨ Added
@@ -1569,7 +1575,8 @@ and a small change raises the last number of the version, new features or a secu
 - Generation of detailed Markdown reports
 - Flexible configuration through environment variables
 
-[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.2.0...HEAD
+[Unreleased]: https://github.com/adryserage/aetheris/compare/v7.2.1...HEAD
+[7.2.1]: https://github.com/adryserage/aetheris/compare/v7.2.0...v7.2.1
 [7.2.0]: https://github.com/adryserage/aetheris/compare/v7.1.0...v7.2.0
 [7.1.0]: https://github.com/adryserage/aetheris/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/adryserage/aetheris/compare/v6.1.3...v7.0.0
