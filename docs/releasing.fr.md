@@ -70,7 +70,7 @@ Il construit ensuite le paquet et la documentation. Le paquet attend l'approbati
 - cette documentation est déployée sur GitHub Pages, en anglais et en français ;
 - la version est ajoutée au [registre MCP](https://registry.modelcontextprotocol.io), à partir de `server.json`, dont le workflow remplit la version. Le registre vérifie la ligne `mcp-name` de `README.md` sur PyPI : gardez-la.
 
-Si l'approbation est refusée ou si l'envoi vers PyPI échoue, rien de tout cela n'a lieu. Corrigez la cause et relancez (voir plus bas).
+Si l'approbation est refusée ou si l'envoi vers PyPI échoue, rien de tout cela n'a lieu. Corrigez la cause et relancez (voir plus bas). PyPI répond `invalid-publisher` quand le dépôt a été renommé, même si seules les majuscules changent : ajoutez le nouveau nom dans les [réglages de publication](https://pypi.org/manage/project/adryserage-aetheris/settings/publishing/) du projet.
 
 ## Publier la documentation sans release
 
