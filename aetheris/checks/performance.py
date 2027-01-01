@@ -69,6 +69,8 @@ def _is_made_from(iterable: str, names: set[str]) -> bool:
     )
 
 
+# The last turn: `sys.exit(", ".join(sorted(missing)))`.
+_ENDS_PROGRAM = re.compile(r"\s*(?:(?:sys|process)\.)?exit\s*\(")
 _SORT = re.compile(r"\.sort\s*\(|\bsorted\s*\(")
 _IN_LOOP: list[tuple[str, re.Pattern[str], Severity, str]] = [
     (
@@ -188,9 +190,11 @@ class _Loop:
         return first.group() in self.names or _is_made_from(head["it"], self.names)
 
     def needs(self, name: str, line: str, lines: _Lines, number: int) -> bool:
-        """The work depends on the turn: it cannot move out of the loop, or does not add up."""
+        """The work depends on the turn or ends the loop: it cannot move out, or does not add up."""
         self.learn(lines, number)
         if name == "sort_in_loop":
+            if _ENDS_PROGRAM.match(line):
+                return True
             sorts = [_reads(m["given"] or m["own"]) for m in _SORTED.finditer(line)]
             return len(sorts) == len(_SORT.findall(line)) and all(s & self.names for s in sorts)
         if name == "string_concat_in_loop":

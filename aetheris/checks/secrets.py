@@ -1,5 +1,6 @@
 """Secret scan: credential regexes with masked evidence."""
 
+import functools
 import re
 from dataclasses import dataclass
 
@@ -8,8 +9,11 @@ from aetheris.checks.base import (
     CheckContext,
     make_finding,
     numbered_lines,
+    split_lines,
 )
+from aetheris.checks.literals import blank
 from aetheris.domain import Finding, Severity
+from aetheris.files import is_html, language_of
 
 _CONFIDENCE_RANK = {"high": 0, "medium": 1}
 
@@ -112,6 +116,23 @@ _NOT_A_LITERAL = re.compile(r"[()\[\]{}<>$%]|^(?:os|process|env|config|settings|
 _REFERENCE = re.compile(r"\b(?:const|let|var)\s+[\w$]+\s*=\s*(?=[A-Za-z_$][\w$.]*+\s*(?:[;,]|$))")
 # `TOKEN = APP_TOKEN`, without quotes: the name of a variable.
 _VARIABLE_NAME = re.compile(r"(?<![\"'])\b[A-Z]+(?:_[A-Z]+)*_(?:KEY|PASSWORD|SECRET|TOKEN)[;,.`]*$")
+# `-v "$cache/passwd:/etc/passwd:ro"`: the path of a file.
+_PASSWD_FILE = re.compile(r"(?<=/)passwd:(?=/)", re.I)
+# `mysql://app:${PASSWORD}@database/app`: nothing else may hide in the match. Without braces, only
+# in capitals: a real password can start with a `$`.
+_PASSWORD_FROM_ENVIRONMENT = re.compile(
+    r"[^:@]+://[^:@]*:(?:\$\{[\w.]+\}|\$[A-Z_][A-Z0-9_]*)@[^@]*"
+)
+# `token: body.token`. A default value can be a real secret, unless it is empty.
+_PROPERTY = re.compile(
+    r"[A-Za-z_$][\w$]*+(?:[?!]?\.[A-Za-z_$][\w$]*+)++\s*"
+    r"(?:(?:\?\?|\|\|)\s*(?:''|\"\"|``|null\b|undefined\b)\s*)?(?:[,;)}\]]|//|$)"
+)
+# `"word" + unique()`. With a dot only in PHP: elsewhere, `"secret".encode()` is a secret.
+_JOINED_TO_CALL = re.compile(r"([\"'])\s*\+\s*[A-Za-z_$][\w$.]*\(")
+_JOINED_TO_PHP_CALL = re.compile(r"([\"'])\s*\.\s*[A-Za-z_$\\][\w$\\:>-]*\(")
+_KEY_DATA = re.compile(r"[A-Za-z0-9+/=]{40}")
+_KEY_HEADER_LINES = 5  # an encrypted key has up to four lines before its data
 _PLACEHOLDERS = ("changeme", "example", "your_", "your-", "xxxx", "placeholder", "dummy")
 
 
@@ -146,7 +167,7 @@ def find_secrets(line: str, patterns: list[_Hinted] = _COMPILED) -> list[SecretH
     """Non-overlapping secret matches in a line, in order. The most confident one wins."""
     candidates: list[SecretHit] = []
     lowered = line.lower()
-    references = {match.end() for match in _REFERENCE.finditer(line)}
+    references = {m.end() for rx in (_REFERENCE, _PASSWD_FILE) for m in rx.finditer(line)}
     for hint, name, regex, confidence in patterns:
         if hint not in lowered:
             continue
@@ -157,6 +178,8 @@ def find_secrets(line: str, patterns: list[_Hinted] = _COMPILED) -> list[SecretH
                 match.start(group) in references
                 or _VARIABLE_NAME.match(line, match.start(group), match.end(group))
             ):
+                continue
+            if name == "connection_string" and _PASSWORD_FROM_ENVIRONMENT.fullmatch(match.group()):
                 continue
             if value and _looks_like_literal(name, value):
                 candidates.append(
@@ -182,6 +205,55 @@ def evidence(line: str, hits: list[SecretHit] | None = None) -> str:
     return "".join([*masked, line[cursor:]]).strip()[:120]
 
 
+class _Source:
+    """What the lines around a match tell: the language, the code without its strings, a key."""
+
+    def __init__(self, rel: str, content: str) -> None:
+        self.content = content
+        self.language = None if is_html(rel) else language_of(rel)
+        self.is_diff = rel.lower().endswith((".patch", ".diff"))
+
+    @functools.cached_property
+    def lines(self) -> list[str]:
+        return split_lines(self.content)
+
+    @functools.cached_property
+    def code(self) -> list[str]:
+        return split_lines(blank(self.content, self.language))
+
+    @functools.cached_property
+    def languages(self) -> list[str | None]:
+        """For each line of a diff, the language of the file it changes."""
+        found: list[str | None] = []
+        language = None
+        for before, line in zip(["", *self.lines], self.lines):
+            if before.startswith("--- ") and line.startswith("+++ "):
+                path = (before if line.startswith("+++ /dev/null") else line)[4:].split("\t")[0]
+                language = None if is_html(path) else language_of(path)
+            found.append(language)
+        return found
+
+    def is_secret(self, hit: SecretHit, line: str, number: int) -> bool:
+        """False for a name, a value built at run time or the header of a key without the key."""
+        before, after = line[: hit.start], line[hit.end :]
+        if hit.name == "private_key_header":
+            if before[-1:] not in ("'", '"', "`") or before[-1:] != after[:1]:
+                return True
+            rest = [after, *self.lines[number : number + _KEY_HEADER_LINES]]
+            return any(_KEY_DATA.search(text) for text in rest)
+        language = self.languages[number - 1] if self.is_diff else self.language
+        if hit.name != "generic_secret" or not language:
+            return True
+        joined = (_JOINED_TO_PHP_CALL if language == "php" else _JOINED_TO_CALL).match(after)
+        if joined and joined[1] == before[-1:]:
+            return False
+        if language not in ("javascript", "typescript") or not _PROPERTY.match(line, hit.start):
+            return True
+        # In a string or a comment, `password: some.text` can be a real one.
+        code = blank(line, language) if self.is_diff else self.code[number - 1]
+        return len(code) != len(line) or code[hit.start].isspace()
+
+
 def secret_scan(ctx: CheckContext) -> list[Finding]:
     findings: list[Finding] = []
     for rel in ctx.files:
@@ -192,11 +264,13 @@ def secret_scan(ctx: CheckContext) -> list[Finding]:
         active = [entry for entry in _COMPILED if entry[0] in lowered]
         if not active:
             continue
+        source = _Source(rel, content)
         for number, line in numbered_lines(content, {entry[0] for entry in active}):
             if len(line) > MAX_LINE_CHARS or line.isspace():
                 continue
-            hits = find_secrets(line, active)
-            shown = evidence(line, hits) if hits else ""
+            found = find_secrets(line, active)
+            hits = [h for h in found if source.is_secret(h, line, number)]
+            shown = evidence(line, found) if hits else ""
             for hit in hits:
                 findings.append(
                     make_finding(

@@ -9,20 +9,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
-### ✨ Ajouts
-
-- L'agent `dependency` vérifie les paquets PHP : il lit `composer.json` et `composer.lock`, et complète OSV avec les avis de Packagist, ceux de `composer audit`. Sur une application Laravel, il passe de 0 aux 21 paquets vulnérables que trouve `composer audit`. Sans `composer.lock`, il nomme les paquets qu'il n'a pas pu vérifier, là où il ne disait rien (#205).
-
-### 🔄 Changements
-
-- `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).
-
-### 🐛 Corrections
-
-- Les fichiers qui commencent par une marque d'ordre des octets (BOM) ou qui sont en UTF-16, comme les outils de Windows les écrivent, sont lus comme les autres. Le premier paquet d'un tel `requirements.txt`, ou tous après un `pip freeze >` dans Windows PowerShell 5, n'étaient pas vérifiés et rien ne le disait (#208).
-- Les préversions PHP écrites `2.0b2` ou `2.0-a1`, et les avis écrits `>=2.0@RC`, sont comparés comme le fait Composer (#208).
-
-## [7.2.0] - 2026-12-31
+## [7.2.0] - 2027-01-01
 
 ### ✨ Ajouts
 
@@ -40,6 +27,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - L'agent `dependency` nomme les dépendances directes dont le contrôle `Maintained` est à 0 chez OpenSSF Scorecard (`unmaintained_package`, DEP-009, `info`), et celles sans dépôt GitHub ou sans score (`unchecked_packages`, DEP-011) (#143).
 - Quand un avis donne un vecteur CVSS 3 ou 4 mais pas de gravité, l'agent `dependency` et `check_reachability` calculent la gravité à partir du vecteur. Il ne compte plus comme `high` (#177).
 - Aetheris est inscrit au registre MCP officiel, sous le nom `io.github.adryserage/aetheris` (#193).
+- L'agent `dependency` vérifie les paquets PHP : il lit `composer.json` et `composer.lock`, et complète OSV avec les avis de Packagist, ceux de `composer audit`. Sur une application Laravel, il passe de 0 aux 21 paquets vulnérables que trouve `composer audit`. Sans `composer.lock`, il nomme les paquets qu'il n'a pas pu vérifier, là où il ne disait rien (#205).
 
 ### 🔄 Changements
 
@@ -52,6 +40,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Chaque page du site de documentation a son titre, sa description et son aperçu de partage, et ses liens de langue donnent des adresses complètes. Le site a aussi un fichier `llms.txt`, et la page PyPI donne le lien de la documentation (#193).
 - Le site de documentation passe à https://adryserage.github.io/aetheris/, en minuscules, l'adresse que les moteurs de recherche connaissent. L'ancienne adresse, avec un A majuscule, ne répond plus (#193).
 - Les pages des règles du site de documentation sont maintenant en français aussi. Votre assistant reçoit toujours les règles en anglais (#193).
+- `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).
 
 ### 🐛 Corrections
 
@@ -69,6 +58,9 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Une réponse d'OSV qui n'a pas la forme attendue ne fait plus disparaître les vulnérabilités des autres paquets : ceux qu'elle concernait sont signalés comme non vérifiés (#199).
 - `aetheris install` et `aetheris uninstall` disent quand une configuration ne peut pas être écrite et continuent avec les autres clients, au lieu de s'arrêter là. Le code de sortie reste 1 (#199).
 - `aetheris check` prend environ deux fois moins de temps sur un gros projet JavaScript ou TypeScript : 11 s au lieu de 24 s sur 2 000 fichiers, sans l'agent `dependency` (#199).
+- Les fichiers qui commencent par une marque d'ordre des octets (BOM) ou qui sont en UTF-16, comme les outils de Windows les écrivent, sont lus comme les autres. Le premier paquet d'un tel `requirements.txt`, ou tous après un `pip freeze >` dans Windows PowerShell 5, n'étaient pas vérifiés et rien ne le disait (#208).
+- Les préversions PHP écrites `2.0b2` ou `2.0-a1`, et les avis écrits `>=2.0@RC`, sont comparés comme le fait Composer (#208).
+- Moins de faux positifs : en JavaScript et TypeScript, `token: body.token`, aussi dans un diff ; une chaîne de connexion dont le mot de passe est `${VAR}` ; `/etc/passwd` dans un montage ; un texte joint à un appel de fonction ; l'en-tête d'une clé privée seul dans sa chaîne ; `substr(sha1($id), 0, 8)` ; et un tri dans le `sys.exit` qui termine une boucle. Un dossier nommé `essais` est un dossier de tests (#210).
 
 ## [7.1.0] - 2026-12-27
 
