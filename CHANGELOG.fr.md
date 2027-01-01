@@ -9,6 +9,15 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
+### 🔄 Changements
+
+- Sur un projet pnpm qui a beaucoup de `package.json`, `unverified_package` prend 1,2 à 1,6 s de processeur au lieu de 6,1 s (530 fichiers) : les réglages des registres étaient relus pour chaque dossier (#211).
+
+### 🐛 Corrections
+
+- Une plage npm comme `"4"` ou `"4.x"`, ou `5.x` dans un `composer.json`, ne passe plus pour une version exacte : avec un fichier de verrouillage, le projet était averti des vulnérabilités d'une version qu'il n'installe pas (#211).
+- Des paquets à version fixe étaient laissés de côté sans un mot et sont maintenant vérifiés : ceux d'un `pyproject.toml` avec un marqueur (`"tomli==2.0.1; python_version < '3.11'"`), les formes `===`, `==v1.0` et `==1!2.0`, et les `optionalDependencies` et alias `npm:` d'un `package.json` sans fichier de verrouillage (#211).
+
 ## [7.2.0] - 2027-01-01
 
 ### ✨ Ajouts

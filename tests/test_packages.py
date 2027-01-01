@@ -559,6 +559,19 @@ def test_a_yaml_merge_is_followed(repo, registry):
     assert check() == ([], []) and registry.requests == []
 
 
+def test_the_settings_of_a_folder_are_read_once(repo, registry, monkeypatch):
+    read = []
+    monkeypatch.setitem(
+        registries._NPM_FILES, "pnpm-workspace.yaml", lambda private, text: read.append(text)
+    )
+    write(repo, "pnpm-workspace.yaml", "packages: []\n")
+    folders = [f"packages/p{i}" for i in range(5)]
+    for folder in folders:
+        write(repo, f"{folder}/package.json", package_json()({"zz-invented": "1.0.0"}))
+    check(*(f"{folder}/package.json" for folder in folders))
+    assert len(read) == 1
+
+
 @pytest.mark.parametrize("depth", [63, 64, 65, 200])
 def test_the_settings_of_every_folder_above_count(repo, registry, offline, depth):
     folder = "a/" * depth
