@@ -9,15 +9,6 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
-### 🔄 Changed
-
-- On a pnpm project with many `package.json` files, `unverified_package` takes 1.2 to 1.6 s of processor time instead of 6.1 s (530 files): the registry settings were read again for each folder (#211).
-
-### 🐛 Fixed
-
-- An npm range such as `"4"` or `"4.x"`, or `5.x` in a `composer.json`, is no longer taken for an exact version: with a lockfile, its project was told about the vulnerabilities of a version it does not install (#211).
-- Pinned packages that were left out without a word are looked up: those of a `pyproject.toml` with a marker (`"tomli==2.0.1; python_version < '3.11'"`), the `===`, `==v1.0` and `==1!2.0` forms, and the `optionalDependencies` and `npm:` aliases of a `package.json` without a lockfile (#211).
-
 ## [7.2.0] - 2027-01-01
 
 ### ✨ Added
@@ -50,6 +41,7 @@ and a small change raises the last number of the version, new features or a secu
 - The documentation site moves to https://adryserage.github.io/aetheris/, in lower case, the address that search engines know. The former address, with a capital A, no longer answers (#193).
 - The rule pages of the documentation site are now in French too. Your assistant still receives the rules in English (#193).
 - `aetheris check` takes about a third less time on a Python project whose comments hold accents, and its `security` and `api_contract` agents half the time or less: each of its files was parsed for nothing (#203).
+- On a pnpm project with many `package.json` files, `unverified_package` takes 1.2 to 1.6 s of processor time instead of 6.1 s (530 files): the registry settings were read again for each folder (#211).
 
 ### 🐛 Fixed
 
@@ -70,6 +62,8 @@ and a small change raises the last number of the version, new features or a secu
 - Files that start with a byte order mark or are in UTF-16, as Windows tools write them, are read like the others. The first package of such a `requirements.txt`, or all of them after a `pip freeze >` in Windows PowerShell 5, were not looked up and nothing said so (#208).
 - PHP pre-releases written `2.0b2` or `2.0-a1`, and advisories written `>=2.0@RC`, are compared as Composer does (#208).
 - Fewer false positives: in JavaScript and TypeScript, `token: body.token`, also in a diff; a connection string whose password is `${VAR}`; `/etc/passwd` in a mount; a text joined to a function call; the header of a private key alone in its string; `substr(sha1($id), 0, 8)`; and a sort in the `sys.exit` that ends a loop. A folder named `essais` is a test folder (#210).
+- An npm range such as `"4"` or `"4.x"`, or `5.x` in a `composer.json`, is no longer taken for an exact version: with a lockfile, its project was told about the vulnerabilities of a version it does not install (#211).
+- Pinned packages that were left out without a word are looked up: those of a `pyproject.toml` with a marker (`"tomli==2.0.1; python_version < '3.11'"`), the `===`, `==v1.0` and `==1!2.0` forms, and the `optionalDependencies` and `npm:` aliases of a `package.json` without a lockfile (#211).
 
 ## [7.1.0] - 2026-12-27
 
