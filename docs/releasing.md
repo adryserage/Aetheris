@@ -70,7 +70,7 @@ It then builds the package and the documentation. The package waits for the `pyp
 - this documentation is deployed to GitHub Pages, in English and in French;
 - the version is added to the [MCP registry](https://registry.modelcontextprotocol.io), from `server.json`, whose version the workflow fills in. The registry checks the `mcp-name` line of `README.md` on PyPI, so keep it.
 
-If the approval is refused or the PyPI upload fails, none of this happens. Fix the cause and run the release again (below).
+If the approval is refused or the PyPI upload fails, none of this happens. Fix the cause and run the release again (below). PyPI answers `invalid-publisher` when the repository has been renamed, even if only its capitals change: add the new name in the [publishing settings](https://pypi.org/manage/project/adryserage-aetheris/settings/publishing/) of the project.
 
 ## Publishing the documentation without a release
 
