@@ -9,15 +9,6 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 
 ## [Unreleased]
 
-### 🔄 Changements
-
-- Sur un projet pnpm qui a beaucoup de `package.json`, `unverified_package` prend 1,2 à 1,6 s de processeur au lieu de 6,1 s (530 fichiers) : les réglages des registres étaient relus pour chaque dossier (#211).
-
-### 🐛 Corrections
-
-- Une plage npm comme `"4"` ou `"4.x"`, ou `5.x` dans un `composer.json`, ne passe plus pour une version exacte : avec un fichier de verrouillage, le projet était averti des vulnérabilités d'une version qu'il n'installe pas (#211).
-- Des paquets à version fixe étaient laissés de côté sans un mot et sont maintenant vérifiés : ceux d'un `pyproject.toml` avec un marqueur (`"tomli==2.0.1; python_version < '3.11'"`), les formes `===`, `==v1.0` et `==1!2.0`, et les `optionalDependencies` et alias `npm:` d'un `package.json` sans fichier de verrouillage (#211).
-
 ## [7.2.0] - 2027-01-01
 
 ### ✨ Ajouts
@@ -50,6 +41,7 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Le site de documentation passe à https://adryserage.github.io/aetheris/, en minuscules, l'adresse que les moteurs de recherche connaissent. L'ancienne adresse, avec un A majuscule, ne répond plus (#193).
 - Les pages des règles du site de documentation sont maintenant en français aussi. Votre assistant reçoit toujours les règles en anglais (#193).
 - `aetheris check` prend environ un tiers de temps en moins sur un projet Python dont les commentaires ont des accents, et ses agents `security` et `api_contract` au moins moitié moins : chaque fichier était analysé pour rien (#203).
+- Sur un projet pnpm qui a beaucoup de `package.json`, `unverified_package` prend 1,2 à 1,6 s de processeur au lieu de 6,1 s (530 fichiers) : les réglages des registres étaient relus pour chaque dossier (#211).
 
 ### 🐛 Corrections
 
@@ -70,6 +62,8 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - Les fichiers qui commencent par une marque d'ordre des octets (BOM) ou qui sont en UTF-16, comme les outils de Windows les écrivent, sont lus comme les autres. Le premier paquet d'un tel `requirements.txt`, ou tous après un `pip freeze >` dans Windows PowerShell 5, n'étaient pas vérifiés et rien ne le disait (#208).
 - Les préversions PHP écrites `2.0b2` ou `2.0-a1`, et les avis écrits `>=2.0@RC`, sont comparés comme le fait Composer (#208).
 - Moins de faux positifs : en JavaScript et TypeScript, `token: body.token`, aussi dans un diff ; une chaîne de connexion dont le mot de passe est `${VAR}` ; `/etc/passwd` dans un montage ; un texte joint à un appel de fonction ; l'en-tête d'une clé privée seul dans sa chaîne ; `substr(sha1($id), 0, 8)` ; et un tri dans le `sys.exit` qui termine une boucle. Un dossier nommé `essais` est un dossier de tests (#210).
+- Une plage npm comme `"4"` ou `"4.x"`, ou `5.x` dans un `composer.json`, ne passe plus pour une version exacte : avec un fichier de verrouillage, le projet était averti des vulnérabilités d'une version qu'il n'installe pas (#211).
+- Des paquets à version fixe étaient laissés de côté sans un mot et sont maintenant vérifiés : ceux d'un `pyproject.toml` avec un marqueur (`"tomli==2.0.1; python_version < '3.11'"`), les formes `===`, `==v1.0` et `==1!2.0`, et les `optionalDependencies` et alias `npm:` d'un `package.json` sans fichier de verrouillage (#211).
 
 ## [7.1.0] - 2026-12-27
 
