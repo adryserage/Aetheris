@@ -35,10 +35,17 @@ MAX_PACKAGES = 10_000
 READ_AHEAD_BYTES = 16 * 1024 * 1024
 
 _EXACT = re.compile(r"^[0-9][\w.+\-]*$")
-_PY_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+\-]*+)(?!\*)")
-_PY_PIN_QUOTED = re.compile(
-    r"""["']([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:\[[^\]"']*\])?\s*==\s*([0-9][\w.+\-]*)["']"""
-)
+# `4.x`, `4.17.x` or `4.x.x`: any version that starts this way. Only the first `.x` starts a search:
+# the time would grow with the square of a hostile version.
+_X_RANGE = re.compile(r"(?<!\.[xX])(?:\.[xX])++$")
+# For npm, `4` and `4.17` are ranges too.
+_NPM_EXACT = re.compile(r"\d+\.\d+\.\d")
+NPM_ALIAS = re.compile(r"npm:((?:@[^/@\s]+/)?[^/@\s^~<>=*]+)(?:@(.*))?")
+# `name[extra] == 1!2.0`, or `name (== 1.0)`. `===` asks for the same text.
+_PIN = r"([A-Za-z0-9][A-Za-z0-9_.\-]*+)(?:\[[^\]\"'\n]*\])?\s*(?:\(\s*)?===?\s*v?([0-9][\w.+!\-]*+)"
+_PY_PIN = re.compile(rf"{_PIN}(?!\*)")
+# Up to the quote that closes the text: `"name==1.0; python_version < '3.11'"`.
+_PY_PIN_QUOTED = re.compile(rf"(?<!\\)([\"']){_PIN}\s*(?:[;,)](?:\\.|(?!\1)[^\\\n]){{0,500}}+)?\1")
 
 _Ids = dict[Package, list[str]]
 
@@ -47,7 +54,16 @@ def clean_version(version: object, operators: str = "^~=v ") -> str | None:
     if not isinstance(version, str):
         return None
     cleaned = version.strip().lstrip(operators)
-    return cleaned if _EXACT.match(cleaned) else None
+    lowest = _X_RANGE.sub("", cleaned)
+    if lowest != cleaned and "^" not in operators:  # only a range, where none is wanted
+        return None
+    return lowest if _EXACT.match(lowest) else None
+
+
+def npm_exact(spec: object) -> str | None:
+    """The only version an npm manifest allows."""
+    version = clean_version(spec, EXACT_ONLY)
+    return version if version and _NPM_EXACT.match(version) else None
 
 
 EXACT_ONLY = "=v "
@@ -65,7 +81,16 @@ def _sections(
 
 
 def parse_package_json(text: str, operators: str = "^~=v ") -> list[Package]:
-    return _sections(json.loads(text), "npm", operators, "dependencies", "devDependencies")
+    data = json.loads(text)
+    out: list[Package] = []
+    for section in ("dependencies", "devDependencies", "optionalDependencies"):
+        for name, spec in (data.get(section) or {}).items():
+            if isinstance(spec, str) and (alias := NPM_ALIAS.fullmatch(spec)):
+                name, spec = alias[1], alias[2]
+            exact = operators == EXACT_ONLY
+            if version := npm_exact(spec) if exact else clean_version(spec, operators):
+                out.append(("npm", name, version))
+    return out
 
 
 def parse_pubspec(text: str, operators: str = "^~=v ") -> list[Package]:
@@ -187,7 +212,7 @@ def _poetry_version(spec: object) -> object:
 
 def parse_pyproject(text: str, operators: str = "") -> list[Package]:
     """The exact versions only, whatever operators says."""
-    pins = [("PyPI", m.group(1), m.group(2)) for m in _PY_PIN_QUOTED.finditer(text)]
+    pins = [("PyPI", m.group(2), m.group(3)) for m in _PY_PIN_QUOTED.finditer(text)]
     return pins + _poetry_pins(text)
 
 

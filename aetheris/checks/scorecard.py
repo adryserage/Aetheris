@@ -18,12 +18,13 @@ import requests
 from aetheris.cache import Cache, lookup
 from aetheris.checks.base import MAX_NAMES, CheckContext, make_finding, unchecked
 from aetheris.checks.dependency import (
-    EXACT_ONLY,
+    NPM_ALIAS,
     PARSE_ERRORS,
     Before,
     clean_version,
     lockfiles_of,
     manifests,
+    npm_exact,
     package_key,
     parse_requirements,
     poetry_tables,
@@ -91,7 +92,6 @@ _LOCKFILE_MANIFESTS = {
     "poetry.lock": "pyproject.toml",
     "pdm.lock": "pyproject.toml",
 }
-_ALIAS = re.compile(r"npm:((?:@[^/@\s]+/)?[^/@\s^~<>=*]+)(?:@(.*))?")
 _REQUIREMENT = re.compile(r"\s*+([A-Za-z0-9][\w.\-]*+)\s*+(?:\[[^\]]*\]\s*+)?+(@)?", re.ASCII)
 
 
@@ -110,12 +110,12 @@ def _npm(text: str) -> Iterator[Declared]:
         if re.search("[:/]", spec) and not spec.startswith(("npm:", "catalog:"))
     }
     for name, spec in declared:
-        if alias := _ALIAS.fullmatch(spec):
+        if alias := NPM_ALIAS.fullmatch(spec):
             version = alias[2] or ""
-            exact = clean_version(version, EXACT_ONLY)
+            exact = npm_exact(version)
             yield Declared("npm", alias[1], clean_version(version), exact, None)
         elif name not in local and not spec.startswith("npm:"):
-            yield Declared("npm", name, clean_version(spec), clean_version(spec, EXACT_ONLY), spec)
+            yield Declared("npm", name, clean_version(spec), npm_exact(spec), spec)
 
 
 def _pyproject(text: str) -> Iterator[Declared]:

@@ -494,17 +494,17 @@ class Registries:
         self._ctx = CheckContext(root=top, files=[])
         self._prefix = root.relative_to(top).as_posix().removeprefix(".")
         self._machine = _machine(os.environ)
-        self._folders: dict[str, Private] = {}
+        self._folders: dict[str, Private] = {}  # what the files of each one say
 
     def of(self, manifest: str) -> Private:
-        folder = manifest.rpartition("/")[0]
-        if folder not in self._folders:
-            private = Private()
-            private.add(self._machine)
-            for parent in folders_of(join(self._prefix, manifest)):
-                self._read_folder(private, parent)
-            self._folders[folder] = private
-        return self._folders[folder]
+        private = Private()
+        private.add(self._machine)
+        for folder in folders_of(join(self._prefix, manifest)):
+            if folder not in self._folders:
+                self._folders[folder] = Private()
+                self._read_folder(self._folders[folder], folder)
+            private.add(self._folders[folder])
+        return private
 
     def _there(self, folder: str, names: Iterable[str]) -> Iterator[tuple[str, str]]:
         assert self._ctx.root is not None

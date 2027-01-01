@@ -119,6 +119,41 @@ def test_a_wildcard_pin_is_not_an_exact_version():
     assert parse_pyproject('dependencies = ["django==4.2.*"]') == []
 
 
+@pytest.mark.parametrize(
+    "requirement, version",
+    [
+        ("a==1.2.3; python_version < '3.11'", "1.2.3"),
+        ("a[x] == 1.2.3 ; sys_platform == 'win32'", "1.2.3"),
+        ("a (==1.2.3)", "1.2.3"),
+        ("a==1.2.3,!=2", "1.2.3"),
+        ("a===1.2.3", "1.2.3"),
+        ("a==v1.2.3", "1.2.3"),
+        ("a==1!2.0", "1!2.0"),
+    ],
+)
+def test_every_way_to_pin_a_python_package_is_read(requirement, version):
+    assert parse_requirements(requirement) == [("PyPI", "a", version)]
+    assert parse_pyproject(f'dependencies = ["b>=1", "{requirement}", "c==1.0"]') == [
+        ("PyPI", "a", version),
+        ("PyPI", "c", "1.0"),
+    ]
+    escaped = requirement.replace("'", '\\"')
+    assert parse_pyproject(f'dependencies = ["{escaped}"]') == [("PyPI", "a", version)]
+
+
+def test_what_npm_installs_is_read_under_its_real_name():
+    assert parse_package_json(
+        '{"dependencies": {"old": "npm:lodash@4.17.20", "b": "npm:@c/d@^1.2.0", "e": "npm:f"},'
+        ' "optionalDependencies": {"g": "1.0.0"}}'
+    ) == [("npm", "lodash", "4.17.20"), ("npm", "@c/d", "1.2.0"), ("npm", "g", "1.0.0")]
+
+
+def test_a_python_version_any_digit_can_follow_is_not_exact():
+    assert parse_pyproject('[tool.poetry.dependencies]\na = "2.x"\nb = "2"\n') == [
+        ("PyPI", "b", "2")
+    ]
+
+
 def test_a_package_is_looked_up_once_and_the_limit_is_told(repo, monkeypatch):
     write(repo, "a/requirements.txt", "".join(f"p{i}==1.0\n" for i in range(4)))
     write(repo, "b/requirements.txt", "p0==1.0\n")
@@ -392,6 +427,29 @@ def test_a_sent_lockfile_is_used(looked_up):
     ]
     assert check_sent_files("dependency", files)["errors"] == []
     assert looked_up == [("a", "4.6.7")]
+
+
+@pytest.mark.parametrize("spec", ["4", "4.17", "4.x", "4.17.x", "=4", "npm:a@4"])
+def test_a_range_of_npm_is_the_version_of_the_lockfile(repo, looked_up, spec):
+    write(repo, "package-lock.json", npm_lock(a="4.17.21"))
+    write(repo, "package.json", json.dumps({"dependencies": {"a": spec}}))
+    run_checks("dependency")
+    assert looked_up == [("a", "4.17.21")]
+
+
+@pytest.mark.parametrize("spec", ["4", "4.x", "4.x.x", "^4.x"])
+def test_a_range_of_npm_without_a_lockfile_is_its_lowest_version(repo, looked_up, spec):
+    write(repo, "package.json", json.dumps({"dependencies": {"a": spec}}))
+    run_checks("dependency")
+    assert looked_up == [("a", "4")]
+
+
+def test_a_range_of_composer_is_the_version_of_the_lockfile(repo, looked_up):
+    lock = {"packages": [{"name": "a/b", "version": "v5.4.50"}]}
+    write(repo, "composer.lock", json.dumps(lock))
+    write(repo, "composer.json", '{"require": {"a/b": "5.x"}}')
+    run_checks("dependency")
+    assert looked_up == [("a/b", "5.4.50")]
 
 
 def test_an_exact_version_the_lockfile_does_not_hold_is_looked_up_too(repo, looked_up):

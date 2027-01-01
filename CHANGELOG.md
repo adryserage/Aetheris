@@ -9,6 +9,15 @@ and a small change raises the last number of the version, new features or a secu
 
 ## [Unreleased]
 
+### 🔄 Changed
+
+- On a pnpm project with many `package.json` files, `unverified_package` takes 1.2 to 1.6 s of processor time instead of 6.1 s (530 files): the registry settings were read again for each folder (#211).
+
+### 🐛 Fixed
+
+- An npm range such as `"4"` or `"4.x"`, or `5.x` in a `composer.json`, is no longer taken for an exact version: with a lockfile, its project was told about the vulnerabilities of a version it does not install (#211).
+- Pinned packages that were left out without a word are looked up: those of a `pyproject.toml` with a marker (`"tomli==2.0.1; python_version < '3.11'"`), the `===`, `==v1.0` and `==1!2.0` forms, and the `optionalDependencies` and `npm:` aliases of a `package.json` without a lockfile (#211).
+
 ## [7.2.0] - 2027-01-01
 
 ### ✨ Added

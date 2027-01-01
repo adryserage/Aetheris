@@ -280,6 +280,11 @@ MANIFESTS = {
         "[project]\ndependencies = [" + "".join(f'"p{i}==1.0",' for i in range(40_000)) + "]",
     ),
     "a long alias": ("package.json", '{"dependencies": {"a": "npm:@%s"}}' % ("a" * SIZE)),
+    "a version with endless parts": (
+        "package.json",
+        '{"dependencies": {"a": "1%s"}}' % (".x" * 400_000 + "y"),
+    ),
+    "pins after escaped quotes": ("pyproject.toml", '\\"a==1;' * 120_000),
     "many dependencies": (
         "package.json",
         '{"dependencies": {' + ",".join(f'"p{i}": "^1.0.0"' for i in range(40_000)) + "}}",

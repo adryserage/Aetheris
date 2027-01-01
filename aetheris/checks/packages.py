@@ -619,8 +619,10 @@ def _not_told(
     private = {
         key
         for rel, names in _without(added, left_out).items()
+        if names
+        for known in [registries.of(rel)]
         for key in names
-        if registries.of(rel).holds(*key)
+        if known.holds(*key)
     }
     if private:
         ctx.errors.append(
