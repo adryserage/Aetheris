@@ -119,13 +119,15 @@ def build_import_graph(ctx: CheckContext) -> dict[str, set[str]]:
     known = set(ctx.files)
     modules: dict[str, str] = {}
     for rel in ctx.files:
-        if language_of(rel) == "python":
+        if language_of(rel) == "python" and not rel.endswith(".pyi"):  # a stub is never run
             for name in _python_module_names(rel):
                 modules.setdefault(name, rel)
     graph: dict[str, set[str]] = {}
     for rel, content in ctx.code_files():
         language = language_of(rel)
-        if language == "python":
+        if rel.endswith(".pyi"):
+            graph[rel] = set()
+        elif language == "python":
             graph[rel] = _python_edges(rel, content, modules)
         elif language in ("javascript", "typescript"):
             graph[rel] = _js_edges(rel, content, known)

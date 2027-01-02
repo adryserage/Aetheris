@@ -15,10 +15,16 @@ et la numérotation augmente le dernier chiffre pour un petit changement, celui 
 - `secret_scan` trouve les clés OpenAI d'un projet, d'un compte de service ou d'un administrateur, les jetons GitHub à accès limité (« fine-grained ») et les clés privées chiffrées (#219).
 - `circular_imports` ne prend plus un import écrit dans un commentaire ou un texte pour un vrai. En TypeScript, il suit `./b.js` jusqu'à `b.ts`, et en Python il lit ce qui est sous `if not TYPE_CHECKING:` (#219).
 - Dans un fichier de verrouillage de npm 6 ou plus ancien, un paquet installé sous un autre nom est recherché (#219).
+- `secret_scan` ne prend plus un nom sans guillemets pour un secret (`token=user_token,` en Python, `token: userToken,` en JavaScript), ni l'en-tête d'une clé privée écrit seul avec son saut de ligne (#222).
+- `dynamic_eval` laisse de côté `model.eval()` et la définition d'une fonction nommée `eval`. En Python, `unsafe_cast` ne signale que le `cast` de `typing`, pas `ctypes.cast`, `class Cast` ni le SQL d'un texte (#222).
+- `xss` signale `innerHTML +=`, et plus un texte fixe ni une comparaison. `weak_crypto` laisse de côté un hachage avec `usedforsecurity=False` et le mot « des » suivi d'une parenthèse, qui ressemble au chiffrement DES (#222).
+- `pii_logging` ne trouve plus `ssn` dans `className`, `card` dans `discard` ni `log.` dans `dialog.open` (#222).
+- `orphan_endpoints` connaît la route `/`, et ses résultats passent en `info` dans les fichiers de test. `circular_imports` laisse de côté les imports des fichiers `.pyi`, qui ne sont jamais exécutés (#222).
 
 ### ⚡ Performances
 
 - `pii_patterns` prend environ deux fois moins de temps, et `security_patterns` environ 15 % de moins sur du code Python (#219).
+- `api_patterns` prend environ 15 % de temps en moins sur du code Python (#222).
 
 ## [7.2.1] - 2027-01-01
 

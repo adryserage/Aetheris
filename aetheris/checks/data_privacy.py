@@ -18,6 +18,11 @@ def _call_with(call: str, inside: str) -> str:
     return rf"(?:^|\))(?:(?!{call})[^)])*+{call}[^)]*(?:{inside})"
 
 
+_PRINT = r"(?<!finger)(?<!blue)print"
+_LOG = r"(?:logger|(?<!dia)(?<!cata)(?<!back)(?<!\bb)log)\.\w+"
+# `ssn`, `user_ssn` and `userSsn`, not `className` nor `processName`.
+_SSN = r"(?-i:(?<![a-z])ssn|Ssn|(?<![A-Z])SSN)"
+
 # A call whose only argument is a plain string prints no data: `log("card removed")`. Not one that
 # may hold a value: `${email}`, `$email`, `#{email}`, `{email}` or `\(email)`.
 _FIXED_TEXT = r"""\s*(["'`])(?:(?!\1)[^\\${]|\\[^(])*+\1\s*+(?:,\s*+)?\)"""
@@ -48,8 +53,8 @@ PATTERNS = [
     pattern(
         "pii_logging",
         _call_with(
-            rf"(?:console\.log|print|logger?\.\w+|log\.\w+)\s*\((?!{_FIXED_TEXT})",
-            r"email|ssn|password|phone|card|user\.",
+            rf"(?:console\.log|{_PRINT}|{_LOG})\s*\((?!{_FIXED_TEXT})",
+            rf"email|{_SSN}|password|phone|(?<!dis)(?<!wild)card(?!inal)|user\.",
         ),
         "medium",
         "personal data may reach the logs",
@@ -57,7 +62,7 @@ PATTERNS = [
     ),
     pattern(
         "pii_logging",
-        _call_with(r"log\.\w+\(", r"(?:req|request)\.body"),
+        _call_with(rf"{_LOG}\(", r"(?:req|request)\.body"),
         "medium",
         "request body logged",
         ("req",),

@@ -58,6 +58,7 @@ class _Paths:
     """Finds a path that matches another without comparing every pair."""
 
     def __init__(self, found: list[Route]) -> None:
+        self._has_root = any(not r.segments for r in found)
         self._by_last: dict[str, set[tuple[str, ...]]] = {}
         for segments in {r.segments for r in found if r.segments}:
             self._by_last.setdefault(segments[-1], set()).add(segments)
@@ -65,7 +66,7 @@ class _Paths:
     def match(self, segments: tuple[str, ...]) -> bool:
         """Two paths that match end alike, or one of them ends with a parameter."""
         if not segments:
-            return False
+            return self._has_root
         ends = self._by_last if segments[-1] == "{}" else (segments[-1], "{}")
         return any(_matches(segments, s) for end in ends for s in self._by_last.get(end, ()))
 
@@ -146,4 +147,4 @@ def orphan_endpoints(ctx: CheckContext) -> list[Finding]:
                     f"{call.path} matches no route defined in the inspected files",
                 )
             )
-    return findings
+    return demote_in_tests(findings)
