@@ -1,7 +1,9 @@
 """Secret scan: credential regexes with masked evidence."""
 
 import functools
+import io
 import re
+import tokenize
 from dataclasses import dataclass
 
 from aetheris.checks.base import (
@@ -10,6 +12,7 @@ from aetheris.checks.base import (
     make_finding,
     numbered_lines,
     split_lines,
+    unix_newlines,
 )
 from aetheris.checks.literals import blank
 from aetheris.domain import Finding, Severity
@@ -138,6 +141,14 @@ _PROPERTY = re.compile(
 # `"word" + unique()`. With a dot only in PHP: elsewhere, `"secret".encode()` is a secret.
 _JOINED_TO_CALL = re.compile(r"([\"'])\s*\+\s*[A-Za-z_$][\w$.]*\(")
 _JOINED_TO_PHP_CALL = re.compile(r"([\"'])\s*\.\s*[A-Za-z_$\\][\w$\\:>-]*\(")
+# `token: userToken,`, without a dot.
+_NAME = re.compile(r"[A-Za-z_$][\w$]*+\s*[,;)}\]]")
+# `token=body_token,` or `token: TokenType | None = None`, but not before another default value.
+_PYTHON_NAME = re.compile(
+    r"[^\W\d]\w*+(?:\.[^\W\d]\w*+)*+\s*(?:\|\s*None\s*)?"
+    r"(?:(?:=|\bor\b)\s*(?:None\b|''|\"\")\s*)?(?:[,;)}\]#]|$)"
+)
+_ESCAPED_LINE_END = re.compile(r"(?:\\r)?\\n")
 _KEY_DATA = re.compile(r"[A-Za-z0-9+/=]{40}")
 _KEY_HEADER_LINES = 5  # an encrypted key has up to four lines before its data
 _PLACEHOLDERS = ("changeme", "example", "your_", "your-", "xxxx", "placeholder", "dummy")
@@ -218,6 +229,7 @@ class _Source:
     def __init__(self, rel: str, content: str) -> None:
         self.content = content
         self.language = None if is_html(rel) else language_of(rel)
+        self.holds_text = rel.lower().endswith((".jsx", ".tsx"))  # `<p>password: abc, ...</p>`
         self.is_diff = rel.lower().endswith((".patch", ".diff"))
 
     @functools.cached_property
@@ -227,6 +239,19 @@ class _Source:
     @functools.cached_property
     def code(self) -> list[str]:
         return split_lines(blank(self.content, self.language))
+
+    @functools.cached_property
+    def python_names(self) -> set[tuple[int, int]]:
+        """(line, column) of each name in the code of a Python file, up to its first error."""
+        found = set()
+        text = io.StringIO(unix_newlines(self.content))
+        try:
+            for token in tokenize.generate_tokens(text.readline):
+                if token.type == tokenize.NAME:
+                    found.add(token.start)
+        except (tokenize.TokenError, SyntaxError):
+            pass
+        return found
 
     @functools.cached_property
     def languages(self) -> list[str | None]:
@@ -244,7 +269,8 @@ class _Source:
         """False for a name, a value built at run time or the header of a key without the key."""
         before, after = line[: hit.start], line[hit.end :]
         if hit.name == "private_key_header":
-            if before[-1:] not in ("'", '"', "`") or before[-1:] != after[:1]:
+            closing = after[end.end() if (end := _ESCAPED_LINE_END.match(after)) else 0 :][:1]
+            if before[-1:] not in ("'", '"', "`") or before[-1:] != closing:
                 return True
             rest = [after, *self.lines[number : number + _KEY_HEADER_LINES]]
             return any(_KEY_DATA.search(text) for text in rest)
@@ -254,7 +280,15 @@ class _Source:
         joined = (_JOINED_TO_PHP_CALL if language == "php" else _JOINED_TO_CALL).match(after)
         if joined and joined[1] == before[-1:]:
             return False
-        if language not in ("javascript", "typescript") or not _PROPERTY.match(line, hit.start):
+        if language == "python" and not self.is_diff:
+            return (
+                not _PYTHON_NAME.match(line, hit.start)
+                or line != self.lines[number - 1]  # a part of it: the columns differ
+                or (number, hit.start) not in self.python_names
+            )
+        if language not in ("javascript", "typescript") or not (
+            _PROPERTY.match(line, hit.start) or not self.holds_text and _NAME.match(line, hit.start)
+        ):
             return True
         # In a string or a comment, `password: some.text` can be a real one.
         code = blank(line, language) if self.is_diff else self.code[number - 1]

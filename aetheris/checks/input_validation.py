@@ -64,7 +64,7 @@ _FILES = {
 }
 _CONVERTED = {"int", "float", "bool", "len", "UUID", "uuid.UUID", "isinstance", "bson.ObjectId"}
 _CLEANED = {"werkzeug.utils.secure_filename", "shlex.quote", "bson.objectid.ObjectId"}
-_REQUEST_NAME = re.compile("request")
+_REQUEST_NAME = re.compile(r"\brequest\b")
 
 
 def _is_route(function: Function) -> bool:

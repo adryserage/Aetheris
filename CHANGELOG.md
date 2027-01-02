@@ -15,10 +15,16 @@ and a small change raises the last number of the version, new features or a secu
 - `secret_scan` finds the OpenAI keys of a project, a service account or an administrator, the fine-grained tokens of GitHub and encrypted private keys (#219).
 - `circular_imports` no longer takes an import written in a comment or a text for a real one. In TypeScript, it follows `./b.js` to `b.ts`, and in Python it reads what is under `if not TYPE_CHECKING:` (#219).
 - In a lockfile of npm 6 or older, a package installed under another name is looked up (#219).
+- `secret_scan` no longer takes a name without quotes for a secret (`token=user_token,` in Python, `token: userToken,` in JavaScript), nor the header of a private key written alone with its line break (#222).
+- `dynamic_eval` leaves out `model.eval()` and the definition of a function named `eval`. In Python, `unsafe_cast` only reports the `cast` of `typing`, not `ctypes.cast`, `class Cast` or the SQL of a text (#222).
+- `xss` reports `innerHTML +=`, and no longer a fixed text or a comparison. `weak_crypto` leaves out a hash with `usedforsecurity=False` and a word of a French sentence that looks like the DES cipher (#222).
+- `pii_logging` no longer finds `ssn` in `className`, `card` in `discard` or `log.` in `dialog.open` (#222).
+- `orphan_endpoints` knows the route `/`, and its findings drop to `info` in test files. `circular_imports` leaves out the imports of `.pyi` stubs, which are never run (#222).
 
 ### ⚡ Performance
 
 - `pii_patterns` takes about half the time, and `security_patterns` about 15% less on Python code (#219).
+- `api_patterns` takes about 15% less time on Python code (#222).
 
 ## [7.2.1] - 2027-01-01
 

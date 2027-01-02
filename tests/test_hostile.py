@@ -423,7 +423,7 @@ PATHS = st.lists(st.sampled_from(["a", "b", "{}"]), max_size=4).map(tuple)
 @given(PATHS, st.lists(PATHS, max_size=6))
 def test_the_path_index_finds_what_comparing_every_pair_finds(path, others):
     index = _Paths([Route("GET", segments, "", "a.py", 1) for segments in others])
-    assert index.match(path) == any(path and o and _matches(path, o) for o in others)
+    assert index.match(path) == any(bool(path) == bool(o) and _matches(path, o) for o in others)
 
 
 NAMES = ["a.py", "a.ts", "A.java", "p.html", "package.json", "pubspec.yaml", "requirements.txt"]

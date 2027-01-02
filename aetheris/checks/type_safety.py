@@ -1,6 +1,17 @@
 """Typing escape hatches: any, unsafe casts, suppressed type errors."""
 
-from aetheris.checks.base import CheckContext, demote_in_tests, pattern, scan_patterns
+import ast
+import functools
+
+from aetheris.checks.base import (
+    CheckContext,
+    LinePattern,
+    demote_in_tests,
+    parse_python,
+    pattern,
+    scan_patterns,
+)
+from aetheris.checks.calls import dotted, imported_names
 from aetheris.checks.secrets import evidence
 from aetheris.domain import Finding
 
@@ -73,5 +84,25 @@ PATTERNS = [
 ]
 
 
+_CASTS = {"cast", "typing.cast", "typing_extensions.cast"}
+
+
 def type_patterns(ctx: CheckContext) -> list[Finding]:
-    return demote_in_tests(scan_patterns(ctx, "type_safety", PATTERNS, evidence))
+    @functools.cache
+    def casts(rel: str) -> set[int] | None:
+        """The lines that call typing.cast. None when Python cannot parse the file."""
+        tree = parse_python(ctx.code(rel) or "")
+        if tree is None:
+            return None
+        names = imported_names(tree)
+        calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+        return {call.func.end_lineno or 0 for call in calls if dotted(call.func, names) in _CASTS}
+
+    def is_safe(pat: LinePattern, rel: str, number: int, line: str) -> bool:
+        """`ctypes.cast`, `class Cast(Node)` and the SQL of a text are no typing.cast."""
+        if pat.name != "unsafe_cast" or pat.languages != _PY:
+            return False
+        lines = casts(rel)
+        return lines is not None and number not in lines
+
+    return demote_in_tests(scan_patterns(ctx, "type_safety", PATTERNS, evidence, is_safe))

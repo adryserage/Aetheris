@@ -46,7 +46,11 @@ PATTERNS = [
     SQL,
     pattern(
         "xss",
-        r"innerHTML\s*=|dangerouslySetInnerHTML|document\.write\s*\(",
+        # Not a comparison, nor a whole text without a value in it. One at the end of a line can
+        # go on with a `+` on the next.
+        r"innerHTML\s*(?:\+=|=(?!=))"
+        r"(?!\s*(?:\"[^\"\\]*\"|'[^'\\]*'|`[^`$\\]*`)\s*[;,)}])"
+        r"|dangerouslySetInnerHTML|document\.write\s*\(",
         "high",
         "unsafe HTML sink; escape input or use a sanitizer",
         ("innerhtml", "document.write"),
@@ -54,7 +58,8 @@ PATTERNS = [
     ),
     pattern(
         "dynamic_eval",
-        r"\beval\s*\(",
+        # Not its definition, nor `model.eval()`, which gives it nothing to run.
+        r"(?<!\bdef )(?<!\bfunction )\beval\s*\((?!\s*\))",
         "high",
         "dynamic code evaluation; avoid eval on anything derived from input",
         ("eval",),
@@ -71,7 +76,8 @@ PATTERNS = [
     ),
     pattern(
         "weak_crypto",
-        r"\b(?:MD5|SHA1|DES|RC4)\s*\(",
+        # DES has no blank after it: with one, it is a word of a French sentence.
+        r"\b(?:(?:MD5|SHA1|RC4)\s*|DES)\(",
         "medium",
         "weak hash or cipher; use SHA-256 or AES-256",
         ("md5", "sha1", "des", "rc4"),
@@ -119,7 +125,9 @@ _SENSITIVE = re.compile(
 )
 
 
-def _is_short_identifier(line: str) -> bool:
+def _protects_nothing(line: str) -> bool:
+    if "usedforsecurity=False" in line:
+        return True
     return not _SENSITIVE.search(line) and not _WEAK_CRYPTO.regex.search(_SHORT_HASH.sub("", line))
 
 
@@ -187,8 +195,8 @@ def _tagged_sql(content: str, language: str) -> set[int]:
 
 
 def _safe_lines(ctx: CheckContext) -> Callable[[LinePattern, str, int, str], bool]:
-    """Whether the SQL of a line receives no input, or only as parameters, or its hash is an
-    identifier."""
+    """Whether the SQL of a line receives no input, or only as parameters, or its hash
+    protects nothing."""
 
     @functools.cache
     def lines(rel: str) -> set[int]:
@@ -201,7 +209,7 @@ def _safe_lines(ctx: CheckContext) -> Callable[[LinePattern, str, int, str], boo
 
     def is_safe(pat: LinePattern, rel: str, number: int, line: str) -> bool:
         if pat.name == "weak_crypto":
-            return _is_short_identifier(line)
+            return _protects_nothing(line)
         return pat.name == "sql_injection" and number in lines(rel)
 
     return is_safe
