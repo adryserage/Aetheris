@@ -280,19 +280,29 @@ class _Source:
         joined = (_JOINED_TO_PHP_CALL if language == "php" else _JOINED_TO_CALL).match(after)
         if joined and joined[1] == before[-1:]:
             return False
-        if language == "python" and not self.is_diff:
-            return (
-                not _PYTHON_NAME.match(line, hit.start)
-                or line != self.lines[number - 1]  # a part of it: the columns differ
-                or (number, hit.start) not in self.python_names
-            )
-        if language not in ("javascript", "typescript") or not (
-            _PROPERTY.match(line, hit.start) or not self.has_markup and _NAME.match(line, hit.start)
-        ):
-            return True
+        if language == "python":
+            return not self._is_python_name(hit, line, number)
+        if language in ("javascript", "typescript"):
+            return not self._is_javascript_name(hit, line, number, language)
+        return True
+
+    def _is_python_name(self, hit: SecretHit, line: str, number: int) -> bool:
+        return (
+            not self.is_diff
+            and bool(_PYTHON_NAME.match(line, hit.start))
+            and line == self.lines[number - 1]  # not a part of it: the columns would differ
+            and (number, hit.start) in self.python_names
+        )
+
+    def _is_javascript_name(self, hit: SecretHit, line: str, number: int, language: str) -> bool:
+        is_name = _PROPERTY.match(line, hit.start) or (
+            not self.has_markup and _NAME.match(line, hit.start)
+        )
+        if not is_name:
+            return False
         # In a string or a comment, `password: some.text` can be a real one.
         code = blank(line, language) if self.is_diff else self.code[number - 1]
-        return len(code) != len(line) or code[hit.start].isspace()
+        return len(code) == len(line) and not code[hit.start].isspace()
 
 
 def secret_scan(ctx: CheckContext) -> list[Finding]:
