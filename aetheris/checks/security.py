@@ -76,8 +76,8 @@ PATTERNS = [
     ),
     pattern(
         "weak_crypto",
-        # DES has no blank after it: with one, it is a word of a French sentence.
-        r"\b(?:(?:MD5|SHA1|RC4)\s*|DES)\(",
+        # With a blank after it, DES in small letters is a word of a French sentence.
+        r"\b(?:(?:MD5|SHA1|RC4|(?-i:DES))\s*|DES)\(",
         "medium",
         "weak hash or cipher; use SHA-256 or AES-256",
         ("md5", "sha1", "des", "rc4"),
@@ -126,7 +126,7 @@ _SENSITIVE = re.compile(
 
 
 def _protects_nothing(line: str) -> bool:
-    if "usedforsecurity=False" in line:
+    if len(_WEAK_CRYPTO.regex.findall(line)) <= line.count("usedforsecurity=False)"):
         return True
     return not _SENSITIVE.search(line) and not _WEAK_CRYPTO.regex.search(_SHORT_HASH.sub("", line))
 

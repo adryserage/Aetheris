@@ -229,7 +229,7 @@ class _Source:
     def __init__(self, rel: str, content: str) -> None:
         self.content = content
         self.language = None if is_html(rel) else language_of(rel)
-        self.holds_text = rel.lower().endswith((".jsx", ".tsx"))  # `<p>password: abc, ...</p>`
+        self.has_markup = "</" in content  # React: `<p>password: abc, ...</p>` is no code
         self.is_diff = rel.lower().endswith((".patch", ".diff"))
 
     @functools.cached_property
@@ -287,7 +287,7 @@ class _Source:
                 or (number, hit.start) not in self.python_names
             )
         if language not in ("javascript", "typescript") or not (
-            _PROPERTY.match(line, hit.start) or not self.holds_text and _NAME.match(line, hit.start)
+            _PROPERTY.match(line, hit.start) or not self.has_markup and _NAME.match(line, hit.start)
         ):
             return True
         # In a string or a comment, `password: some.text` can be a real one.

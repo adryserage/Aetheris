@@ -46,6 +46,7 @@ def test_a_name_without_quotes_is_no_secret(repo, file, code):
         ("a.ts", f"// token: {NAME},"),
         ("a.tsx", f"<p>\n  password: {NAME}\n</p>"),
         ("a.tsx", f"<p>\n  password: {NAME}, login: a\n</p>"),
+        ("a.js", f"<p>\n  password: {NAME}, login: a\n</p>"),
     ],
 )
 def test_a_text_can_still_be_a_secret(repo, file, code):
@@ -76,10 +77,13 @@ def test_the_header_of_a_key_alone_is_no_key(repo, end):
         ("xss", "a.js", "el.innerHTML = '<b>' + text;", True),
         ("xss", "a.js", "el.innerHTML = `<b>${text}</b>`;", True),
         ("xss", "a.js", "el.innerHTML = '' || text;", True),
-        ("weak_crypto", "a.py", "x = 'DES (a cipher)'", False),
+        ("weak_crypto", "a.py", "x = 'DES (a word)'".lower(), False),
         ("weak_crypto", "a.py", "h = hashlib.sha1(data, usedforsecurity=False)", False),
         ("weak_crypto", "a.py", "h = hashlib.sha1(data)", True),
+        ("weak_crypto", "a.py", "h = md5(a); i = md5(b, usedforsecurity=False)", True),
         ("weak_crypto", "a.c", "DES(key, block);", True),
+        ("weak_crypto", "a.c", "DES (key, block);", True),
+        ("weak_crypto", "a.py", "c = DES(key)".lower(), True),
     ],
 )
 def test_security_patterns_tell_unsafe_code_apart(repo, check, file, code, is_found):
@@ -150,3 +154,11 @@ def test_a_call_without_a_route_drops_to_info_in_a_test_file(repo):
 def test_the_imports_of_a_stub_make_no_cycle(repo, stub, is_cycle):
     write(repo, "a.py", "import b\n")
     assert bool(found(repo, "architecture", "circular_imports", stub, "import a")) is is_cycle
+
+
+def test_a_stub_read_first_does_not_hide_the_cycle_of_its_module(repo):
+    write(repo, "a.py", "import b\n")
+    write(repo, "b.py", "import a\n")
+    write(repo, "b.pyi", "x: int\n")
+    findings = run_checks("architecture", ["b.pyi", "b.py", "a.py"])["findings"]
+    assert [f["file"] for f in findings] == ["a.py"]
